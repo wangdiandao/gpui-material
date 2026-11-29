@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.4.2 - 2026-11-29
+
+Changes since [v0.4.1](https://github.com/wangdiandao/gpui-material/releases/tag/v0.4.1).
+
 ### Breaking API and migration
 
 - **Breaking (`gpui-material-foundation`, `gpui-material-components`, `gpui-material`)**: Replace leaked `gpui-base` lightweight value re-exports and motion signatures with Material-owned types:
@@ -27,6 +31,12 @@ See [versioning and releases](docs/release.md) for the release process.
 - Add opt-in `command-palette` feature (`gpui-material-extras` and `gpui-material`) providing desktop `Ctrl+K` / `Cmd+K`-style modal `CommandPalette`, `CommandPaletteState`, `CommandPaletteEvent`, `CommandPaletteColors`, `CommandItem`, and `CommandGroup` built on Material `Dialog` and `TextField` with grouped filtering, shortcut hint badges, keyboard navigation (`Up`/`Down`/`Home`/`End`/`Enter`/`Escape`), focus capture/restoration, `MaterialStrings` defaults, RTL, and reduced-motion support.
 - Add opt-in `specialized-inputs` (`NumberInput`, `OtpInput`, `ColorPicker` with Material-owned states and `Argb`/`Hsla` conversions for `dynamic-color`) and slim `rich-text` (`SelectableText`, `RichText` with Material typography scale, code surfaces, links, blockquotes, and `ThemeScope` support) features in `gpui-material-extras`, forwarded cleanly from `gpui-material` with explicit `dep:` feature plumbing.
 - Add interactive `Accordion`, `Collapsible`, `Pagination`, `CommandPalette`, `NumberInput`, `OtpInput`, `ColorPicker`, `SelectableText`, and `RichText` stories and playgrounds to the Gallery.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.4.1...v0.4.2`](https://github.com/wangdiandao/gpui-material/compare/v0.4.1...v0.4.2)
 
 ## 0.4.1 - 2026-11-26
 

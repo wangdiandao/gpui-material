@@ -142,13 +142,9 @@ pub(super) fn should_show_title_bar(
     platform: ChromePlatform,
     show_caption_buttons: Option<bool>,
 ) -> bool {
-    if platform == ChromePlatform::Linux
+    !(platform == ChromePlatform::Linux
         && matches!(window.window_decorations(), Decorations::Server)
-        && show_caption_buttons != Some(true)
-    {
-        return false;
-    }
-    true
+        && show_caption_buttons != Some(true))
 }
 
 pub(super) fn should_show_caption_buttons(

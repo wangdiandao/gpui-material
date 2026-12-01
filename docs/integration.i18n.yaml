@@ -1,16 +1,16 @@
 # Section fingerprints for the English and Chinese pages.
 /downstream-integration:
-  en: "2499079f9e72fce2"
-  zh: "01dc8eaadbbd2d94"
+  en: "5899d4bd5d7a3a93"
+  zh: "6a6cb02004535e79"
 /downstream-integration/add-the-facade:
-  en: "3dc4398dbd3d7a92"
-  zh: "d2942a0cf40444aa"
+  en: "6b060b6c7f88f623"
+  zh: "5c5e4641307b8653"
 /downstream-integration/material-symbols:
   en: "2626dbdea6039074"
   zh: "ba95c547adde932b"
 /downstream-integration/api-and-migration:
-  en: "4b82d7be12b00f07"
-  zh: "d159f0223b905fc7"
+  en: "b00b32ab89ec6641"
+  zh: "53918877285fc11a"
 /downstream-integration/platform-support:
   en: "bbb700a085e0f6b9"
   zh: "cd13c249e7f0be82"

@@ -143,7 +143,7 @@ Enable these features on `gpui-material` (or disable default `full` for slim bui
 
 ## GPUI and Base References
 
-Use these pinned upstream references (`v0.11.0` / `e97fe438`) for runtime mechanics and unstyled primitives. Resolve Material API and design questions through this project's facade and specifications.
+Use these pinned upstream references (`v0.12.0` / `7fa360ad`) for runtime mechanics and unstyled primitives. Resolve Material API and design questions through this project's facade and specifications.
 
 | Topic | Reference |
 | --- | --- |
@@ -152,12 +152,12 @@ Use these pinned upstream references (`v0.11.0` / `e97fe438`) for runtime mechan
 | Layout, stable IDs, and async updates | [Layout][gpui-layout] · [Element IDs][gpui-id] · [Async][gpui-async] |
 | Unstyled controls and infrastructure | [GPUI Base][base] |
 
-[gpui-context]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/context.md
-[gpui-entity]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/entity.md
-[gpui-action]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/action.md
-[gpui-event]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/event.md
-[gpui-focus]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/focus-handle.md
-[gpui-layout]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/layout-style.md
-[gpui-id]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/element-id.md
-[gpui-async]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/skills/gpui-kit/references/gpui/async.md
-[base]: https://github.com/longbridge/gpui-kit/blob/e97fe438129c5e4ccab504f2e6fafd9a4e396bba/website/base/index.md
+[gpui-context]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/context.md
+[gpui-entity]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/entity.md
+[gpui-action]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/action.md
+[gpui-event]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/event.md
+[gpui-focus]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/focus-handle.md
+[gpui-layout]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/layout-style.md
+[gpui-id]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/element-id.md
+[gpui-async]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/skills/gpui-kit/references/gpui/async.md
+[base]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/website/base/index.md

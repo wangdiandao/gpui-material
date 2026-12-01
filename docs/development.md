@@ -63,7 +63,7 @@ Follow these test authoring rules:
 
 ## Development environment
 
-Install [Rustup](https://rustup.rs/) and run Cargo from the repository root. [rust-toolchain.toml](../rust-toolchain.toml) pins the repository toolchain; published crates declare an MSRV of 1.95.0 in [Cargo.toml](../Cargo.toml).
+Install [Rustup](https://rustup.rs/) and run Cargo from the repository root. [rust-toolchain.toml](../rust-toolchain.toml) pins the repository toolchain; published crates declare an MSRV of 1.100.0 in [Cargo.toml](../Cargo.toml).
 
 | Platform | Build prerequisites |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Development practices
 
-Practical patterns for wiring controls, writing custom elements, optimizing rendering and frame pacing, and testing `gpui-material` applications on GPUI 0.3.14 and GPUI Base 0.11.0.
+Practical patterns for wiring controls, writing custom elements, optimizing rendering and frame pacing, and testing `gpui-material` applications on GPUI 0.3.15 and GPUI Base 0.12.0.
 
 ## Handling controls and state
 
@@ -34,9 +34,9 @@ Practical patterns for wiring controls, writing custom elements, optimizing rend
 - Wrap callbacks launched from a `ThemeScope` (such as opening a dialog or running an async action) with `ThemeScope::bind_action` so the scoped theme stays intact.
 - Prefer `Icon::new(IconName::...)` for Material Symbols—they are embedded unchanged, inherit slot font size and foreground color, and need no runtime font loading. For multi-color custom SVGs (like a brand logo), wrap `Image::from_bytes(ImageFormat::Svg, bytes)` in a `static LazyLock<Arc<Image>>` and render with `gpui::img(...)` instead of re-allocating bytes in `render`.
 
-## Custom elements and GPUI 0.3.14 patterns
+## Custom elements and GPUI 0.3.15 patterns
 
-- **Blanket `IntoElement`**: GPUI 0.3.14 provides a blanket `impl<E: Element> IntoElement for E`. Do not write a manual `impl IntoElement` for custom `Element` types.
+- **Blanket `IntoElement`**: GPUI 0.3.14+ provides a blanket `impl<E: Element> IntoElement for E`. Do not write a manual `impl IntoElement` for custom `Element` types.
 - **Opaque curve `Path` and `Shape`**: `gpui::Path` is now an opaque curve-based primitive (`PathBuilder::fill()` / `PathBuilder::stroke(width)`), and `StrokeOptions` is configured via struct literal (`StrokeOptions { line_width: 2., ..StrokeOptions::default() }`). Use `gpui_material::foundation::Shape` when you need both smooth curve painting (`paint`, `paint_stroke`) and geometric queries or clipping (`contains`, `hit_test`, `intersects_bounds`, `clip_rect`, `clip_disc`, `clip_convex_polygon`, `clip_shape`, `exterior_mask`).
 - **`WindowBounds::centered`**: takes an explicit `Option<DisplayId>` as its first argument (`WindowBounds::centered(None, size, cx)`).
 
@@ -65,7 +65,6 @@ lyon_geom = { opt-level = 3 }
 lyon_path = { opt-level = 3 }
 resvg = { opt-level = 3 }
 ropey = { opt-level = 3 }
-rustybuzz = { opt-level = 3 }
 smol = { opt-level = 3 }
 taffy = { opt-level = 3 }
 tiny-skia = { opt-level = 3 }

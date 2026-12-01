@@ -50,7 +50,7 @@ Foundation 为各组件族共享排版、涟漪反馈和桌面阴影投影。按
 
 | 依赖或候选 | 用途与约束 | 封装与替换边界 |
 | --- | --- | --- |
-| `gpui-base =0.11.0` / `gpui-pre =0.3.14` / `gpui-pre-platform =0.3.14` | 固定 crates.io 来源，沿用上游平台的 `font-kit`、`x11`、`wayland`、`runtime_shaders` 配对；`test-support` 供测试，`inspector` 可选。Apache-2.0。 | Base 公共接口通过 foundation 封装，确保解析出单一的 GPUI 核心与平台包身份。 |
+| `gpui-base =0.12.0` / `gpui-pre =0.3.15` / `gpui-pre-platform =0.3.15` | 固定 crates.io 来源，沿用上游平台的 `font-kit`、`x11`、`wayland`、`runtime_shaders` 配对；`test-support` 供测试，`inspector` 可选。Apache-2.0。 | Base 公共接口通过 foundation 封装，确保解析出单一的 GPUI 核心与平台包身份。 |
 | [`material-color-utils 0.1.3`][mcu-rust] | HCT、色板和动态语义色。关闭默认 feature，避免 `image`、`serde`、`rayon`；直接依赖 `bon`、`indexmap`、`papaya`、`thiserror`。包内 LICENSE 为 Apache-2.0。 | 库类型由 `theme` 内部适配。 |
 | [`polymorpher 0.1.4`][polymorpher] | 圆角多边形和 morph，保留默认空 feature，只使用基础几何；直接依赖 `euclid`。Apache-2.0。 | GPUI 路径转换与几何适配集中在 foundation。 |
 | [Material Symbols][symbols] | 使用固定版本的必要资源，应用可替换图标。Apache-2.0。 | 逐项登记分发资产和许可证。 |

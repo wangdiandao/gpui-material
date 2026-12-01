@@ -80,6 +80,7 @@ pub use selection::{
     Switch, SwitchColors, SwitchStateColors,
 };
 #[cfg(feature = "selection")]
+#[allow(deprecated)]
 pub use slider::{
     RangeThumb, Slider, SliderColors, SliderEvent, SliderKind, SliderMarker, SliderScale,
     SliderState, SliderThumbStyle, SliderTrackStyle, SliderValue,

@@ -63,7 +63,7 @@
 
 ## 开发环境
 
-安装 [Rustup](https://rustup.rs/)，从仓库根目录运行 Cargo。[rust-toolchain.toml](../rust-toolchain.toml) 固定仓库工具链；发布 crate 在 [Cargo.toml](../Cargo.toml) 中声明的 MSRV 为 1.95.0。
+安装 [Rustup](https://rustup.rs/)，从仓库根目录运行 Cargo。[rust-toolchain.toml](../rust-toolchain.toml) 固定仓库工具链；发布 crate 在 [Cargo.toml](../Cargo.toml) 中声明的 MSRV 为 1.100.0。
 
 | 平台 | 构建依赖 |
 | --- | --- |

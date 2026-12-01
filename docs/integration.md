@@ -2,7 +2,7 @@
 
 English | [中文](integration.zh.md)
 
-Use Rust 1.95.0 or later with the 2024 edition. Keep the application's Cargo lockfile under version control.
+Use Rust 1.100.0 or later with the 2024 edition. Keep the application's Cargo lockfile under version control.
 
 ## Add the facade
 
@@ -10,12 +10,12 @@ Add the facade from crates.io. Match GPUI package identities exactly so the faca
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.14" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = "0.4.2"
 ```
 
-An application that uses Base directly should also pin `gpui-base = "=0.11.0"`. For a source integration, use `{ path = "../gpui-material/crates/material" }` and pin the checkout commit. After an upgrade, run `cargo tree -d` to check for duplicate package versions.
+An application that uses Base directly should also pin `gpui-base = "=0.12.0"`. For a source integration, use `{ path = "../gpui-material/crates/material" }` and pin the checkout commit. After an upgrade, run `cargo tree -d` to check for duplicate package versions.
 
 ```rust
 use gpui::{AppContext, Context, IntoElement, QuitMode, Render, Window, WindowOptions};
@@ -87,6 +87,8 @@ To follow operating-system appearance and reduced-motion preferences without man
 
 The supported application entry point is the [public facade](../crates/material/src/lib.rs), including its documented `foundation` and `theme` paths. By default `gpui-material` enables `full`, which compiles all core component groups (`display`, `actions`, `selection`, `inputs`, `surfaces`, `settings-tiles`, `feedback`, and `navigation`). To compile a minimal slice, set `default-features = false` and list only the required features (for example, `features = ["display"]` for lightweight display primitives, `features = ["actions", "inputs"]` for selected core groups, or `features = ["window-chrome"]` / `features = ["carousel"]` without compiling `gpui-material-components` or its embedded SVGs at all). Enable optional families at the facade with the [feature names in the README](../README.md); each optional family activates only the core groups it uses. `date-time` exposes its API and `jiff::civil::{Date, Time, Weekday}` re-exports under `gpui_material::date_time`. `dynamic-color` and `serde` forward to the pure theme crate. GPUI and Base types in public signatures follow the pinned upstream versions; see [dependency policy](architecture.md#dependency-policy) for the explicit list of intentional Base/third-party interop boundaries. Gallery modules and the internal organization of the workspace crates may change.
 
+When upgrading past 0.4.2, align direct GPUI imports with `0.3.15` and Base imports with `0.12.0`, and use Rust `1.100.0` or later (required by `gpui-pre-macros 0.3.15`). Note that `gpui_base::slider::SliderScale` is deprecated upstream in favor of `gpui_base::ValueMapping` with `SliderState::mapping`.
+
 When upgrading to 0.4.2, note that lightweight value types previously re-exported from `gpui-base` are now Material-owned: `CheckboxState`, `TooltipPositioner`, `ReduceMotionPreference`, and `foundation::MotionStatus` (now `Idle | Running | Finished`, with `is_running()` and `is_settled()`). Import them from `gpui_material` / `gpui_material::foundation` instead of `gpui_base`. `TooltipPositioner` is now a value-type specification supporting `side`, `corner`, `position`, `placement(TooltipPlacement)`, and `offset(Pixels)` (no longer a `gpui_base::Positioner` element), `foundation::animate` / `animate_with_status` accept `impl Into<gpui::ElementId>`, and `foundation::RetargetTransition::animate_to` accepts `gpui_material::theme::CubicBezier` (with `LINEAR`, `EASE`, `EASE_IN`, `EASE_OUT`, and `EASE_IN_OUT` constants) instead of `gpui_base::motion::Easing`.
 
 When upgrading to 0.4.0, prefer single-step `gpui_material::init(theme, cx)` at startup, rename `MaterialTheme` `with_*` builders to bare names (`colors`, `typography`, `motion`, `layout`, `density`, `direction`), and replace per-component padding/shape/border/elevation structs with `LogicalEdges`, `ControlShapes`, `ControlBorder`, and `ControlElevations`. Rename `EmptyState` to `EmptyView`, unify overlay close callbacks to `.on_closed(...)`, enable `display` or `settings-tiles` explicitly when using `default-features = false`, and migrate `date_time` callers from `chrono` to `jiff::civil::{Date, Time, Weekday}` re-exported under `gpui_material::date_time`. See the [changelog](../CHANGELOG.md) for the complete breaking-change list.
@@ -119,7 +121,7 @@ Enable `test-support` only under `[dev-dependencies]` so production builds carry
 
 ```toml
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.14", features = ["test-support"] }
+gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
 gpui-material = { version = "0.4.2", features = ["test-support"] }
 ```
 

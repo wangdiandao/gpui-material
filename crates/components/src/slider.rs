@@ -14,6 +14,7 @@ use gpui_material_foundation::InteractionSource;
 
 use crate::ControlSize;
 
+#[allow(deprecated)]
 pub use gpui_base::slider::{SliderEvent, SliderScale, SliderState, SliderValue};
 pub use gpui_material_foundation::RangeThumb;
 

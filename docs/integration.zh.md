@@ -2,7 +2,7 @@
 
 [English](integration.md) | 中文
 
-使用支持 2024 edition 的 Rust 1.95.0 或更新版本，并将应用的 Cargo 锁文件纳入版本控制。
+使用支持 2024 edition 的 Rust 1.100.0 或更新版本，并将应用的 Cargo 锁文件纳入版本控制。
 
 ## 添加门面
 
@@ -10,12 +10,12 @@
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.14" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = "0.4.2"
 ```
 
-应用直接使用 Base 时也应固定 `gpui-base = "=0.11.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
+应用直接使用 Base 时也应固定 `gpui-base = "=0.12.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
 
 ```rust
 use gpui::{AppContext, Context, IntoElement, QuitMode, Render, Window, WindowOptions};
@@ -89,6 +89,8 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 应用通过[公开门面](../crates/material/src/lib.rs)集成，包括已记录的 `foundation` 和 `theme` 路径。`gpui-material` 默认启用 `full`，编译全部核心组件分组（`display`、`actions`、`selection`、`inputs`、`surfaces`、`settings-tiles`、`feedback`、`navigation`）。如需极致裁剪，可设置 `default-features = false` 并按需列出特性（例如 `features = ["display"]` 仅启用基础展示原语、`features = ["actions", "inputs"]` 仅编译所选分组，或 `features = ["window-chrome"]` / `features = ["carousel"]` 完全不编译 `gpui-material-components` 及其内嵌 SVG）。按 [README 中的特性名](../README.zh.md)启用可选组件系列，每个可选组件系列仅激活其依赖的核心分组。`date-time` 的 API 及重导出的 `jiff::civil::{Date, Time, Weekday}` 位于 `gpui_material::date_time` 下。`dynamic-color` 和 `serde` 转发到纯主题 crate。公开签名中的 GPUI 和 Base 类型遵循固定的上游版本；刻意保留的 Base 与第三方互操作边界清单见[依赖规则](architecture.zh.md#dependency-policy)。Gallery 模块和工作区 crate 的内部组织可能调整。
 
+升级至 0.4.2 之后版本时，请将直接使用的 GPUI 同步至 `0.3.15`、Base 同步至 `0.12.0`，并使用 Rust `1.100.0` 或更新版本（`gpui-pre-macros 0.3.15` 所需）。另外，上游已弃用 `gpui_base::slider::SliderScale`，建议改用 `gpui_base::ValueMapping` 配合 `SliderState::mapping`。
+
 升级至 0.4.2 时，原先直接重导出自 `gpui-base` 的轻量值类型现已收敛为 Material 自有类型：`CheckboxState`、`TooltipPositioner`、`ReduceMotionPreference` 与 `foundation::MotionStatus`（现为 `Idle | Running | Finished`，附带 `is_running()` 与 `is_settled()`）。请改从 `gpui_material` / `gpui_material::foundation` 导入而非 `gpui_base`。`TooltipPositioner` 现为纯值类型定位规格，提供 `side`、`corner`、`position`、`placement(TooltipPlacement)` 与 `offset(Pixels)`（不再直接暴露 `gpui_base::Positioner` 元素）；`foundation::animate` / `animate_with_status` 接受 `impl Into<gpui::ElementId>`；`foundation::RetargetTransition::animate_to` 改用 `gpui_material::theme::CubicBezier`（新增 `LINEAR`、`EASE`、`EASE_IN`、`EASE_OUT`、`EASE_IN_OUT` 常量）替代 `gpui_base::motion::Easing`。
 
 升级至 0.4.0 时，建议在启动阶段改用单步 `gpui_material::init(theme, cx)`，将 `MaterialTheme` 的 `with_*` 构建器改为裸名（`colors`、`typography`、`motion`、`layout`、`density`、`direction`），并将各组件独立的边距/形状/描边/海拔结构体统一替换为 `LogicalEdges`、`ControlShapes`、`ControlBorder` 与 `ControlElevations`。将 `EmptyState` 更名为 `EmptyView`，将浮层关闭回调统一改为 `.on_closed(...)`；使用 `default-features = false` 时按需显式启用 `display` 或 `settings-tiles` 特性；`date_time` 调用方需从 `chrono` 迁移至 `gpui_material::date_time` 重导出的 `jiff::civil::{Date, Time, Weekday}`。完整破坏性变更见[变更日志](../CHANGELOG.md)。
@@ -121,7 +123,7 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 ```toml
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.14", features = ["test-support"] }
+gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
 gpui-material = { version = "0.4.2", features = ["test-support"] }
 ```
 

@@ -12,7 +12,7 @@
 [dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.4.2"
+gpui-material = "0.4.3"
 ```
 
 应用直接使用 Base 时也应固定 `gpui-base = "=0.12.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
@@ -46,7 +46,7 @@ fn main() {
 
 ## Material Symbols
 
-需要完整图标目录时，在 `gpui-material` 之外添加 `gpui-material-design-symbols = "0.4.2"`。从源码集成时使用 `gpui-material-design-symbols = { path = "../gpui-material/crates/design-symbols" }`。图标目录包含固定版本的全部 4,304 个名称，包括别名。通过 `Symbol::ALL` 遍历，或通过 `Symbol::from_name("favorite")` 查找上游名称。[上游码点表和字体资源](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont)
+需要完整图标目录时，在 `gpui-material` 之外添加 `gpui-material-design-symbols = "0.4.3"`。从源码集成时使用 `gpui-material-design-symbols = { path = "../gpui-material/crates/design-symbols" }`。图标目录包含固定版本的全部 4,304 个名称，包括别名。通过 `Symbol::ALL` 遍历，或通过 `Symbol::from_name("favorite")` 查找上游名称。[上游码点表和字体资源](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont)
 
 桌面端为 `gpui-material-design-symbols` 启用 `embed-assets`，调用 `SymbolFont::embedded` 加载 Outlined、Rounded 或 Sharp 字体。字体保留 `FILL` 和 `wght`，grade 固定为 0，光学尺寸固定为 24。`SymbolAxes::default()`（在 `const` 上下文中可使用 `SymbolAxes::new()`）使用未填充样式和 400 字重。`.filled(true)` 选择 FILL=1，`Weight::new(550)` 可指定 100–700 范围内的任意整数值，`is_filled()` 和 `get_weight()` 可读取已配置的轴值。
 
@@ -89,7 +89,7 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 应用通过[公开门面](../crates/material/src/lib.rs)集成，包括已记录的 `foundation` 和 `theme` 路径。`gpui-material` 默认启用 `full`，编译全部核心组件分组（`display`、`actions`、`selection`、`inputs`、`surfaces`、`settings-tiles`、`feedback`、`navigation`）。如需极致裁剪，可设置 `default-features = false` 并按需列出特性（例如 `features = ["display"]` 仅启用基础展示原语、`features = ["actions", "inputs"]` 仅编译所选分组，或 `features = ["window-chrome"]` / `features = ["carousel"]` 完全不编译 `gpui-material-components` 及其内嵌 SVG）。按 [README 中的特性名](../README.zh.md)启用可选组件系列，每个可选组件系列仅激活其依赖的核心分组。`date-time` 的 API 及重导出的 `jiff::civil::{Date, Time, Weekday}` 位于 `gpui_material::date_time` 下。`dynamic-color` 和 `serde` 转发到纯主题 crate。公开签名中的 GPUI 和 Base 类型遵循固定的上游版本；刻意保留的 Base 与第三方互操作边界清单见[依赖规则](architecture.zh.md#dependency-policy)。Gallery 模块和工作区 crate 的内部组织可能调整。
 
-升级至 0.4.2 之后版本时，请将直接使用的 GPUI 同步至 `0.3.15`、Base 同步至 `0.12.0`，并使用 Rust `1.100.0` 或更新版本（`gpui-pre-macros 0.3.15` 所需）。另外，上游已弃用 `gpui_base::slider::SliderScale`，建议改用 `gpui_base::ValueMapping` 配合 `SliderState::mapping`。
+升级至 0.4.3 时，请将直接使用的 GPUI 同步至 `0.3.15`、Base 同步至 `0.12.0`，并使用 Rust `1.100.0` 或更新版本（`gpui-pre-macros 0.3.15` 所需）。另外，上游已弃用 `gpui_base::slider::SliderScale`，建议改用 `gpui_base::ValueMapping` 配合 `SliderState::mapping`。
 
 升级至 0.4.2 时，原先直接重导出自 `gpui-base` 的轻量值类型现已收敛为 Material 自有类型：`CheckboxState`、`TooltipPositioner`、`ReduceMotionPreference` 与 `foundation::MotionStatus`（现为 `Idle | Running | Finished`，附带 `is_running()` 与 `is_settled()`）。请改从 `gpui_material` / `gpui_material::foundation` 导入而非 `gpui_base`。`TooltipPositioner` 现为纯值类型定位规格，提供 `side`、`corner`、`position`、`placement(TooltipPlacement)` 与 `offset(Pixels)`（不再直接暴露 `gpui_base::Positioner` 元素）；`foundation::animate` / `animate_with_status` 接受 `impl Into<gpui::ElementId>`；`foundation::RetargetTransition::animate_to` 改用 `gpui_material::theme::CubicBezier`（新增 `LINEAR`、`EASE`、`EASE_IN`、`EASE_OUT`、`EASE_IN_OUT` 常量）替代 `gpui_base::motion::Easing`。
 
@@ -124,7 +124,7 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 ```toml
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
-gpui-material = { version = "0.4.2", features = ["test-support"] }
+gpui-material = { version = "0.4.3", features = ["test-support"] }
 ```
 
 启用 `test-support` 后，`gpui_material::test` 会导出完全基于 GPUI 与 `gpui-base` 公开 API 构建的无头 UI 测试工具（`TestWindowExt`、`ScopedWindow`、`ClickOptions`、`TestQueryExt`、`TestEventExt`、`TestInput`、`TestAppContextExt::wait_for`、`ElementSnapshot` 与 `TestSupportExt`）。自定义元素通过 `div().id("status").test_support()` 注册观测（可聚焦元素须置于 `.track_focus(&handle)` 之前），测试窗口使用 `MaterialRoot::open_window` 打开，并同时断言原生无障碍快照与应用业务状态：

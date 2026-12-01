@@ -4,11 +4,21 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-01
+
+Changes since [v0.4.2](https://github.com/wangdiandao/gpui-material/releases/tag/v0.4.2).
+
 ### Dependencies and toolchain
 
 - Upgrade `gpui-base` to `=0.12.0` and paired `gpui-pre` / `gpui-pre-platform` / `gpui-pre-web` snapshots to `=0.3.15` (tracking [GPUI Kit v0.12.0](https://github.com/longbridge/gpui-kit/releases/tag/v0.12.0)). Downstream apps that import GPUI or Base directly must match the new pins.
 - Bump the workspace toolchain and MSRV to Rust `1.100.0` (required by `gpui-pre-macros 0.3.15`'s use of `str::trim_prefix`), and remove the obsolete `rustybuzz` `[profile.dev.package]` override after `usvg`/`resvg` 0.49 switched to `harfrust`.
 - Preserve the `SliderScale` re-export in `gpui-material-components` (`gpui-material`) with `#[allow(deprecated)]` while upstream `gpui-base 0.12.0` deprecates `SliderScale` in favor of `ValueMapping` with `SliderState::mapping`.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.4.2...v0.4.3`](https://github.com/wangdiandao/gpui-material/compare/v0.4.2...v0.4.3)
 
 ## 0.4.2 - 2026-11-29
 

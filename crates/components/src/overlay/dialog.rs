@@ -5,7 +5,7 @@ use gpui::{
     Pixels, SharedString, Window, WindowKind, WindowOptions, px,
 };
 use gpui_material_foundation::{MaterialRoot, current_material_theme, set_window_material_theme};
-use gpui_material_theme::{CornerShape, Elevation};
+use gpui_material_theme::{CornerShape, Elevation, LogicalEdges, non_negative_f32};
 
 use crate::SemanticTone;
 
@@ -132,6 +132,7 @@ pub struct Dialog {
     shadow_elevation: Option<Elevation>,
     scrim_color: Option<Hsla>,
     scrim_opacity: f32,
+    viewport_insets: LogicalEdges,
     width: Pixels,
     dismiss_request: Option<ModalDismissRequest>,
     on_closed: Option<ModalClosed>,
@@ -171,6 +172,7 @@ impl Dialog {
             shadow_elevation: None,
             scrim_color: None,
             scrim_opacity: 0.32,
+            viewport_insets: LogicalEdges::ZERO,
             width: px(560.),
             dismiss_request: None,
             on_closed: None,
@@ -464,5 +466,68 @@ impl Dialog {
             self.width = width.max(px(0.));
         }
         self
+    }
+
+    /// Restricts the modal scrim, focus-trapped host, and dialog surface
+    /// placement to the viewport region inset by `insets`.
+    ///
+    /// Use this to keep outer window chrome (such as a client-side `TitleBar`
+    /// with caption buttons and drag regions, or a persistent navigation rail)
+    /// interactive while the dialog is open. Logical `start` and `end` edges
+    /// mirror automatically in RTL layouts. Negative and non-finite values are
+    /// sanitized to `0.0`.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset while preserving any other edges configured
+    /// via [`Self::viewport_insets`].
+    ///
+    /// Typically set to the height of a client-side `TitleBar` so window
+    /// caption controls and drag regions remain interactive above the scrim.
+    /// Negative and non-finite values are sanitized to `0.0`.
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn viewport_insets_and_scrim_top_inset_sanitize_and_preserve_other_edges(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| {
+            let state = cx.new(DialogState::new);
+            let dialog = Dialog::new("dialog-insets", &state, "Settings")
+                .viewport_insets(LogicalEdges {
+                    top: f32::NEG_INFINITY,
+                    bottom: 16.,
+                    start: 80.,
+                    end: -2.,
+                })
+                .scrim_top_inset(px(48.));
+            assert_eq!(
+                dialog.viewport_insets,
+                LogicalEdges {
+                    top: 48.,
+                    bottom: 16.,
+                    start: 80.,
+                    end: 0.,
+                }
+            );
+
+            let sanitized = dialog.scrim_top_inset(px(-5.));
+            assert_eq!(sanitized.viewport_insets.top, 0.);
+            assert_eq!(sanitized.viewport_insets.start, 80.);
+            assert_eq!(sanitized.viewport_insets.bottom, 16.);
+
+            let inf_top = sanitized.scrim_top_inset(px(f32::INFINITY));
+            assert_eq!(inf_top.viewport_insets.top, 0.);
+        });
     }
 }

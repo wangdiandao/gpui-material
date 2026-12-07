@@ -3,9 +3,9 @@ use std::{cell::RefCell, rc::Rc};
 use gpui::{
     AnyElement, App, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
     ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    Styled, Window, anchored, div, prelude::FluentBuilder, px,
 };
-use gpui_base::TestSupportExt as _;
+use gpui_base::{FocusTrapElement as _, TestSupportExt as _, actions::Cancel};
 use gpui_material_foundation::{
     Scrim, ThemeScope, color, current_material_strings, current_material_theme,
 };
@@ -20,7 +20,10 @@ use super::{
             DialogCloseReason, DialogProperties, DialogState, ModalClosed, ModalDismissRequest,
             ModalSession,
         },
-        modal::{ModalHost, ZLayer, modal_backdrop, motion_duration_ms},
+        modal::{
+            InsetViewport, ModalHost, ZLayer, modal_backdrop, motion_duration_ms,
+            resolve_inset_viewport,
+        },
     },
     CloseAction, Sheet, SheetBinding, SheetClose, SheetEdge, SheetMode,
     chrome::{
@@ -95,7 +98,7 @@ fn render_modal<E: StatefulInteractiveElement + ParentElement + IntoElement>(
     session: Option<ModalSession>,
     open: bool,
     layer: usize,
-    viewport: Size<Pixels>,
+    viewport: InsetViewport,
     properties: DialogProperties,
     scrim_opacity: f32,
     scrim_color: Option<Hsla>,
@@ -109,33 +112,43 @@ fn render_modal<E: StatefulInteractiveElement + ParentElement + IntoElement>(
         .when_some(scrim_color, Scrim::color);
     if let Some(session) = session.filter(|_| open) {
         let outside = session.clone();
-        // Scope Base's host and focus trap IDs to this sheet, including
-        // when nested sheets render as siblings.
+        // Scope host and focus trap IDs to this sheet, including when nested
+        // sheets render as siblings, and mount strictly within `viewport`.
         gpui::deferred(
             div().id((id, "sheet-root")).child(
-                gpui_base::Sheet::new(cx)
-                    .focus_handle(focus)
-                    .overlay_interactive(false)
-                    .overlay(ThemeScope::inherit(
-                        modal_backdrop(scrim, move |window, cx| {
-                            if properties.dismiss_on_outside_click {
-                                outside.dismiss(DialogCloseReason::OutsideClick, window, cx);
+                anchored().position(viewport.origin).child(
+                    div()
+                        .id("sheet-host")
+                        .test_support()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .w(viewport.size.width)
+                        .h(viewport.size.height)
+                        .key_context("Sheet")
+                        .track_focus(&focus)
+                        .focus_trap("sheet", &focus)
+                        .on_action(move |_: &Cancel, window, cx| {
+                            cx.stop_propagation();
+                            if properties.dismiss_on_escape {
+                                session.dismiss(DialogCloseReason::Escape, window, cx);
                             }
-                        }),
-                        window,
-                        cx,
-                    ))
-                    .surface(ThemeScope::inherit(
-                        div().absolute().inset_0().overflow_hidden().child(panel),
-                        window,
-                        cx,
-                    ))
-                    .request_close(move |window, cx| {
-                        cx.stop_propagation();
-                        if properties.dismiss_on_escape {
-                            session.dismiss(DialogCloseReason::Escape, window, cx);
-                        }
-                    }),
+                        })
+                        .child(ThemeScope::inherit(
+                            modal_backdrop(scrim, move |window, cx| {
+                                if properties.dismiss_on_outside_click {
+                                    outside.dismiss(DialogCloseReason::OutsideClick, window, cx);
+                                }
+                            }),
+                            window,
+                            cx,
+                        ))
+                        .child(ThemeScope::inherit(
+                            div().absolute().inset_0().overflow_hidden().child(panel),
+                            window,
+                            cx,
+                        )),
+                ),
             ),
         )
         .with_priority(z_layer.priority())
@@ -155,7 +168,14 @@ fn render_modal<E: StatefulInteractiveElement + ParentElement + IntoElement>(
 impl RenderOnce for Sheet {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let modal = self.mode == SheetMode::Modal;
-        let viewport = window.viewport_size();
+        let theme = current_material_theme(window, cx).clone();
+        let raw_viewport = window.viewport_size();
+        let inset_viewport = if modal {
+            resolve_inset_viewport(raw_viewport, self.viewport_insets, theme.layout.direction)
+        } else {
+            InsetViewport::full(raw_viewport)
+        };
+        let viewport = inset_viewport.size;
         let available = self.layout_size.unwrap_or(viewport);
         let bottom = self.edge == SheetEdge::Bottom;
         let bottom_width = available.width.min(self.max_width.unwrap_or(px(640.)));
@@ -186,7 +206,6 @@ impl RenderOnce for Sheet {
             )
         });
         let open = !modal || dialog.read(cx).is_open();
-        let theme = current_material_theme(window, cx).clone();
         let duration_ms = motion_duration_ms(theme.motion.spec(
             MotionKind::Spatial,
             if open {
@@ -430,7 +449,7 @@ impl RenderOnce for Sheet {
             session,
             open,
             self.layer,
-            viewport,
+            inset_viewport,
             self.properties,
             self.scrim_opacity,
             self.colors.scrim,

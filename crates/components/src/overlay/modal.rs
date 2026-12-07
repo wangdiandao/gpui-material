@@ -2,11 +2,11 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Role, Size, StatefulInteractiveElement, Styled, Subscription,
-    WeakFocusHandle, Window, anchored, div, point, px,
+    ParentElement, Pixels, Point, Role, Size, StatefulInteractiveElement, Styled, Subscription,
+    WeakFocusHandle, Window, anchored, div, point, px, size,
 };
-use gpui_material_foundation::{Scrim, ThemeScope};
-use gpui_material_theme::MotionSpec;
+use gpui_material_foundation::{Scrim, ThemeScope, resolve_edges};
+use gpui_material_theme::{Direction, LogicalEdges, MotionSpec};
 
 use super::dialog::DialogState;
 
@@ -74,17 +74,55 @@ pub(crate) fn motion_duration_ms(spec: MotionSpec) -> u64 {
     }
 }
 
+/// Physical presentation rectangle resolved from window viewport size and logical insets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct InsetViewport {
+    pub(crate) origin: Point<Pixels>,
+    pub(crate) size: Size<Pixels>,
+}
+
+impl InsetViewport {
+    pub(crate) fn full(viewport: Size<Pixels>) -> Self {
+        Self {
+            origin: point(px(0.), px(0.)),
+            size: size(viewport.width.max(px(0.)), viewport.height.max(px(0.))),
+        }
+    }
+}
+
+/// Resolves sanitized logical viewport insets against `viewport` for `direction`.
+pub(crate) fn resolve_inset_viewport(
+    viewport: Size<Pixels>,
+    insets: LogicalEdges,
+    direction: Direction,
+) -> InsetViewport {
+    let edges = resolve_edges(insets, direction);
+    let vw = viewport.width.max(px(0.));
+    let vh = viewport.height.max(px(0.));
+    let left = edges.left.max(px(0.));
+    let top = edges.top.max(px(0.));
+    let right = edges.right.max(px(0.));
+    let bottom = edges.bottom.max(px(0.));
+    InsetViewport {
+        origin: point(left.min(vw), top.min(vh)),
+        size: size(
+            (vw - left - right).max(px(0.)),
+            (vh - top - bottom).max(px(0.)),
+        ),
+    }
+}
+
 /// Shared deferred host for modal scrims and exit-animation shells.
 pub(crate) struct ModalHost {
     id: ElementId,
     z_layer: ZLayer,
-    viewport: Size<Pixels>,
+    viewport: InsetViewport,
     centered: bool,
     clip: bool,
 }
 
 impl ModalHost {
-    pub(crate) fn new(id: ElementId, z_layer: ZLayer, viewport: Size<Pixels>) -> Self {
+    pub(crate) fn new(id: ElementId, z_layer: ZLayer, viewport: InsetViewport) -> Self {
         Self {
             id,
             z_layer,
@@ -118,8 +156,8 @@ impl ModalHost {
             .absolute()
             .top_0()
             .left_0()
-            .w(self.viewport.width)
-            .h(self.viewport.height);
+            .w(self.viewport.size.width)
+            .h(self.viewport.size.height);
         if self.centered {
             container = container.flex().items_center().justify_center();
         }
@@ -127,7 +165,7 @@ impl ModalHost {
             container = container.overflow_hidden();
         }
         gpui::deferred(
-            anchored().position(point(px(0.), px(0.))).child(
+            anchored().position(self.viewport.origin).child(
                 container
                     .child(ThemeScope::inherit(scrim, window, cx))
                     .child(ThemeScope::inherit(
@@ -264,5 +302,54 @@ mod tests {
             })),
             200
         );
+    }
+
+    #[test]
+    fn inset_viewport_resolves_ltr_rtl_and_clamps_invalid_or_oversized_edges() {
+        let viewport = size(px(800.), px(600.));
+        assert_eq!(
+            resolve_inset_viewport(viewport, LogicalEdges::ZERO, Direction::Ltr),
+            InsetViewport::full(viewport)
+        );
+
+        let insets = LogicalEdges {
+            top: 48.,
+            bottom: 24.,
+            start: 80.,
+            end: 16.,
+        };
+        let ltr = resolve_inset_viewport(viewport, insets, Direction::Ltr);
+        assert_eq!(ltr.origin, point(px(80.), px(48.)));
+        assert_eq!(ltr.size, size(px(704.), px(528.)));
+
+        let rtl = resolve_inset_viewport(viewport, insets, Direction::Rtl);
+        assert_eq!(rtl.origin, point(px(16.), px(48.)));
+        assert_eq!(rtl.size, size(px(704.), px(528.)));
+
+        let sanitized = resolve_inset_viewport(
+            viewport,
+            LogicalEdges {
+                top: f32::NAN,
+                bottom: -10.,
+                start: f32::INFINITY,
+                end: 20.,
+            },
+            Direction::Ltr,
+        );
+        assert_eq!(sanitized.origin, point(px(0.), px(0.)));
+        assert_eq!(sanitized.size, size(px(780.), px(600.)));
+
+        let oversized = resolve_inset_viewport(
+            size(px(200.), px(120.)),
+            LogicalEdges {
+                top: 300.,
+                bottom: 50.,
+                start: 250.,
+                end: 40.,
+            },
+            Direction::Ltr,
+        );
+        assert_eq!(oversized.origin, point(px(200.), px(120.)));
+        assert_eq!(oversized.size, size(px(0.), px(0.)));
     }
 }

@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Components and extras
+
+- Add `TitleBar::center(element)` (flanked by symmetric `flex_1()` drag regions) and `TitleBar::show_title(bool)` in `gpui-material-extras` (`window-chrome`) so desktop title bars can host centered navigation chrome and omit title text without passing an empty string.
+
 ## 0.4.3 - 2026-12-01
 
 Changes since [v0.4.2](https://github.com/wangdiandao/gpui-material/releases/tag/v0.4.2).

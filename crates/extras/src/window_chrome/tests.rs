@@ -108,15 +108,54 @@ fn invalid_height_falls_back_to_default_for_macos_traffic_lights() {
     );
 }
 
+#[test]
+fn show_title_false_skips_window_title_fallback() {
+    let mut called = false;
+    assert_eq!(
+        resolve_title_text(false, None, || {
+            called = true;
+            "Live Window Title".into()
+        }),
+        None
+    );
+    assert!(
+        !called,
+        "show_title(false) must not query window.window_title()"
+    );
+    assert_eq!(
+        resolve_title_text(false, Some("Explicit Title".into()), || {
+            panic!("should not read window title when show_title is false")
+        }),
+        None
+    );
+    assert_eq!(
+        resolve_title_text(true, None, || "Live Window Title".into()),
+        Some("Live Window Title".into())
+    );
+    assert_eq!(
+        resolve_title_text(true, Some("Explicit Title".into()), || {
+            panic!("explicit title should bypass window title read")
+        }),
+        Some("Explicit Title".into())
+    );
+    assert_eq!(
+        resolve_title_text(true, Some("".into()), || "Live Window Title".into()),
+        None
+    );
+}
+
 #[cfg(feature = "test-support")]
 mod gpui_tests {
     use std::{cell::Cell, rc::Rc};
 
     use gpui::{
-        AppContext as _, Bounds, Context, IntoElement, ParentElement, Pixels, Render, Styled,
-        TestAppContext, Window, WindowOptions, canvas, div, px, size,
+        AppContext as _, Bounds, Context, ElementId, InteractiveElement, IntoElement,
+        ParentElement, Pixels, Render, Styled, TestAppContext, Window, WindowOptions, canvas, div,
+        px, size,
     };
-    use gpui_material_foundation::{MaterialRoot, set_window_material_theme};
+    use gpui_material_foundation::{
+        MaterialRoot, set_window_material_theme, test::TestWindowExt as _,
+    };
     use gpui_material_theme::{Appearance, Direction, MaterialTheme};
 
     use super::*;
@@ -302,5 +341,249 @@ mod gpui_tests {
             handles.push(focused);
         }
         assert_eq!(handles.len(), 3);
+    }
+
+    #[gpui::test]
+    fn center_slot_flanked_by_symmetric_drag_regions_in_ltr_and_rtl(cx: &mut TestAppContext) {
+        struct CenteredChrome {
+            show_title: bool,
+            with_side_slots: bool,
+        }
+
+        impl Render for CenteredChrome {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let mut bar = TitleBar::new("centered-bar")
+                    .platform(ChromePlatform::Windows)
+                    .show_caption_buttons(self.with_side_slots)
+                    .show_title(self.show_title)
+                    .title("Very Long Application Workspace Title That Should Truncate")
+                    .center(
+                        div()
+                            .id("center-pill")
+                            .w(px(200.))
+                            .h(px(28.))
+                            .test_support(),
+                    );
+                if self.with_side_slots {
+                    bar = bar
+                        .leading(
+                            div()
+                                .id("leading-slot")
+                                .w(px(48.))
+                                .h(px(28.))
+                                .test_support(),
+                        )
+                        .trailing(
+                            div()
+                                .id("trailing-slot")
+                                .w(px(48.))
+                                .h(px(28.))
+                                .test_support(),
+                        );
+                }
+                div().flex().flex_col().size_full().child(bar)
+            }
+        }
+
+        let (handle, view) = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
+            cx.set_reduce_motion(true);
+            let mut entity = None;
+            let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                let created = cx.new(|_| CenteredChrome {
+                    show_title: false,
+                    with_side_slots: false,
+                });
+                entity = Some(created.clone());
+                created
+            })
+            .unwrap();
+            (handle, entity.unwrap())
+        });
+        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+
+        let drag_start_id = ElementId::from((ElementId::from("centered-bar"), "drag-region"));
+        let drag_end_id = ElementId::from((ElementId::from("centered-bar"), "drag-region-end"));
+        let title_id = ElementId::from((ElementId::from("centered-bar"), "title"));
+
+        for (show_title, with_side_slots) in [(false, false), (true, true)] {
+            view.update(cx, |this, cx| {
+                this.show_title = show_title;
+                this.with_side_slots = with_side_slots;
+                cx.notify();
+            });
+
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                cx.update_window(handle.into(), |_, window, cx| {
+                    let mut theme = MaterialTheme::baseline(Appearance::Light);
+                    theme.layout.direction = direction;
+                    set_window_material_theme(Some(theme), window, cx);
+                    window.render_frame(cx);
+
+                    let drag_start = window.find(drag_start_id.clone());
+                    let drag_end = window.find(drag_end_id.clone());
+                    let center = window.find("center-pill");
+
+                    assert!(
+                        drag_start.bounds().size.width > px(16.),
+                        "start drag region should have non-zero width in {direction:?}, got {:?}",
+                        drag_start.bounds()
+                    );
+                    assert!(
+                        drag_end.bounds().size.width > px(16.),
+                        "end drag region should have non-zero width in {direction:?}, got {:?}",
+                        drag_end.bounds()
+                    );
+                    assert!(
+                        (drag_start.bounds().size.width - drag_end.bounds().size.width).abs()
+                            <= px(1.),
+                        "drag regions should have symmetric widths in {direction:?} (show_title={show_title}): start={:?}, end={:?}",
+                        drag_start.bounds().size.width,
+                        drag_end.bounds().size.width
+                    );
+                    assert_eq!(window.try_find(title_id.clone()).is_some(), show_title);
+
+                    if direction == Direction::Ltr {
+                        assert!(
+                            drag_start.bounds().right() <= center.bounds().left() + px(0.5),
+                            "LTR: start drag ({:?}) should precede center ({:?})",
+                            drag_start.bounds(),
+                            center.bounds()
+                        );
+                        assert!(
+                            center.bounds().right() <= drag_end.bounds().left() + px(0.5),
+                            "LTR: center ({:?}) should precede end drag ({:?})",
+                            center.bounds(),
+                            drag_end.bounds()
+                        );
+                    } else {
+                        assert!(
+                            drag_end.bounds().right() <= center.bounds().left() + px(0.5),
+                            "RTL: end drag ({:?}) should sit on physical left of center ({:?})",
+                            drag_end.bounds(),
+                            center.bounds()
+                        );
+                        assert!(
+                            center.bounds().right() <= drag_start.bounds().left() + px(0.5),
+                            "RTL: center ({:?}) should sit on physical left of start drag ({:?})",
+                            center.bounds(),
+                            drag_start.bounds()
+                        );
+                    }
+                })
+                .unwrap();
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn show_title_false_omits_window_title_while_keeping_drag_region_active(
+        cx: &mut TestAppContext,
+    ) {
+        struct ToggleTitleChrome {
+            show_title: bool,
+            explicit_title: Option<&'static str>,
+        }
+
+        impl Render for ToggleTitleChrome {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let mut bar = TitleBar::new("title-toggle-bar")
+                    .platform(ChromePlatform::Windows)
+                    .show_title(self.show_title);
+                if let Some(title) = self.explicit_title {
+                    bar = bar.title(title);
+                }
+                div().flex().flex_col().size_full().child(bar)
+            }
+        }
+
+        let (handle, view) = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
+            cx.set_reduce_motion(true);
+            let mut entity = None;
+            let options = WindowOptions {
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Live Window Title".into()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let handle = MaterialRoot::open_window(options, cx, |window, cx| {
+                window.set_window_title("Live Window Title");
+                let created = cx.new(|_| ToggleTitleChrome {
+                    show_title: true,
+                    explicit_title: Some("App Window Title"),
+                });
+                entity = Some(created.clone());
+                created
+            })
+            .unwrap();
+            (handle, entity.unwrap())
+        });
+        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+
+        let drag_id = ElementId::from((ElementId::from("title-toggle-bar"), "drag-region"));
+        let drag_end_id = ElementId::from((ElementId::from("title-toggle-bar"), "drag-region-end"));
+        let title_id = ElementId::from((ElementId::from("title-toggle-bar"), "title"));
+
+        // Default show_title(true) renders the title without creating a second drag region.
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let title = window.find(title_id.clone());
+            assert!(title.visible());
+            assert!(
+                title.bounds().size.width > px(0.) && title.bounds().size.height > px(0.),
+                "expected title text to lay out with non-zero bounds when show_title is true, got {:?}",
+                title.bounds()
+            );
+            assert!(window.try_find(drag_end_id.clone()).is_none());
+            let drag = window.find(drag_id.clone());
+            assert!(drag.visible());
+            assert!(drag.bounds().size.width > px(100.));
+            assert!(
+                title.bounds().left() >= drag.bounds().left()
+                    && title.bounds().right() <= drag.bounds().right(),
+                "expected title ({:?}) to sit inside drag region ({:?})",
+                title.bounds(),
+                drag.bounds()
+            );
+        })
+        .unwrap();
+
+        // show_title(false) suppresses live window title fallback while keeping the drag region active.
+        view.update(cx, |this, cx| {
+            this.show_title = false;
+            this.explicit_title = None;
+            cx.notify();
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert!(
+                window.try_find(title_id.clone()).is_none(),
+                "show_title(false) must omit title element without falling back to window title"
+            );
+            let drag = window.find(drag_id.clone());
+            assert!(drag.visible());
+            assert!(drag.bounds().size.width > px(100.));
+        })
+        .unwrap();
+
+        // show_title(false) also suppresses an explicit .title(...) override.
+        view.update(cx, |this, cx| {
+            this.show_title = false;
+            this.explicit_title = Some("Explicit Title");
+            cx.notify();
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert!(
+                window.try_find(title_id.clone()).is_none(),
+                "show_title(false) must suppress explicit .title(...)"
+            );
+            let drag = window.find(drag_id.clone());
+            assert!(drag.visible());
+            assert!(drag.bounds().size.width > px(100.));
+        })
+        .unwrap();
     }
 }

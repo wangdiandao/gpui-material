@@ -3,6 +3,8 @@
 //! Keeping facade integration suites as modules of one test target avoids
 //! linking duplicate copies of GPUI and all component crates per file.
 
+#[cfg(feature = "expressive-groups")]
+mod button_group;
 #[cfg(feature = "full")]
 mod facade_contracts;
 mod harness;

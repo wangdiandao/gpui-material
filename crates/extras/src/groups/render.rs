@@ -9,6 +9,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, div, prelude::FluentBuilder, px,
 };
+use gpui_base::TestSupportExt as _;
 use gpui_material_components::{
     ControlShapes, ControlSize, Icon, IconName, LogicalEdges, Menu, MenuItem, SemanticTone,
     button_composition::{
@@ -22,7 +23,7 @@ use gpui_material_foundation::{
 use gpui_material_theme::{Density, Direction, MotionKind, MotionSpeed, Typography};
 
 use super::{
-    ButtonGroup, ButtonGroupItem, ButtonGroupSelection, ButtonGroupVariant,
+    ButtonGroup, ButtonGroupItem, ButtonGroupRole, ButtonGroupSelection, ButtonGroupVariant,
     ButtonGroupVerticalAlignment, Command, ItemBehavior, ItemContent, SelectionChange,
     ToggleChange,
     layout::{
@@ -49,6 +50,9 @@ struct LabelWidthCache {
 
 struct GroupState {
     width: Rc<Cell<Option<Pixels>>>,
+    last_preferred: RefCell<Vec<Pixels>>,
+    last_gap: Cell<Pixels>,
+    last_viewport_width: Cell<Pixels>,
     focus: HashMap<SharedString, FocusHandle>,
     scope: FocusHandle,
     overflow_focus: FocusHandle,
@@ -325,6 +329,7 @@ fn reconcile_overflow_focus(
 #[allow(clippy::too_many_arguments)]
 fn build_group_row(
     id: ElementId,
+    role: Role,
     label: SharedString,
     scope: &FocusHandle,
     gap: Pixels,
@@ -332,11 +337,12 @@ fn build_group_row(
     alignment: ContentArrangement,
     vertical_alignment: ButtonGroupVerticalAlignment,
     focus: Vec<(FocusHandle, bool)>,
-) -> gpui::Stateful<gpui::Div> {
+) -> impl ParentElement + IntoElement + use<> {
     let mut row = div()
         .id(id)
-        .role(Role::Group)
+        .role(role)
         .aria_label(label)
+        .test_support()
         .track_focus(scope)
         .relative()
         .flex()
@@ -397,6 +403,9 @@ impl RenderOnce for ButtonGroup {
         let state =
             window.use_keyed_state((self.id.clone(), "group-state"), cx, |_, cx| GroupState {
                 width: Rc::new(Cell::new(None)),
+                last_preferred: RefCell::new(Vec::new()),
+                last_gap: Cell::new(px(0.)),
+                last_viewport_width: Cell::new(px(0.)),
                 focus: HashMap::new(),
                 scope: cx.focus_handle(),
                 overflow_focus: cx.focus_handle(),
@@ -445,9 +454,25 @@ impl RenderOnce for ButtonGroup {
             .and_then(|(width, _)| nonnegative(*width))
             .filter(|width| *width > px(0.))
             .unwrap_or_else(|| px(density.interactive_size(split_trailing_size(self.size).1)));
-        let width = state.read(cx).width.clone();
+        let viewport_width = window.viewport_size().width;
+        let width = {
+            let group_state = state.read(cx);
+            let mut last_preferred = group_state.last_preferred.borrow_mut();
+            let preferred_changed = *last_preferred != preferred;
+            let gap_changed = group_state.last_gap.get() != gap;
+            let viewport_grew = viewport_width > group_state.last_viewport_width.get();
+            if preferred_changed || gap_changed || viewport_grew {
+                group_state.width.set(None);
+                if preferred_changed {
+                    *last_preferred = preferred.clone();
+                }
+                group_state.last_gap.set(gap);
+            }
+            group_state.last_viewport_width.set(viewport_width);
+            group_state.width.clone()
+        };
         let measured = width.get();
-        let available = measured.unwrap_or_else(|| window.viewport_size().width);
+        let available = measured.unwrap_or(viewport_width);
         let overflow_width = preferred_trigger.min(available.max(px(1.)));
         let shown = visible_count(&preferred, gap, overflow_width, available);
         let overflow = shown < self.items.len();
@@ -479,8 +504,14 @@ impl RenderOnce for ButtonGroup {
             cx,
         );
 
+        let container_role = match self.role {
+            ButtonGroupRole::Group => Role::Group,
+            ButtonGroupRole::RadioGroup => Role::RadioGroup,
+            ButtonGroupRole::TabList => Role::TabList,
+        };
         let mut row = build_group_row(
             self.id.clone(),
+            container_role,
             self.label,
             &synced.scope,
             gap,
@@ -521,9 +552,35 @@ impl RenderOnce for ButtonGroup {
         };
         let ratio = effective_expanded_ratio(self.variant, self.expanded_ratio);
         let targets = pressed_widths(&widths, &limits, active, ratio);
+        let selection_role_for = |behavior: &ItemBehavior| -> Option<Role> {
+            if !matches!(behavior, ItemBehavior::Grouped(_))
+                || self.selection == ButtonGroupSelection::Actions
+            {
+                return None;
+            }
+            match self.role {
+                ButtonGroupRole::TabList => Some(Role::Tab),
+                ButtonGroupRole::Group | ButtonGroupRole::RadioGroup => matches!(
+                    self.selection,
+                    ButtonGroupSelection::Single | ButtonGroupSelection::SingleRequired
+                )
+                .then_some(Role::RadioButton),
+            }
+        };
+        let set_size = self
+            .items
+            .iter()
+            .filter(|item| selection_role_for(&item.behavior).is_some())
+            .count();
+        let mut set_index = 0usize;
         let mut hidden = Vec::new();
         for (index, item) in self.items.into_iter().enumerate() {
             let selected_state = item.selected(self.selection, &selected);
+            let selection_role = selection_role_for(&item.behavior);
+            let set_position = selection_role.map(|_| {
+                set_index += 1;
+                (set_index, set_size)
+            });
             let action = item.activation(self.selection, &selected, self.on_change.clone());
             if index >= shown {
                 hidden.push(item.render_overflow(selected_state, action, self.tone));
@@ -553,6 +610,8 @@ impl RenderOnce for ButtonGroup {
                 .track_focus(&synced.handles[index])
                 .tab_stop(tab_stop == Some(index))
                 .selected(selected_state)
+                .selection_role(selection_role)
+                .set_position(set_position)
                 .interaction_source(item.source.as_ref().unwrap_or(&synced.source))
                 .when_some(action, |button, action| {
                     button.on_activate(move |window, cx| action(window, cx))

@@ -9,9 +9,9 @@ use gpui_base::{
     test_support::{ElementSnapshot, find, snapshots},
 };
 use gpui_material::{
-    Button, ButtonColors, ButtonGroupConnectedShapes, ButtonGroupSelection, ButtonGroupVariant,
-    ButtonGroupVerticalAlignment, ButtonSegmentStyle, ContentArrangement, ControlShapes,
-    InteractionSource, MaterialRoot, MaterialTheme,
+    Button, ButtonColors, ButtonGroupConnectedShapes, ButtonGroupRole, ButtonGroupSelection,
+    ButtonGroupVariant, ButtonGroupVerticalAlignment, ButtonSegmentStyle, ContentArrangement,
+    ControlShapes, InteractionSource, MaterialRoot, MaterialTheme,
     foundation::set_window_material_theme,
     theme::{CornerShape, Direction},
 };
@@ -856,6 +856,471 @@ fn weighted_button_group_does_not_animate_from_viewport_width_on_mount(cx: &mut 
         assert_eq!(item_width(window, "day"), day);
         assert_eq!(item_width(window, "week"), week);
         assert_eq!(item_width(window, "month"), month);
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn button_group_reexpands_in_flex_none_container_when_labels_grow(cx: &mut TestAppContext) {
+    struct LocaleGroup {
+        english: bool,
+        selected: SharedString,
+    }
+
+    impl Render for LocaleGroup {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+            let labels = if self.english {
+                [
+                    ("rule", "Rule mode"),
+                    ("global", "Global proxy"),
+                    ("direct", "Direct connect"),
+                ]
+            } else {
+                [("rule", "规则"), ("global", "全局"), ("direct", "直连")]
+            };
+            let view = cx.weak_entity();
+            div().w_full().flex().child(
+                div().flex_none().child(
+                    ButtonGroup::connected(
+                        "proxy-mode",
+                        "Proxy mode",
+                        labels
+                            .into_iter()
+                            .map(|(id, label)| ButtonGroupItem::new(id, label)),
+                    )
+                    .single_select(
+                        self.selected.clone(),
+                        move |next, _, cx| {
+                            let _ = view.update(cx, |this, cx| {
+                                this.selected = next;
+                                cx.notify();
+                            });
+                        },
+                    ),
+                ),
+            )
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let view = cx.new(|_| LocaleGroup {
+            english: false,
+            selected: "rule".into(),
+        });
+        let handle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
+        (handle.into(), view)
+    });
+    cx.simulate_window_resize(handle, size(px(800.), px(320.)));
+    draw(cx, handle);
+
+    let group_id = ElementId::from("proxy-mode");
+    let item_id = |id: &'static str| ElementId::from((group_id.clone(), SharedString::from(id)));
+    let overflow_id = ElementId::from((group_id.clone(), "overflow"));
+
+    let short_width = cx
+        .update_window(handle, |_, window, _| {
+            let container = find(window, &[], &group_id).expect("Role::Group container visible");
+            assert_eq!(container.role(), Some(Role::Group));
+            assert_eq!(container.label(), Some("Proxy mode"));
+            assert!(find(window, &[], &overflow_id).is_none());
+            for id in ["rule", "global", "direct"] {
+                assert!(find(window, &[], &item_id(id)).is_some());
+            }
+            container.bounds().size.width
+        })
+        .unwrap();
+
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.english = true;
+            cx.notify();
+        });
+    });
+    draw(cx, handle);
+
+    cx.update_window(handle, |_, window, _| {
+        let container = find(window, &[], &group_id).expect("Role::Group container visible");
+        assert!(
+            find(window, &[], &overflow_id).is_none(),
+            "flex_none() auto-width container must re-expand without overflow when labels grow"
+        );
+        for id in ["rule", "global", "direct"] {
+            assert!(
+                find(window, &[], &item_id(id)).is_some(),
+                "expected item {id} to remain visible after label growth"
+            );
+        }
+        assert!(
+            container.bounds().size.width > short_width,
+            "expected container width to grow from {short_width:?}, got {:?}",
+            container.bounds().size.width
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn button_group_in_fixed_narrow_container_folds_growing_labels_without_relayout_loop(
+    cx: &mut TestAppContext,
+) {
+    struct NarrowLocaleGroup {
+        long_labels: bool,
+    }
+
+    impl Render for NarrowLocaleGroup {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui::IntoElement {
+            let labels = if self.long_labels {
+                [
+                    ("rule", "Rule mode"),
+                    ("global", "Global proxy"),
+                    ("direct", "Direct connect"),
+                ]
+            } else {
+                [("rule", "A"), ("global", "B"), ("direct", "C")]
+            };
+            div().w(px(180.)).child(
+                ButtonGroup::connected(
+                    "narrow-mode",
+                    "Narrow mode",
+                    labels
+                        .into_iter()
+                        .map(|(id, label)| ButtonGroupItem::new(id, label)),
+                )
+                .single_select("rule", |_, _, _| {}),
+            )
+        }
+    }
+
+    let notifications = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (handle, view, _subscription) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let view = cx.new(|_| NarrowLocaleGroup { long_labels: false });
+        let counter = notifications.clone();
+        let subscription = cx.observe(&view, move |_, _| {
+            counter.set(counter.get() + 1);
+        });
+        let handle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
+        (handle.into(), view, subscription)
+    });
+    cx.simulate_window_resize(handle, size(px(800.), px(320.)));
+    draw(cx, handle);
+
+    let group_id = ElementId::from("narrow-mode");
+    let item_id = |id: &'static str| ElementId::from((group_id.clone(), SharedString::from(id)));
+    let overflow_id = ElementId::from((group_id.clone(), "overflow"));
+
+    cx.update_window(handle, |_, window, _| {
+        assert!(find(window, &[], &overflow_id).is_none());
+        for id in ["rule", "global", "direct"] {
+            assert!(find(window, &[], &item_id(id)).is_some());
+        }
+    })
+    .unwrap();
+
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.long_labels = true;
+            cx.notify();
+        });
+    });
+    draw(cx, handle);
+
+    let (group_width, overflow_width) = cx
+        .update_window(handle, |_, window, _| {
+            let group = find(window, &[], &group_id).expect("narrow group visible");
+            let overflow = find(window, &[], &overflow_id)
+                .expect("expected overflow trigger inside fixed 180px container");
+            assert!(
+                find(window, &[], &item_id("direct")).is_none(),
+                "expected trailing item to fold into overflow inside 180px container"
+            );
+            (group.bounds().size.width, overflow.bounds().size.width)
+        })
+        .unwrap();
+
+    // Advancing frames after settle must not trigger any further `cx.notify(view)` relayouts.
+    let notifications_after_settle = notifications.get();
+    draw(cx, handle);
+
+    cx.update_window(handle, |_, window, _| {
+        assert_eq!(
+            notifications.get(),
+            notifications_after_settle,
+            "fixed narrow container must settle without scheduling extra relayout notifications"
+        );
+        assert_eq!(
+            find(window, &[], &group_id).unwrap().bounds().size.width,
+            group_width
+        );
+        assert_eq!(
+            find(window, &[], &overflow_id).unwrap().bounds().size.width,
+            overflow_width
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn button_group_roles_expose_radio_and_tab_semantics_for_pointer_and_keyboard(
+    cx: &mut TestAppContext,
+) {
+    struct RolesView {
+        group_selected: SharedString,
+        optional_selected: Option<SharedString>,
+        radio_selected: SharedString,
+        tab_selected: SharedString,
+        group_events: Vec<SharedString>,
+        optional_events: Vec<Option<SharedString>>,
+        tab_events: Vec<SharedString>,
+        outside: FocusHandle,
+    }
+
+    impl Render for RolesView {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+            let g_view = cx.weak_entity();
+            let o_view = cx.weak_entity();
+            let r_view = cx.weak_entity();
+            let t_view = cx.weak_entity();
+            div()
+                .w(px(640.))
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(Button::new("roles-outside", "Outside").track_focus(&self.outside))
+                .child(
+                    ButtonGroup::connected(
+                        "default-single",
+                        "Routing mode",
+                        [
+                            ButtonGroupItem::new("rule", "Rule"),
+                            ButtonGroupItem::new("global", "Global"),
+                            ButtonGroupItem::new("direct", "Direct").disabled(true),
+                        ],
+                    )
+                    .single_select(
+                        self.group_selected.clone(),
+                        move |next, _, cx| {
+                            let _ = g_view.update(cx, |this, cx| {
+                                this.group_events.push(next.clone());
+                                this.group_selected = next;
+                                cx.notify();
+                            });
+                        },
+                    ),
+                )
+                .child(
+                    ButtonGroup::connected(
+                        "optional-single",
+                        "Filter mode",
+                        [
+                            ButtonGroupItem::new("open", "Open"),
+                            ButtonGroupItem::new("closed", "Closed"),
+                        ],
+                    )
+                    .single_optional_select(
+                        self.optional_selected.clone(),
+                        move |next, _, cx| {
+                            let _ = o_view.update(cx, |this, cx| {
+                                this.optional_events.push(next.clone());
+                                this.optional_selected = next;
+                                cx.notify();
+                            });
+                        },
+                    ),
+                )
+                .child(
+                    ButtonGroup::connected(
+                        "radio-group",
+                        "Alignment",
+                        [
+                            ButtonGroupItem::new("left", "Left"),
+                            ButtonGroupItem::new("right", "Right"),
+                        ],
+                    )
+                    .role(ButtonGroupRole::RadioGroup)
+                    .single_select(
+                        self.radio_selected.clone(),
+                        move |next, _, cx| {
+                            let _ = r_view.update(cx, |this, cx| {
+                                this.radio_selected = next;
+                                cx.notify();
+                            });
+                        },
+                    ),
+                )
+                .child(
+                    ButtonGroup::connected(
+                        "tab-list",
+                        "Sections",
+                        [
+                            ButtonGroupItem::new("overview", "Overview"),
+                            ButtonGroupItem::new("details", "Details"),
+                        ],
+                    )
+                    .role(ButtonGroupRole::TabList)
+                    .single_select(
+                        self.tab_selected.clone(),
+                        move |next, _, cx| {
+                            let _ = t_view.update(cx, |this, cx| {
+                                this.tab_events.push(next.clone());
+                                this.tab_selected = next;
+                                cx.notify();
+                            });
+                        },
+                    ),
+                )
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let view = cx.new(|cx| RolesView {
+            group_selected: "rule".into(),
+            optional_selected: Some("open".into()),
+            radio_selected: "left".into(),
+            tab_selected: "overview".into(),
+            group_events: Vec::new(),
+            optional_events: Vec::new(),
+            tab_events: Vec::new(),
+            outside: cx.focus_handle(),
+        });
+        let handle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
+        (handle.into(), view)
+    });
+    cx.simulate_window_resize(handle, size(px(720.), px(520.)));
+    cx.update_window(handle, |_, window, cx| {
+        window.activate_window();
+        view.read(cx).outside.clone().focus(window, cx);
+    })
+    .unwrap();
+    draw(cx, handle);
+
+    let item = |window: &Window, group: &'static str, id: &'static str| {
+        find(
+            window,
+            &[],
+            &ElementId::from((ElementId::from(group), SharedString::from(id))),
+        )
+        .unwrap_or_else(|| panic!("missing {group}/{id}"))
+    };
+
+    let (rule_pt, global_pt, direct_pt, open_pt, details_pt) = cx
+        .update_window(handle, |_, window, _| {
+            assert_eq!(
+                find(window, &[], &"default-single".into()).unwrap().role(),
+                Some(Role::Group)
+            );
+            assert_eq!(
+                find(window, &[], &"radio-group".into()).unwrap().role(),
+                Some(Role::RadioGroup)
+            );
+            assert_eq!(
+                find(window, &[], &"tab-list".into()).unwrap().role(),
+                Some(Role::TabList)
+            );
+
+            let rule = item(window, "default-single", "rule");
+            let global = item(window, "default-single", "global");
+            let direct = item(window, "default-single", "direct");
+            assert_eq!(rule.role(), Some(Role::RadioButton));
+            assert_eq!(rule.checked(), Some(true));
+            assert_eq!(global.role(), Some(Role::RadioButton));
+            assert_eq!(global.checked(), Some(false));
+            assert_eq!(direct.role(), Some(Role::RadioButton));
+            assert_eq!(direct.disabled(), Some(true));
+
+            let open = item(window, "optional-single", "open");
+            assert_eq!(open.role(), Some(Role::RadioButton));
+            assert_eq!(open.checked(), Some(true));
+
+            let left = item(window, "radio-group", "left");
+            assert_eq!(left.role(), Some(Role::RadioButton));
+            assert_eq!(left.checked(), Some(true));
+
+            let overview = item(window, "tab-list", "overview");
+            let details = item(window, "tab-list", "details");
+            assert_eq!(overview.role(), Some(Role::Tab));
+            assert_eq!(overview.selected(), Some(true));
+            assert_eq!(overview.checked(), None);
+            assert_eq!(details.role(), Some(Role::Tab));
+            assert_eq!(details.selected(), Some(false));
+            assert_eq!(details.checked(), None);
+
+            (
+                rule.bounds().center(),
+                global.bounds().center(),
+                direct.bounds().center(),
+                open.bounds().center(),
+                details.bounds().center(),
+            )
+        })
+        .unwrap();
+
+    // SingleRequired: clicking active item or disabled item does nothing.
+    click_at(cx, handle, rule_pt);
+    click_at(cx, handle, direct_pt);
+    cx.update(|cx| {
+        assert_eq!(view.read(cx).group_selected, "rule");
+        assert!(view.read(cx).group_events.is_empty());
+    });
+
+    // Pointer click selects unselected RadioButton.
+    click_at(cx, handle, global_pt);
+    cx.update_window(handle, |_, window, cx| {
+        assert_eq!(view.read(cx).group_selected, "global");
+        assert_eq!(
+            item(window, "default-single", "global").checked(),
+            Some(true)
+        );
+        assert_eq!(
+            item(window, "default-single", "rule").checked(),
+            Some(false)
+        );
+    })
+    .unwrap();
+
+    // Keyboard roving focus + Space selects RadioButton back to "rule".
+    key(cx, handle, "left");
+    key(cx, handle, "space");
+    cx.update_window(handle, |_, window, cx| {
+        assert_eq!(view.read(cx).group_selected, "rule");
+        assert_eq!(item(window, "default-single", "rule").checked(), Some(true));
+    })
+    .unwrap();
+
+    // Single (optional): clicking active item clears selection.
+    click_at(cx, handle, open_pt);
+    cx.update_window(handle, |_, window, cx| {
+        assert_eq!(view.read(cx).optional_selected, None);
+        assert_eq!(
+            item(window, "optional-single", "open").checked(),
+            Some(false)
+        );
+    })
+    .unwrap();
+
+    // TabList: clicking unselected tab selects it; keyboard roving + Enter switches back.
+    click_at(cx, handle, details_pt);
+    cx.update_window(handle, |_, window, cx| {
+        assert_eq!(view.read(cx).tab_selected, "details");
+        assert_eq!(item(window, "tab-list", "details").selected(), Some(true));
+        assert_eq!(item(window, "tab-list", "overview").selected(), Some(false));
+    })
+    .unwrap();
+
+    key(cx, handle, "left");
+    key(cx, handle, "enter");
+    cx.update_window(handle, |_, window, cx| {
+        assert_eq!(view.read(cx).tab_selected, "overview");
+        assert_eq!(item(window, "tab-list", "overview").selected(), Some(true));
+        assert_eq!(item(window, "tab-list", "details").selected(), Some(false));
     })
     .unwrap();
 }

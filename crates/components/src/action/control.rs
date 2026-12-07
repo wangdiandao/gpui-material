@@ -5,8 +5,8 @@ use std::{
 
 use gpui::{
     AccessibleAction, AnyElement, App, ElementId, Entity, FocusHandle, Hsla, IntoElement,
-    ParentElement, Pixels, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    accesskit::Toggled, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{Button, Toggle};
 use gpui_material_foundation::{
@@ -49,6 +49,12 @@ pub(crate) enum Action {
     Toggle {
         selected: bool,
         on_change: Option<Change>,
+    },
+    Select {
+        role: Role,
+        selected: bool,
+        set_position: Option<(usize, usize)>,
+        on_activate: Option<InvokeAction>,
     },
 }
 
@@ -148,7 +154,7 @@ impl ActionControl {
             .spec(MotionKind::Effects, MotionSpeed::Fast, reduced);
         let selected = layout.presentation_selected.unwrap_or(matches!(
             &self.action,
-            Action::Toggle { selected: true, .. }
+            Action::Toggle { selected: true, .. } | Action::Select { selected: true, .. }
         ));
         let palette = resolve_palette(style, layout, self.disabled, selected, window, cx);
         let visual_height = px(density.visual_size(style.height) * scale);
@@ -300,35 +306,39 @@ fn render_action_control(
                         tree.parent_node().set_busy();
                     })
                 });
-            let control = match on_activate {
-                Some(action) if interactive => {
-                    let (on_activate, semantic_only) = action.into_parts();
-                    let on_activate = Rc::new(ThemeScope::bind_action(
-                        move |window, cx| on_activate(window, cx),
-                        window,
-                        cx,
-                    ));
-                    let click_feedback = feedback.clone();
-                    let semantic_feedback = feedback.clone();
-                    let invoke = on_activate.clone();
-                    control
-                        .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                            if !semantic_feedback.borrow().is_dragged() {
-                                invoke(window, cx);
-                            }
-                        })
-                        .when(!semantic_only, |control| {
-                            control.on_click(move |event, window, cx| {
-                                cx.stop_propagation();
-                                if !click_feedback.borrow().blocks_activation(event) {
-                                    activate_feedback(event, &click_feedback, window, cx);
-                                    on_activate(window, cx);
-                                }
-                            })
-                        })
-                }
-                _ => control,
-            };
+            let control =
+                attach_invoke_handlers(control, on_activate, interactive, &feedback, window, cx);
+            decorate(
+                control,
+                content,
+                feedback,
+                foreground,
+                target_height,
+                width,
+                interactive,
+            )
+        }
+        Action::Select {
+            role,
+            selected,
+            set_position,
+            on_activate,
+        } => {
+            let control = build_select_button(
+                id,
+                label,
+                role,
+                selected,
+                set_position,
+                disabled,
+                &focus,
+                layout,
+                on_activate,
+                interactive,
+                &feedback,
+                window,
+                cx,
+            );
             decorate(
                 control,
                 content,
@@ -398,6 +408,89 @@ fn render_action_control(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn build_select_button(
+    id: ElementId,
+    label: SharedString,
+    role: Role,
+    selected: bool,
+    set_position: Option<(usize, usize)>,
+    disabled: bool,
+    focus: &FocusHandle,
+    layout: ActionLayout,
+    on_activate: Option<InvokeAction>,
+    interactive: bool,
+    feedback: &Rc<RefCell<FeedbackState>>,
+    window: &Window,
+    cx: &App,
+) -> Button {
+    let control = Button::new(id)
+        .role(role)
+        .track_focus(focus)
+        .tab_stop(layout.tab_stop)
+        .selected(selected)
+        .disabled(disabled)
+        .accessibility_label(label)
+        .when(role == Role::Tab, |control| control.aria_selected(selected))
+        .when(role != Role::Tab, |control| {
+            control.aria_toggled(if selected {
+                Toggled::True
+            } else {
+                Toggled::False
+            })
+        })
+        .when_some(set_position, |control, (position, size)| {
+            control
+                .aria_position_in_set(position)
+                .aria_size_of_set(size)
+        })
+        .when(layout.loading, |control| {
+            control.a11y_synthetic_children(|tree| {
+                tree.parent_node().set_busy();
+            })
+        });
+    attach_invoke_handlers(control, on_activate, interactive, feedback, window, cx)
+}
+
+fn attach_invoke_handlers(
+    control: Button,
+    on_activate: Option<InvokeAction>,
+    interactive: bool,
+    feedback: &Rc<RefCell<FeedbackState>>,
+    window: &Window,
+    cx: &App,
+) -> Button {
+    match on_activate {
+        Some(action) if interactive => {
+            let (on_activate, semantic_only) = action.into_parts();
+            let on_activate = Rc::new(ThemeScope::bind_action(
+                move |window, cx| on_activate(window, cx),
+                window,
+                cx,
+            ));
+            let click_feedback = feedback.clone();
+            let semantic_feedback = feedback.clone();
+            let invoke = on_activate.clone();
+            control
+                .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                    if !semantic_feedback.borrow().is_dragged() {
+                        invoke(window, cx);
+                    }
+                })
+                .when(!semantic_only, |control| {
+                    control.on_click(move |event, window, cx| {
+                        cx.stop_propagation();
+                        if !click_feedback.borrow().blocks_activation(event) {
+                            activate_feedback(event, &click_feedback, window, cx);
+                            on_activate(window, cx);
+                        }
+                    })
+                })
+        }
+        _ => control,
+    }
+}
+
 fn decorate(
     control: impl Styled + StatefulInteractiveElement + ParentElement + IntoElement,
     content: impl IntoElement,
@@ -418,4 +511,206 @@ fn decorate(
             feedback_target(control, feedback, true, None)
         })
         .into_any_element()
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use gpui::{
+        AppContext as _, Context, Element as _, Render, RenderOnce as _, TestAppContext,
+        WindowOptions, accesskit, canvas,
+    };
+    use gpui_material_foundation::MaterialRoot;
+    use gpui_material_theme::MaterialTheme;
+
+    use super::*;
+
+    #[gpui::test]
+    fn select_button_writes_expected_accesskit_role_set_and_click_action(cx: &mut TestAppContext) {
+        type Captured = Arc<Mutex<Option<Vec<accesskit::Node>>>>;
+
+        struct Probe {
+            captured: Captured,
+        }
+
+        impl Render for Probe {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let captured = self.captured.clone();
+                canvas(
+                    move |_, window, cx| {
+                        let feedback = Rc::new(RefCell::new(FeedbackState::default()));
+                        let focus = cx.focus_handle();
+                        let inspect = |button: Button, window: &mut Window, cx: &mut App| {
+                            let rendered = button.render(window, cx).into_element();
+                            let role = rendered.a11y_role().unwrap_or(Role::Unknown);
+                            let mut node = accesskit::Node::new(role);
+                            rendered.write_a11y_info(&mut node);
+                            node
+                        };
+                        let radio_selected = inspect(
+                            build_select_button(
+                                "r1".into(),
+                                "Rule".into(),
+                                Role::RadioButton,
+                                true,
+                                Some((1, 3)),
+                                false,
+                                &focus,
+                                ActionLayout::default(),
+                                None,
+                                true,
+                                &feedback,
+                                window,
+                                cx,
+                            ),
+                            window,
+                            cx,
+                        );
+                        let radio_unselected = inspect(
+                            build_select_button(
+                                "r2".into(),
+                                "Global".into(),
+                                Role::RadioButton,
+                                false,
+                                Some((2, 3)),
+                                false,
+                                &focus,
+                                ActionLayout::default(),
+                                Some(InvokeAction::Full(Rc::new(|_, _| {}))),
+                                true,
+                                &feedback,
+                                window,
+                                cx,
+                            ),
+                            window,
+                            cx,
+                        );
+                        let radio_disabled = inspect(
+                            build_select_button(
+                                "r3".into(),
+                                "Direct".into(),
+                                Role::RadioButton,
+                                false,
+                                Some((3, 3)),
+                                true,
+                                &focus,
+                                ActionLayout::default(),
+                                Some(InvokeAction::Full(Rc::new(|_, _| {}))),
+                                false,
+                                &feedback,
+                                window,
+                                cx,
+                            ),
+                            window,
+                            cx,
+                        );
+                        let tab_selected = inspect(
+                            build_select_button(
+                                "t1".into(),
+                                "Overview".into(),
+                                Role::Tab,
+                                true,
+                                Some((1, 2)),
+                                false,
+                                &focus,
+                                ActionLayout::default(),
+                                None,
+                                true,
+                                &feedback,
+                                window,
+                                cx,
+                            ),
+                            window,
+                            cx,
+                        );
+                        let tab_unselected = inspect(
+                            build_select_button(
+                                "t2".into(),
+                                "Details".into(),
+                                Role::Tab,
+                                false,
+                                Some((2, 2)),
+                                false,
+                                &focus,
+                                ActionLayout::default(),
+                                Some(InvokeAction::Full(Rc::new(|_, _| {}))),
+                                true,
+                                &feedback,
+                                window,
+                                cx,
+                            ),
+                            window,
+                            cx,
+                        );
+                        *captured.lock().unwrap() = Some(vec![
+                            radio_selected,
+                            radio_unselected,
+                            radio_disabled,
+                            tab_selected,
+                            tab_unselected,
+                        ]);
+                    },
+                    |_, _, _, _| {},
+                )
+            }
+        }
+
+        let captured: Captured = Arc::new(Mutex::new(None));
+        let result = captured.clone();
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Probe { captured })
+            })
+            .unwrap()
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+
+        let nodes = result.lock().unwrap().take().unwrap();
+        let [
+            radio_selected,
+            radio_unselected,
+            radio_disabled,
+            tab_selected,
+            tab_unselected,
+        ] = nodes.as_slice()
+        else {
+            panic!("expected 5 nodes");
+        };
+
+        assert_eq!(radio_selected.role(), Role::RadioButton);
+        assert_eq!(radio_selected.toggled(), Some(Toggled::True));
+        assert_eq!(radio_selected.is_selected(), None);
+        assert_eq!(radio_selected.position_in_set(), Some(1));
+        assert_eq!(radio_selected.size_of_set(), Some(3));
+        assert!(!radio_selected.supports_action(accesskit::Action::Click));
+
+        assert_eq!(radio_unselected.role(), Role::RadioButton);
+        assert_eq!(radio_unselected.toggled(), Some(Toggled::False));
+        assert_eq!(radio_unselected.position_in_set(), Some(2));
+        assert_eq!(radio_unselected.size_of_set(), Some(3));
+        assert!(radio_unselected.supports_action(accesskit::Action::Click));
+
+        assert_eq!(radio_disabled.role(), Role::RadioButton);
+        assert!(radio_disabled.is_disabled());
+        assert!(!radio_disabled.supports_action(accesskit::Action::Click));
+
+        assert_eq!(tab_selected.role(), Role::Tab);
+        assert_eq!(tab_selected.is_selected(), Some(true));
+        assert_eq!(tab_selected.toggled(), None);
+        assert_eq!(tab_selected.position_in_set(), Some(1));
+        assert_eq!(tab_selected.size_of_set(), Some(2));
+        assert!(!tab_selected.supports_action(accesskit::Action::Click));
+
+        assert_eq!(tab_unselected.role(), Role::Tab);
+        assert_eq!(tab_unselected.is_selected(), Some(false));
+        assert_eq!(tab_unselected.toggled(), None);
+        assert_eq!(tab_unselected.position_in_set(), Some(2));
+        assert_eq!(tab_unselected.size_of_set(), Some(2));
+        assert!(tab_unselected.supports_action(accesskit::Action::Click));
+    }
 }

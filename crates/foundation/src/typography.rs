@@ -18,10 +18,35 @@ pub fn wrapped_text(
     window: &Window,
     cx: &App,
 ) -> gpui::Div {
-    text_style(div().min_w_0(), style, font_scale, window, cx)
-        .text_color(tint)
-        .whitespace_normal()
-        .child(text.into())
+    wrapped_text_with_family(text, style, font_scale, tint, None, window, cx)
+}
+
+/// Native wrapping with Material font metrics and fallback, optionally overriding
+/// the primary font family.
+///
+/// Like [`wrapped_text`], GPUI owns shaping, Unicode line breaking, measurement,
+/// and paint, while preserving Material size, line height, weight, direction, and
+/// fallback families.
+pub fn wrapped_text_with_family(
+    text: impl Into<SharedString>,
+    style: TypeStyle,
+    font_scale: f32,
+    tint: Hsla,
+    family_override: Option<&SharedString>,
+    window: &Window,
+    cx: &App,
+) -> gpui::Div {
+    text_style_with_family(
+        div().min_w_0(),
+        style,
+        font_scale,
+        family_override,
+        window,
+        cx,
+    )
+    .text_color(tint)
+    .whitespace_normal()
+    .child(text.into())
 }
 
 /// Applies Material family, fallback, weight, size, line height and direction to
@@ -33,9 +58,26 @@ pub fn text_style<E: Styled>(
     window: &Window,
     cx: &App,
 ) -> E {
+    text_style_with_family(element, style, font_scale, None, window, cx)
+}
+
+/// Applies Material family, fallback, weight, size, line height, and direction to
+/// native GPUI text, optionally overriding the primary font family.
+///
+/// When `family_override` is `Some` and non-blank, that family is used as the
+/// primary font while keeping the active typography's fallback chain, weight,
+/// size, line height, and direction. Native wrapping does not support custom tracking.
+pub fn text_style_with_family<E: Styled>(
+    element: E,
+    style: TypeStyle,
+    font_scale: f32,
+    family_override: Option<&SharedString>,
+    window: &Window,
+    cx: &App,
+) -> E {
     let theme = crate::current_material_theme(window, cx);
     let style = LayoutPolicy::scale_text(theme.typography.scale_style(style), font_scale);
-    let font = font_for_style(&theme.typography, style, cx);
+    let font = font_for_style_with_family(&theme.typography, style, family_override, cx);
     element
         .font(font)
         .text_size(px(style.size))
@@ -47,11 +89,32 @@ pub fn text_style<E: Styled>(
         })
 }
 
+const MONOSPACE_CANDIDATES: [(&str, &str); 7] = [
+    ("Cascadia Mono", "cascadia mono"),
+    ("JetBrains Mono", "jetbrains mono"),
+    ("Consolas", "consolas"),
+    ("SF Mono", "sf mono"),
+    ("Menlo", "menlo"),
+    ("DejaVu Sans Mono", "dejavu sans mono"),
+    ("Liberation Mono", "liberation mono"),
+];
+
+fn resolve_monospace_from(installed: &HashSet<String>) -> SharedString {
+    MONOSPACE_CANDIDATES
+        .iter()
+        .find(|(_, lower)| installed.contains(*lower))
+        .map_or_else(
+            || SharedString::new_static("monospace"),
+            |(name, _)| SharedString::new_static(name),
+        )
+}
+
 type ResolvedFontEntry = (FontFamilies, SharedString, Option<FontFallbacks>);
 
 struct InstalledFonts {
     families: HashSet<String>,
     revision: u64,
+    monospace: SharedString,
     resolved: RefCell<Vec<ResolvedFontEntry>>,
 }
 
@@ -63,14 +126,17 @@ thread_local! {
 
 impl InstalledFonts {
     fn enumerate(cx: &App) -> Self {
+        let families: HashSet<String> = cx
+            .text_system()
+            .all_font_names()
+            .into_iter()
+            .map(|name| name.to_ascii_lowercase())
+            .collect();
+        let monospace = resolve_monospace_from(&families);
         Self {
-            families: cx
-                .text_system()
-                .all_font_names()
-                .into_iter()
-                .map(|name| name.to_ascii_lowercase())
-                .collect(),
+            families,
             revision: font_cache_revision(cx).wrapping_add(1),
+            monospace,
             resolved: RefCell::new(Vec::new()),
         }
     }
@@ -130,18 +196,54 @@ pub fn font_cache_revision(cx: &App) -> u64 {
         .map_or(0, |fonts| fonts.revision)
 }
 
+/// Resolves the first installed system monospace font family, falling back to `"monospace"`.
+///
+/// Candidate priority is `"Cascadia Mono"`, `"JetBrains Mono"`, `"Consolas"`,
+/// `"SF Mono"`, `"Menlo"`, `"DejaVu Sans Mono"`, `"Liberation Mono"`, then `"monospace"`.
+/// Uses Material's installed-font snapshot, which automatically refreshes whenever
+/// the application or window theme is reapplied.
+pub fn monospace_font_family(cx: &App) -> SharedString {
+    match cx.try_global::<InstalledFonts>() {
+        Some(installed) => installed.monospace.clone(),
+        None => FALLBACK_INSTALLED_FONTS.with_borrow_mut(|slot| {
+            slot.get_or_insert_with(|| InstalledFonts::enumerate(cx))
+                .monospace
+                .clone()
+        }),
+    }
+}
+
 /// Resolves the first available Material font family for a text style.
 ///
 /// Material snapshots installed families when setting the application or window
 /// theme. Set the theme again after registering additional fonts with GPUI.
 pub fn font_for_style(typography: &Typography, style: TypeStyle, cx: &App) -> Font {
+    font_for_style_with_family(typography, style, None, cx)
+}
+
+/// Resolves a Material [`Font`] for a text style, optionally overriding the primary family.
+///
+/// When `family_override` is `Some` and non-blank, it replaces the primary font family
+/// while preserving Material weight and the resolved typography fallback families.
+/// Material snapshots installed families when setting the application or window
+/// theme; set the theme again after registering additional fonts with GPUI.
+pub fn font_for_style_with_family(
+    typography: &Typography,
+    style: TypeStyle,
+    family_override: Option<&SharedString>,
+    cx: &App,
+) -> Font {
     let families = typography.families(style.typeface);
-    let (family, fallbacks) = match cx.try_global::<InstalledFonts>() {
+    let (resolved_family, fallbacks) = match cx.try_global::<InstalledFonts>() {
         Some(installed) => installed.resolve_family(families),
         None => FALLBACK_INSTALLED_FONTS.with_borrow_mut(|slot| {
             slot.get_or_insert_with(|| InstalledFonts::enumerate(cx))
                 .resolve_family(families)
         }),
+    };
+    let family = match family_override {
+        Some(override_family) if !override_family.trim().is_empty() => override_family.clone(),
+        _ => resolved_family,
     };
     Font {
         family,
@@ -224,6 +326,24 @@ pub fn shape_text(
     window: &Window,
     cx: &App,
 ) -> Option<ShapedText> {
+    shape_text_with_family(text, style, typography, font_scale, color, None, window, cx)
+}
+
+/// Shapes one line of application-localized text, optionally overriding the primary font family.
+///
+/// Returns `None` for multiline input. Preserves Material weight, size, line height,
+/// tracking, and fallback families.
+#[allow(clippy::too_many_arguments)]
+pub fn shape_text_with_family(
+    text: impl Into<SharedString>,
+    style: TypeStyle,
+    typography: &Typography,
+    font_scale: f32,
+    color: Hsla,
+    family_override: Option<&SharedString>,
+    window: &Window,
+    cx: &App,
+) -> Option<ShapedText> {
     let text = text.into();
     if text.contains(['\r', '\n']) {
         return None;
@@ -231,7 +351,7 @@ pub fn shape_text(
     let style = LayoutPolicy::scale_text(typography.scale_style(style), font_scale);
     let run = TextRun {
         len: text.len(),
-        font: font_for_style(typography, style, cx),
+        font: font_for_style_with_family(typography, style, family_override, cx),
         color,
         ..Default::default()
     };
@@ -305,4 +425,141 @@ pub fn shape_text(
         line,
         line_height: px(style.line_height),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_monospace_prefers_candidates_in_order_and_falls_back() {
+        let from = |names: &[&str]| {
+            let set: HashSet<String> = names.iter().map(|n| n.to_ascii_lowercase()).collect();
+            resolve_monospace_from(&set)
+        };
+
+        assert_eq!(from(&[]), SharedString::new_static("monospace"));
+        assert_eq!(
+            from(&["Roboto", "Segoe UI"]),
+            SharedString::new_static("monospace")
+        );
+        assert_eq!(
+            from(&["Liberation Mono"]),
+            SharedString::new_static("Liberation Mono")
+        );
+        assert_eq!(
+            from(&["Liberation Mono", "DejaVu Sans Mono"]),
+            SharedString::new_static("DejaVu Sans Mono")
+        );
+        assert_eq!(
+            from(&["DejaVu Sans Mono", "Menlo"]),
+            SharedString::new_static("Menlo")
+        );
+        assert_eq!(
+            from(&["Menlo", "SF Mono"]),
+            SharedString::new_static("SF Mono")
+        );
+        assert_eq!(
+            from(&["SF Mono", "Consolas"]),
+            SharedString::new_static("Consolas")
+        );
+        assert_eq!(
+            from(&["Consolas", "JetBrains Mono"]),
+            SharedString::new_static("JetBrains Mono")
+        );
+        assert_eq!(
+            from(&["JetBrains Mono", "Cascadia Mono"]),
+            SharedString::new_static("Cascadia Mono")
+        );
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn monospace_and_font_family_override_preserve_material_metrics(cx: &mut gpui::TestAppContext) {
+        use gpui::{AppContext, Context, IntoElement, Render, WindowOptions, white};
+        use gpui_material_theme::{MaterialTheme, TypeRole, TypographyEmphasis};
+
+        struct Empty;
+        impl Render for Empty {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            crate::MaterialRoot::init(MaterialTheme::default(), cx);
+            crate::MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| Empty)
+            })
+            .unwrap()
+        });
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            let resolved_mono = monospace_font_family(cx);
+            assert!(
+                MONOSPACE_CANDIDATES
+                    .iter()
+                    .any(|(name, _)| *name == resolved_mono.as_ref())
+                    || resolved_mono.as_ref() == "monospace",
+                "unexpected monospace family: {resolved_mono}"
+            );
+
+            let rev_before = font_cache_revision(cx);
+            crate::set_material_theme(MaterialTheme::default(), cx);
+            let rev_after = font_cache_revision(cx);
+            assert!(rev_after > rev_before);
+            assert_eq!(monospace_font_family(cx), resolved_mono);
+
+            let typography = Typography::default();
+            let style = TypeRole::TitleMedium.style(TypographyEmphasis::Emphasized);
+            let base_font = font_for_style(&typography, style, cx);
+            let custom_family = SharedString::new_static("JetBrains Mono");
+            let custom_font =
+                font_for_style_with_family(&typography, style, Some(&custom_family), cx);
+            assert_eq!(custom_font.family, custom_family);
+            assert_eq!(custom_font.weight, base_font.weight);
+            assert_eq!(custom_font.fallbacks, base_font.fallbacks);
+
+            let blank_family = SharedString::new_static("   ");
+            let blank_font =
+                font_for_style_with_family(&typography, style, Some(&blank_family), cx);
+            assert_eq!(blank_font.family, base_font.family);
+
+            let shaped = shape_text_with_family(
+                "host-01.prod.internal",
+                style,
+                &typography,
+                1.,
+                white(),
+                Some(&custom_family),
+                window,
+                cx,
+            );
+            assert!(shaped.is_some());
+            assert!(
+                shape_text_with_family(
+                    "line 1\nline 2",
+                    style,
+                    &typography,
+                    1.,
+                    white(),
+                    Some(&custom_family),
+                    window,
+                    cx,
+                )
+                .is_none()
+            );
+
+            let _wrapped = wrapped_text_with_family(
+                "wrapped monospace line",
+                style,
+                1.,
+                white(),
+                Some(&resolved_mono),
+                window,
+                cx,
+            );
+        })
+        .unwrap();
+    }
 }

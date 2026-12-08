@@ -24,7 +24,11 @@ pub use theme_scope::{
 };
 #[doc(hidden)]
 pub use typography::font_cache_revision;
-pub use typography::{ShapedText, font_for_style, shape_text, text_style, wrapped_text};
+pub use typography::{
+    ShapedText, font_for_style, font_for_style_with_family, monospace_font_family, shape_text,
+    shape_text_with_family, text_style, text_style_with_family, wrapped_text,
+    wrapped_text_with_family,
+};
 
 pub mod control_feedback;
 mod feedback;

@@ -7,6 +7,7 @@ See [versioning and releases](docs/release.md) for the release process.
 ### Components and extras
 
 - Add `TitleBar::center(element)` (flanked by symmetric `flex_1()` drag regions) and `TitleBar::show_title(bool)` in `gpui-material-extras` (`window-chrome`) so desktop title bars can host centered navigation chrome and omit title text without passing an empty string.
+- Add `.viewport_insets(LogicalEdges)` and `.scrim_top_inset(Pixels)` on `Sheet` and `Dialog` in `gpui-material-components` (`feedback`) so modal scrims, focus-trapped hosts, and exit animations respect client-side window chrome insets (with RTL mirroring), while ensuring modal sheets consistently expose `Role::Dialog` and modal semantics.
 
 ## 0.4.3 - 2026-12-01
 

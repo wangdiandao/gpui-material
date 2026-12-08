@@ -4,7 +4,7 @@ use gpui::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, Pixels, SharedString, Size, Window, px,
     radians,
 };
-use gpui_material_theme::{ColorRole, CornerShape, Elevation, LogicalEdges};
+use gpui_material_theme::{ColorRole, CornerShape, Elevation, LogicalEdges, non_negative_f32};
 
 use crate::{Icon, IconButton, IconName};
 
@@ -109,6 +109,11 @@ enum SheetBinding {
 
 /// A docked or modal Material sheet. Standard sheets take part in parent layout.
 /// The caller owns the bottom sheet's expanded value and handles changes.
+///
+/// When [`SheetMode::Modal`] is active, GPUI/AccessKit currently exposes modal
+/// status via [`gpui::Role::Dialog`] and AccessKit `set_modal()`, while pointer
+/// and keyboard isolation are enforced by scrim occlusion and focus trapping
+/// (GPUI 0.3.15 / AccessKit 0.25 do not expose a platform `inert` tree-pruning API).
 #[derive(IntoElement)]
 pub struct Sheet {
     id: ElementId,
@@ -141,6 +146,7 @@ pub struct Sheet {
     tonal_elevation: Elevation,
     shadow_elevation: Option<Elevation>,
     scrim_opacity: f32,
+    viewport_insets: LogicalEdges,
     presence: Option<gpui_base::motion::PresenceSample>,
     layout_size: Option<Size<Pixels>>,
     peek_height: Option<Pixels>,
@@ -221,6 +227,7 @@ impl Sheet {
             tonal_elevation: Elevation::Level0,
             shadow_elevation: None,
             scrim_opacity: 0.32,
+            viewport_insets: LogicalEdges::ZERO,
             presence: None,
             layout_size: None,
             peek_height: None,
@@ -499,5 +506,70 @@ impl Sheet {
             opacity.clamp(0., 1.)
         };
         self
+    }
+
+    /// Restricts a [`SheetMode::Modal`] sheet's scrim, focus-trapped host, and
+    /// surface placement to the viewport region inset by `insets`.
+    ///
+    /// Use this to keep outer window chrome (such as a client-side `TitleBar`
+    /// with caption buttons and drag regions, or a persistent navigation rail)
+    /// interactive while the sheet is open. Logical `start` and `end` edges
+    /// mirror automatically in RTL layouts. Negative and non-finite values are
+    /// sanitized to `0.0`.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset for a [`SheetMode::Modal`] sheet while
+    /// preserving any other edges configured via [`Self::viewport_insets`].
+    ///
+    /// Typically set to the height of a client-side `TitleBar` so window
+    /// caption controls and drag regions remain interactive above the scrim.
+    /// Negative and non-finite values are sanitized to `0.0`.
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::AppContext as _;
+
+    use super::*;
+
+    #[gpui::test]
+    fn viewport_insets_and_scrim_top_inset_sanitize_and_preserve_other_edges(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| {
+            let state = cx.new(DialogState::new);
+            let sheet = Sheet::new("sheet-insets", &state, "Inspector", gpui::div())
+                .viewport_insets(LogicalEdges {
+                    top: -4.,
+                    bottom: 12.,
+                    start: 80.,
+                    end: f32::NAN,
+                })
+                .scrim_top_inset(px(48.));
+            assert_eq!(
+                sheet.viewport_insets,
+                LogicalEdges {
+                    top: 48.,
+                    bottom: 12.,
+                    start: 80.,
+                    end: 0.,
+                }
+            );
+
+            let sanitized = sheet.scrim_top_inset(px(-10.));
+            assert_eq!(sanitized.viewport_insets.top, 0.);
+            assert_eq!(sanitized.viewport_insets.start, 80.);
+            assert_eq!(sanitized.viewport_insets.bottom, 12.);
+
+            let nan_top = sanitized.scrim_top_inset(px(f32::NAN));
+            assert_eq!(nan_top.viewport_insets.top, 0.);
+        });
     }
 }

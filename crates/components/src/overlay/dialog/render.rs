@@ -1,9 +1,12 @@
 use gpui::{
     AnyElement, App, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Size,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, Window, anchored, div, prelude::FluentBuilder, px,
 };
-use gpui_base::{DialogChangeReason, TestSupportExt};
+use gpui_base::{
+    FocusTrapElement as _, TestSupportExt as _,
+    actions::{Cancel, Confirm as ConfirmAction},
+};
 use gpui_material_foundation::{
     Scrim, Surface, ThemeScope, color, current_material_strings, current_material_theme,
     isolated_scroll,
@@ -14,7 +17,9 @@ use gpui_material_theme::{
 
 use crate::{Button, ButtonVariant, IconButton, SemanticTone};
 
-use super::super::modal::{ModalHost, ZLayer, modal_backdrop, motion_duration_ms};
+use super::super::modal::{
+    InsetViewport, ModalHost, ZLayer, modal_backdrop, motion_duration_ms, resolve_inset_viewport,
+};
 use super::{
     ActionSlot, Confirm, Dialog, DialogAction, DialogCloseReason, DialogColors, DialogProperties,
     DialogState, DialogVariant, ModalSession,
@@ -258,7 +263,7 @@ fn render_exiting_dialog<E: StatefulInteractiveElement + ParentElement + IntoEle
     state: &Entity<DialogState>,
     panel: E,
     backdrop: Scrim,
-    viewport: Size<Pixels>,
+    viewport: InsetViewport,
     layer: usize,
     window: &mut Window,
     cx: &mut App,
@@ -270,6 +275,7 @@ fn render_exiting_dialog<E: StatefulInteractiveElement + ParentElement + IntoEle
 
 #[allow(clippy::too_many_arguments)]
 fn render_active_dialog<E: IntoElement>(
+    id: ElementId,
     title: SharedString,
     panel: E,
     backdrop: Scrim,
@@ -277,6 +283,7 @@ fn render_active_dialog<E: IntoElement>(
     session: ModalSession,
     confirm_action: DialogAction,
     keyboard_confirmation: bool,
+    viewport: InsetViewport,
     layer: usize,
     native: bool,
     properties: DialogProperties,
@@ -291,36 +298,52 @@ fn render_active_dialog<E: IntoElement>(
     }
     let outside = session.clone();
     let keyboard_focus = focus.clone();
-    gpui_base::Dialog::new(cx)
-        .focus_handle(focus)
-        .layer(ZLayer::dialog(layer).priority(), true)
-        .accessibility_label(title)
-        .close_on_backdrop_press(false)
-        .backdrop(ThemeScope::inherit(
-            modal_backdrop(backdrop, move |window, cx| {
-                if !native && properties.dismiss_on_outside_click {
-                    outside.dismiss(DialogCloseReason::OutsideClick, window, cx);
-                }
-            }),
-            window,
-            cx,
-        ))
-        .on_ok(move |_, window, cx| {
-            if keyboard_confirmation && keyboard_focus.is_focused(window) {
-                confirm_action.activate(window, cx);
-            } else {
-                // Let a focused control handle Enter through its own key listener.
-                cx.propagate();
-            }
-            false
-        })
-        .on_open_change(move |_, reason, window, cx| {
-            if reason == DialogChangeReason::Cancel && properties.dismiss_on_escape {
-                session.dismiss(DialogCloseReason::Escape, window, cx);
-            }
-        })
-        .popup(ThemeScope::inherit(panel, window, cx))
-        .into_any_element()
+    gpui::deferred(
+        anchored().position(viewport.origin).child(
+            div()
+                .id((id.clone(), "dialog-host"))
+                .test_support()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w(viewport.size.width)
+                .h(viewport.size.height)
+                .flex()
+                .items_center()
+                .justify_center()
+                .role(Role::Dialog)
+                .aria_label(title)
+                .a11y_synthetic_children(|builder| builder.parent_node().set_modal())
+                .track_focus(&focus)
+                .focus_trap((id, "dialog-host"), &focus)
+                .key_context("Dialog")
+                .on_action(move |_: &Cancel, window, cx| {
+                    if properties.dismiss_on_escape {
+                        session.dismiss(DialogCloseReason::Escape, window, cx);
+                    }
+                })
+                .on_action(move |_: &ConfirmAction, window, cx| {
+                    if keyboard_confirmation && keyboard_focus.is_focused(window) {
+                        confirm_action.activate(window, cx);
+                    } else {
+                        // Let a focused control handle Enter through its own key listener.
+                        cx.propagate();
+                    }
+                })
+                .child(ThemeScope::inherit(
+                    modal_backdrop(backdrop, move |window, cx| {
+                        if !native && properties.dismiss_on_outside_click {
+                            outside.dismiss(DialogCloseReason::OutsideClick, window, cx);
+                        }
+                    }),
+                    window,
+                    cx,
+                ))
+                .child(ThemeScope::inherit(panel, window, cx)),
+        ),
+    )
+    .with_priority(ZLayer::dialog(layer).priority())
+    .into_any_element()
 }
 
 impl RenderOnce for Dialog {
@@ -358,7 +381,12 @@ impl RenderOnce for Dialog {
             return div().into_any_element();
         }
         let progress = if native { 1. } else { presence.progress };
-        let viewport = window.viewport_size();
+        let inset_viewport = resolve_inset_viewport(
+            window.viewport_size(),
+            self.viewport_insets,
+            theme.layout.direction,
+        );
+        let viewport = inset_viewport.size;
         let full_screen = self.variant == DialogVariant::FullScreen && viewport.width < px(600.);
         let window_filling = full_screen || native;
         let margin = if window_filling { px(0.) } else { px(48.) };
@@ -490,13 +518,14 @@ impl RenderOnce for Dialog {
                 &self.state,
                 panel,
                 backdrop,
-                viewport,
+                inset_viewport,
                 self.layer,
                 window,
                 cx,
             );
         }
         render_active_dialog(
+            self.id,
             self.title,
             panel,
             backdrop,
@@ -504,6 +533,7 @@ impl RenderOnce for Dialog {
             session,
             confirm_action,
             keyboard_confirmation,
+            inset_viewport,
             self.layer,
             native,
             self.properties,

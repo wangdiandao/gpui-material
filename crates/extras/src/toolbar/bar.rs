@@ -4,7 +4,9 @@ use gpui::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, Pixels, ScrollHandle, SharedString,
     Window, px,
 };
-use gpui_material_components::{ButtonColors, ControlElevations, FabColor, IconName};
+use gpui_material_components::{
+    ButtonColors, ButtonVariant, ControlElevations, FabColor, IconName, SemanticTone,
+};
 use gpui_material_theme::{CornerShape, LogicalEdges, MotionSpec};
 
 use super::{Invoke, activate_key, focus_handle, style_button};
@@ -86,6 +88,9 @@ pub struct ToolbarAction {
     enabled: bool,
     selected: Option<bool>,
     secondary: bool,
+    show_label: bool,
+    variant: Option<ButtonVariant>,
+    tone: SemanticTone,
     invoke: Option<Invoke>,
 }
 
@@ -103,6 +108,9 @@ impl ToolbarAction {
             enabled: true,
             selected: None,
             secondary: false,
+            show_label: false,
+            variant: None,
+            tone: SemanticTone::Default,
             invoke: None,
         }
     }
@@ -121,6 +129,9 @@ impl ToolbarAction {
             enabled: true,
             selected: None,
             secondary: false,
+            show_label: false,
+            variant: None,
+            tone: SemanticTone::Default,
             invoke: None,
         }
     }
@@ -140,6 +151,38 @@ impl ToolbarAction {
     /// Places this action in the overflow menu when the toolbar is collapsed.
     pub fn secondary(mut self, secondary: bool) -> Self {
         self.secondary = secondary;
+        self
+    }
+
+    /// Renders the action inline as a pill button with its icon and visible
+    /// [`gpui_material_theme::TypeRole::LabelLarge`] text when `true`.
+    ///
+    /// Horizontal toolbars display the icon and label side by side (mirrored in RTL)
+    /// with density-aware height and horizontal pill padding. Vertical toolbars and
+    /// collapsed overflow menus retain their compact accessible layouts.
+    pub fn show_label(mut self, show: bool) -> Self {
+        self.show_label = show;
+        self
+    }
+
+    /// Styles the inline action using a Material 3 [`ButtonVariant`] palette
+    /// (`Filled`, `FilledTonal`, `Elevated`, `Outlined`, or `Text`).
+    ///
+    /// For example, [`ButtonVariant::Filled`] renders a primary-colored pill CTA
+    /// directly inside a [`Toolbar`]. When omitted, the action uses the toolbar's
+    /// standard and selected icon-button palette.
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = Some(variant);
+        self
+    }
+
+    /// Tints the action's container, content, and border palette using a Material 3
+    /// [`SemanticTone`] (`Default`, `Danger`, `Success`, `Warning`, or `Info`).
+    ///
+    /// When the action collapses into the overflow menu, this tone is also forwarded
+    /// to [`gpui_material_components::MenuItem::tone`].
+    pub fn tone(mut self, tone: SemanticTone) -> Self {
+        self.tone = tone;
         self
     }
 
@@ -415,5 +458,236 @@ impl Toolbar {
     pub fn overflow_label(mut self, label: impl Into<SharedString>) -> Self {
         self.overflow_label = Some(label.into());
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::div;
+    use gpui_material_foundation::color;
+    use gpui_material_theme::{ColorRole, ColorScheme, Elevation};
+
+    use super::{
+        palette::{ToolbarPalette, resolve_action_appearance},
+        *,
+    };
+
+    #[test]
+    fn toolbar_action_builders_preserve_defaults_and_configure_label_variant_tone() {
+        let default_action = ToolbarAction::new("edit", "Edit", IconName::Edit);
+        assert!(!default_action.show_label);
+        assert_eq!(default_action.variant, None);
+        assert_eq!(default_action.tone, SemanticTone::Default);
+
+        let custom_action = ToolbarAction::with_icon("custom", "Custom", div);
+        assert!(!custom_action.show_label);
+        assert_eq!(custom_action.variant, None);
+        assert_eq!(custom_action.tone, SemanticTone::Default);
+
+        let configured = ToolbarAction::new("save", "Save", IconName::Check)
+            .show_label(true)
+            .variant(ButtonVariant::Filled)
+            .tone(SemanticTone::Danger);
+        assert!(configured.show_label);
+        assert_eq!(configured.variant, Some(ButtonVariant::Filled));
+        assert_eq!(configured.tone, SemanticTone::Danger);
+    }
+
+    #[test]
+    fn resolve_action_appearance_preserves_default_toolbar_palette_without_variant_or_tone() {
+        let scheme = ColorScheme::default();
+        let role = |r: ColorRole| color(scheme.color(r));
+        let toolbar = Toolbar::new("bar", "Actions", []);
+        let palette = ToolbarPalette::resolve(&toolbar, role);
+
+        let resting =
+            resolve_action_appearance(None, SemanticTone::Default, None, true, palette, role);
+        assert_eq!(resting.fill, palette.surface);
+        assert_eq!(resting.foreground, palette.ink);
+        assert_eq!(resting.border, None);
+        assert_eq!(resting.elevation, Elevation::Level0);
+
+        let selected =
+            resolve_action_appearance(None, SemanticTone::Default, Some(true), true, palette, role);
+        assert_eq!(selected.fill, palette.selected_fill);
+        assert_eq!(selected.foreground, palette.selected_ink);
+        assert_eq!(selected.border, None);
+        assert_eq!(selected.elevation, Elevation::Level0);
+
+        let disabled =
+            resolve_action_appearance(None, SemanticTone::Default, None, false, palette, role);
+        assert_eq!(disabled.fill, palette.surface);
+        assert_eq!(disabled.foreground, palette.ink.opacity(0.38));
+        assert_eq!(disabled.border, None);
+        assert_eq!(disabled.elevation, Elevation::Level0);
+    }
+
+    #[test]
+    fn resolve_action_appearance_handles_variants_tones_selection_and_disabled() {
+        let scheme = ColorScheme::default();
+        let role = |r: ColorRole| color(scheme.color(r));
+        let toolbar = Toolbar::new("bar", "Actions", []);
+        let palette = ToolbarPalette::resolve(&toolbar, role);
+
+        // Filled default + Danger
+        let filled = resolve_action_appearance(
+            Some(ButtonVariant::Filled),
+            SemanticTone::Default,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(filled.fill, role(ColorRole::Primary));
+        assert_eq!(filled.foreground, role(ColorRole::OnPrimary));
+        assert_eq!(filled.border, None);
+        assert_eq!(filled.elevation, Elevation::Level0);
+
+        let filled_danger = resolve_action_appearance(
+            Some(ButtonVariant::Filled),
+            SemanticTone::Danger,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(filled_danger.fill, role(ColorRole::Error));
+        assert_eq!(filled_danger.foreground, role(ColorRole::OnError));
+        assert_eq!(filled_danger.border, None);
+
+        // FilledTonal default + Success
+        let tonal = resolve_action_appearance(
+            Some(ButtonVariant::FilledTonal),
+            SemanticTone::Default,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(tonal.fill, role(ColorRole::SecondaryContainer));
+        assert_eq!(tonal.foreground, role(ColorRole::OnSecondaryContainer));
+
+        let tonal_success = resolve_action_appearance(
+            Some(ButtonVariant::FilledTonal),
+            SemanticTone::Success,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(tonal_success.fill, role(ColorRole::SuccessContainer));
+        assert_eq!(
+            tonal_success.foreground,
+            role(ColorRole::OnSuccessContainer)
+        );
+
+        // Outlined default + Warning + selected
+        let outlined = resolve_action_appearance(
+            Some(ButtonVariant::Outlined),
+            SemanticTone::Default,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(outlined.fill, gpui::transparent_black());
+        assert_eq!(outlined.foreground, role(ColorRole::OnSurfaceVariant));
+        assert_eq!(outlined.border, Some(role(ColorRole::Outline)));
+
+        let outlined_warning = resolve_action_appearance(
+            Some(ButtonVariant::Outlined),
+            SemanticTone::Warning,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(outlined_warning.fill, gpui::transparent_black());
+        assert_eq!(outlined_warning.foreground, role(ColorRole::Warning));
+        assert_eq!(outlined_warning.border, Some(role(ColorRole::Warning)));
+
+        let outlined_selected = resolve_action_appearance(
+            Some(ButtonVariant::Outlined),
+            SemanticTone::Default,
+            Some(true),
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(outlined_selected.fill, role(ColorRole::InverseSurface));
+        assert_eq!(
+            outlined_selected.foreground,
+            role(ColorRole::InverseOnSurface)
+        );
+        assert_eq!(outlined_selected.border, None);
+
+        // Elevated default + disabled
+        let elevated = resolve_action_appearance(
+            Some(ButtonVariant::Elevated),
+            SemanticTone::Default,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(elevated.fill, role(ColorRole::SurfaceContainerLow));
+        assert_eq!(elevated.foreground, role(ColorRole::Primary));
+        assert_eq!(elevated.elevation, Elevation::Level1);
+
+        let elevated_disabled = resolve_action_appearance(
+            Some(ButtonVariant::Elevated),
+            SemanticTone::Danger,
+            None,
+            false,
+            palette,
+            role,
+        );
+        assert_eq!(
+            elevated_disabled.fill,
+            role(ColorRole::OnSurface).opacity(0.12)
+        );
+        assert_eq!(
+            elevated_disabled.foreground,
+            role(ColorRole::OnSurface).opacity(0.38)
+        );
+        assert_eq!(elevated_disabled.elevation, Elevation::Level0);
+
+        // Text default + Info
+        let text = resolve_action_appearance(
+            Some(ButtonVariant::Text),
+            SemanticTone::Default,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(text.fill, gpui::transparent_black());
+        assert_eq!(text.foreground, role(ColorRole::Primary));
+        assert_eq!(text.border, None);
+
+        let text_info = resolve_action_appearance(
+            Some(ButtonVariant::Text),
+            SemanticTone::Info,
+            None,
+            true,
+            palette,
+            role,
+        );
+        assert_eq!(text_info.fill, gpui::transparent_black());
+        assert_eq!(text_info.foreground, role(ColorRole::Info));
+
+        // Unvarianted action with semantic tone
+        let tone_only =
+            resolve_action_appearance(None, SemanticTone::Danger, None, true, palette, role);
+        assert_eq!(tone_only.fill, palette.surface);
+        assert_eq!(tone_only.foreground, role(ColorRole::Error));
+
+        let tone_only_selected =
+            resolve_action_appearance(None, SemanticTone::Danger, Some(true), true, palette, role);
+        assert_eq!(tone_only_selected.fill, role(ColorRole::ErrorContainer));
+        assert_eq!(
+            tone_only_selected.foreground,
+            role(ColorRole::OnErrorContainer)
+        );
     }
 }

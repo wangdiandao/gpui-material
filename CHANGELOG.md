@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-08
+
+Changes since [v0.4.3](https://github.com/wangdiandao/gpui-material/releases/tag/v0.4.3).
+
 ### Components and extras
 
 - Add `TitleBar::center(element)` (flanked by symmetric `flex_1()` drag regions) and `TitleBar::show_title(bool)` in `gpui-material-extras` (`window-chrome`) so desktop title bars can host centered navigation chrome and omit title text without passing an empty string.
@@ -21,6 +25,12 @@ See [versioning and releases](docs/release.md) for the release process.
 - Fix determinate `LinearProgress` and `CircularProgress` (`ProgressShape::Wavy`) in `gpui-material-components` (`feedback`) to stay static at rest (0 fps) by default instead of scheduling continuous 60 fps animation frames, and add `.animate_determinate_wave(bool)` to explicitly enable or suppress determinate wavy phase scrolling.
 - Add `Sheet::open(bool)` in `gpui-material-components` (`feedback`) to animate enter and exit presence for `SheetMode::Standard` sheets (both `SheetPlacement::Docked` and `SheetPlacement::Detached`, across `Start`, `End`, and immediate `Bottom` edges) with Spatial motion, RTL edge mirroring, reduced-motion support, exiting interaction/close guards, and automatic unmount/focus handoff once settled.
 - Fix transient `Tooltip` in `gpui-material-components` (`feedback`) to automatically dismiss and suppress itself without overlap whenever a descendant Material menu or popover (`Menu`, `SplitButton`, `ExposedDropdown`, docked `DatePicker`, `SearchBar`, `ColorPicker`, or `FabMenu`) is open, backed by `suppress_ancestor_tooltips(window, cx)` and `TooltipSuppressionScope` in `gpui-material-foundation`.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.4.3...v0.5.0`](https://github.com/wangdiandao/gpui-material/compare/v0.4.3...v0.5.0)
 
 ## 0.4.3 - 2026-12-01
 

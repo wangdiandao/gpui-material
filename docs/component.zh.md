@@ -203,7 +203,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 通过 `.shape(ProgressShape::Wavy)` 选用波浪形进度线。各模式均支持 `.tone(SemanticTone)`、`.active_stroke(ProgressStroke)`、`.track_stroke(ProgressStroke)` 和 `.gap(size)`。两条线可分别设置线宽、颜色和 `ProgressCap` 端部样式（Round、Butt 或 Square）。默认使用 4 dp 圆端描边、4 dp 间隔，以及窗口主题的 `Primary` 和 `SecondaryContainer` 色；语义色调将进度线映射到对应主题色角色（`Error`、`Success`、`Warning`、`Info`）并将轨道映射到其容器角色（`*Container`），显式传入的 `.active_stroke` 和 `.track_stroke` 颜色始终优先。线宽为零时隐藏该描边。负值或非有限线宽及间隔采用默认值。绘制时将描边限制在可用边界内，间隔也不会超出轨道长度。线性指示器随窗口书写方向镜像，环形指示器从顶部顺时针绘制。
 
-使用 `.wave_amplitude(fraction)` 或 `.wave_amplitude_by(|progress| …)` 设置波浪在可用空间内的振幅。回调在确定模式下接收正在绘制的进度，在不确定模式下接收零。振幅限制在 `0..=1`，NaN 按零处理。确定模式默认在进度不超过 10% 或达到 95% 时采用平线，不确定模式的默认振幅为最大值。确定进度为零或 100% 时为平线。`.wavelength(length)` 以逻辑像素设置波峰间距，环形绘制会在一圈内排列整数个波形。`.wave_speed(length_per_second)` 的单位为逻辑像素每秒，默认每秒移动一个波长，速度为零时保持当前相位。无效的波长或速度采用默认值。减少动效时保持静态形状，并即时应用确定进度的变化。
+使用 `.wave_amplitude(fraction)` 或 `.wave_amplitude_by(|progress| …)` 设置波浪在可用空间内的振幅。回调在确定模式下接收正在绘制的进度，在不确定模式下接收零。振幅限制在 `0..=1`，NaN 按零处理。确定模式默认在进度不超过 10% 或达到 95% 时采用平线，不确定模式的默认振幅为最大值。确定进度为零或 100% 时为平线。`.wavelength(length)` 以逻辑像素设置波峰间距，环形绘制会在一圈内排列整数个波形。`.wave_speed(length_per_second)` 的单位为逻辑像素每秒（启用相位滚动时默认每秒移动一个波长）。确定模式的波浪指示器在静息时默认保持静态（0 fps），不持续触发动画重绘；可通过 `.animate_determinate_wave(true)`（或显式传入正值 `.wave_speed(...)`）开启确定态波浪滚动，或通过 `.animate_determinate_wave(false)` 在保留不确定态 `.wave_speed(...)` 的同时保持确定态静态。速度为零时保持当前相位，无效的波长或速度采用默认值。减少动效时保持静态形状，并即时应用确定进度的变化。
 
 线性确定进度默认在轨道逻辑末端绘制 4 dp 的终点标记。用 `.stop_size(size)` 调整尺寸，零会隐藏标记，无效尺寸采用默认值。轨道与周围表面的对比度低于 3:1 时应保留可见标记。通过 `.draw_stop_indicator(|stop, window, cx| …)` 替换默认绘制。`ProgressStop` 提供标记边界、进度线颜色和端部样式，以及布局方向。仅在标记可见时调用绘制函数，按标记边界裁切，且不添加无障碍节点。
 

@@ -18,6 +18,7 @@ See [versioning and releases](docs/release.md) for the release process.
 - Add `ToolbarAction::show_label(bool)`, `ToolbarAction::variant(ButtonVariant)`, and `ToolbarAction::tone(SemanticTone)` in `gpui-material-extras` (`toolbars`) for labeled pill toolbar actions, Material 3 button emphasis, and semantic palette propagation to inline and overflow items.
 - Add `.full_width(bool)`, `.height(Pixels)`, and `.trailing_content(element)` on `Button` and `ToggleButton` in `gpui-material-components` (`actions`) for full-width morphing toggles, custom heights, and unconstrained split start/end layouts (with RTL mirroring and loading footprint preservation).
 - Add `Surface::shape_rotation(radians)` in `gpui-material-foundation` and declarative `MaterialShapeView` in `gpui-material-components` (`display`) supporting all 35 `MaterialShape` / `ShapePolygon` contours with fill, stroke, elevation, static or animated breathing/continuous rotation (`LoopClock`, honoring reduced motion and viewport visibility), and centered children.
+- Fix determinate `LinearProgress` and `CircularProgress` (`ProgressShape::Wavy`) in `gpui-material-components` (`feedback`) to stay static at rest (0 fps) by default instead of scheduling continuous 60 fps animation frames, and add `.animate_determinate_wave(bool)` to explicitly enable or suppress determinate wavy phase scrolling.
 
 ## 0.4.3 - 2026-12-01
 

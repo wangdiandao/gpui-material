@@ -17,6 +17,7 @@ See [versioning and releases](docs/release.md) for the release process.
 - Add `SearchBar::inline(id, label, &TextFieldState)` in `gpui-material-extras` (`search`) for direct inline pill text entry (with `.placeholder`, `.clear_button`, `.disabled`, `.input`, leading/trailing slots, `SearchStyle`, RTL, and scroll support) without opening a `SearchView` overlay.
 - Add `ToolbarAction::show_label(bool)`, `ToolbarAction::variant(ButtonVariant)`, and `ToolbarAction::tone(SemanticTone)` in `gpui-material-extras` (`toolbars`) for labeled pill toolbar actions, Material 3 button emphasis, and semantic palette propagation to inline and overflow items.
 - Add `.full_width(bool)`, `.height(Pixels)`, and `.trailing_content(element)` on `Button` and `ToggleButton` in `gpui-material-components` (`actions`) for full-width morphing toggles, custom heights, and unconstrained split start/end layouts (with RTL mirroring and loading footprint preservation).
+- Add `Surface::shape_rotation(radians)` in `gpui-material-foundation` and declarative `MaterialShapeView` in `gpui-material-components` (`display`) supporting all 35 `MaterialShape` / `ShapePolygon` contours with fill, stroke, elevation, static or animated breathing/continuous rotation (`LoopClock`, honoring reduced motion and viewport visibility), and centered children.
 
 ## 0.4.3 - 2026-12-01
 

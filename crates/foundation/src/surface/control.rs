@@ -59,8 +59,10 @@ impl Surface {
                         ResolvedShape::Corners(corners, direction) => {
                             state.set_rounded_shape(bounds, *corners, *direction, window);
                         }
-                        ResolvedShape::Polygon(polygon, fit) => {
-                            state.set_polygon_shape(bounds, polygon, *fit, window);
+                        ResolvedShape::Polygon(polygon, fit, rotation) => {
+                            state.set_polygon_shape_with_rotation(
+                                bounds, polygon, *fit, *rotation, window,
+                            );
                         }
                     }
                 },
@@ -90,8 +92,10 @@ impl Surface {
                         ResolvedShape::Corners(corners, direction) => {
                             state.set_rounded_shape(bounds, *corners, *direction, window);
                         }
-                        ResolvedShape::Polygon(polygon, fit) => {
-                            state.set_polygon_shape(bounds, polygon, *fit, window);
+                        ResolvedShape::Polygon(polygon, fit, rotation) => {
+                            state.set_polygon_shape_with_rotation(
+                                bounds, polygon, *fit, *rotation, window,
+                            );
                         }
                     }
                 }

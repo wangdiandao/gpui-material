@@ -47,7 +47,7 @@ pub struct FeedbackState {
     shape_hit_test: bool,
     keyboard_focus: Option<FocusHandle>,
     rounded_key: Option<(Bounds<Pixels>, CornerShape, Direction)>,
-    polygon_key: Option<(Bounds<Pixels>, ShapePolygon, ShapeFit)>,
+    polygon_key: Option<(Bounds<Pixels>, ShapePolygon, ShapeFit, u32)>,
     shape: Option<Shape>,
     ripple: Option<Ripple>,
     view: Option<EntityId>,
@@ -103,17 +103,44 @@ impl FeedbackState {
         fit: ShapeFit,
         window: &Window,
     ) {
+        self.set_polygon_shape_with_rotation(bounds, polygon, fit, 0., window);
+    }
+
+    /// Updates polygon feedback geometry with clockwise rotation in radians only when the
+    /// bounds, polygon contour, fit mode, or rotation change.
+    ///
+    /// Non-finite rotation values are sanitized to `0.0`.
+    pub fn set_polygon_shape_with_rotation(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        polygon: &ShapePolygon,
+        fit: ShapeFit,
+        rotation_radians: f32,
+        window: &Window,
+    ) {
+        let rotation = if rotation_radians.is_finite() && rotation_radians != 0. {
+            rotation_radians
+        } else {
+            0.
+        };
+        let rotation_bits = rotation.to_bits();
         self.view = Some(window.current_view());
         self.rounded_key = None;
-        let matches =
-            self.polygon_key
-                .as_ref()
-                .is_some_and(|(cached_bounds, cached_polygon, cached_fit)| {
-                    *cached_bounds == bounds && *cached_fit == fit && cached_polygon == polygon
-                });
+        let matches = self.polygon_key.as_ref().is_some_and(
+            |(cached_bounds, cached_polygon, cached_fit, cached_rotation)| {
+                *cached_bounds == bounds
+                    && *cached_fit == fit
+                    && *cached_rotation == rotation_bits
+                    && cached_polygon == polygon
+            },
+        );
         if !matches {
-            self.polygon_key = Some((bounds, polygon.clone(), fit));
-            self.shape = Shape::polygon(bounds, polygon, fit);
+            self.polygon_key = Some((bounds, polygon.clone(), fit, rotation_bits));
+            self.shape = if rotation != 0. {
+                polygon.to_shape_with(bounds, fit, rotation)
+            } else {
+                Shape::polygon(bounds, polygon, fit)
+            };
         }
     }
 

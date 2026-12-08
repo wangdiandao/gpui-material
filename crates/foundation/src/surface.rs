@@ -80,6 +80,7 @@ pub struct Surface {
     shape: Option<CornerShape>,
     polygon: Option<ShapePolygon>,
     shape_fit: ShapeFit,
+    shape_rotation: f32,
     clip_backdrop: Option<Hsla>,
     shape_hit_test: Option<bool>,
     border: Option<SurfaceBorder>,
@@ -107,6 +108,7 @@ impl Surface {
             shape: None,
             polygon: None,
             shape_fit: ShapeFit::Contain,
+            shape_rotation: 0.,
             clip_backdrop: None,
             shape_hit_test: None,
             border: None,
@@ -258,6 +260,19 @@ impl Surface {
         self
     }
 
+    /// Rotates a [`Self::polygon_shape`] clockwise by `radians` around its center.
+    ///
+    /// Non-finite values are sanitized to `0.0`. Applies to polygon fill, border stroke,
+    /// shadow, backdrop clipping, feedback, and pointer hit testing.
+    pub fn shape_rotation(mut self, radians: f32) -> Self {
+        self.shape_rotation = if radians.is_finite() && radians != 0. {
+            radians
+        } else {
+            0.
+        };
+        self
+    }
+
     /// Visually clips overflowing children to the resolved shape contour by applying a
     /// rectangular content mask and painting an EvenOdd exterior mask in `backdrop`.
     /// Match `backdrop` to the uniform background behind this surface.
@@ -321,14 +336,20 @@ impl Styled for Surface {
 #[derive(Clone)]
 pub(super) enum ResolvedShape {
     Corners(CornerShape, Direction),
-    Polygon(ShapePolygon, ShapeFit),
+    Polygon(ShapePolygon, ShapeFit, f32),
 }
 
 impl ResolvedShape {
     pub(super) fn build(&self, bounds: Bounds<Pixels>) -> Option<Shape> {
         match self {
             Self::Corners(shape, direction) => Shape::rounded(bounds, *shape, *direction),
-            Self::Polygon(polygon, fit) => Shape::polygon(bounds, polygon, *fit),
+            Self::Polygon(polygon, fit, rotation) => {
+                if *rotation != 0. {
+                    polygon.to_shape_with(bounds, *fit, *rotation)
+                } else {
+                    Shape::polygon(bounds, polygon, *fit)
+                }
+            }
         }
     }
 }
@@ -437,7 +458,7 @@ impl RenderOnce for Surface {
 impl Surface {
     fn resolve_shape(&self, direction: Direction, window: &Window) -> ResolvedShape {
         if let Some(polygon) = &self.polygon {
-            ResolvedShape::Polygon(polygon.clone(), self.shape_fit)
+            ResolvedShape::Polygon(polygon.clone(), self.shape_fit, self.shape_rotation)
         } else if let Some(shape) = self.shape {
             ResolvedShape::Corners(shape, direction)
         } else {
@@ -455,5 +476,166 @@ impl Surface {
                 Direction::Ltr,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f32::consts::FRAC_PI_2;
+
+    use gpui::{Bounds, point, px, size};
+    use gpui_material_theme::ColorRole;
+
+    use super::*;
+
+    #[test]
+    fn shape_rotation_sanitizes_non_finite_and_negative_zero() {
+        assert_eq!(Surface::new(ColorRole::Primary).shape_rotation, 0.);
+        assert_eq!(
+            Surface::new(ColorRole::Primary)
+                .shape_rotation(f32::NAN)
+                .shape_rotation,
+            0.
+        );
+        assert_eq!(
+            Surface::new(ColorRole::Primary)
+                .shape_rotation(f32::INFINITY)
+                .shape_rotation,
+            0.
+        );
+        assert_eq!(
+            Surface::new(ColorRole::Primary)
+                .shape_rotation(f32::NEG_INFINITY)
+                .shape_rotation,
+            0.
+        );
+        let neg_zero = Surface::new(ColorRole::Primary)
+            .shape_rotation(-0.0)
+            .shape_rotation;
+        assert_eq!(neg_zero.to_bits(), 0.0_f32.to_bits());
+        assert_eq!(
+            Surface::new(ColorRole::Primary)
+                .shape_rotation(FRAC_PI_2)
+                .shape_rotation,
+            FRAC_PI_2
+        );
+        assert_eq!(
+            Surface::new(ColorRole::Primary)
+                .shape_rotation(-FRAC_PI_2)
+                .shape_rotation,
+            -FRAC_PI_2
+        );
+    }
+
+    #[test]
+    fn resolved_polygon_shape_applies_rotation_to_geometry_and_hit_testing() {
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(100.), px(100.)));
+        let polygon = ShapePolygon::from_vertices(
+            &[point(0., 0.), point(2., 0.), point(2., 1.), point(0., 1.)],
+            0.1,
+        )
+        .expect("2:1 rounded rectangle polygon builds");
+        let unrotated = ResolvedShape::Polygon(polygon.clone(), ShapeFit::Contain, 0.)
+            .build(bounds)
+            .expect("unrotated polygon builds");
+        let rotated = ResolvedShape::Polygon(polygon, ShapeFit::Contain, FRAC_PI_2)
+            .build(bounds)
+            .expect("rotated polygon builds");
+
+        let unrotated_size = unrotated.fill_bounds().size;
+        let rotated_size = rotated.fill_bounds().size;
+        assert!(
+            (unrotated_size.width - rotated_size.height).abs() < px(1.5)
+                && (unrotated_size.height - rotated_size.width).abs() < px(1.5),
+            "90-degree rotation should swap width and height: unrotated={unrotated_size:?}, rotated={rotated_size:?}"
+        );
+        assert!(
+            unrotated_size.width > unrotated_size.height + px(20.),
+            "2:1 polygon should be noticeably wider than tall: {unrotated_size:?}"
+        );
+
+        // Point near the horizontal end is inside unrotated and outside rotated 90 degrees, and vice versa.
+        let horizontal_end = point(px(90.), px(50.));
+        let vertical_end = point(px(50.), px(90.));
+        assert!(unrotated.contains(horizontal_end));
+        assert!(!rotated.contains(horizontal_end));
+        assert!(!unrotated.contains(vertical_end));
+        assert!(rotated.contains(vertical_end));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn clickable_polygon_surface_honors_shape_rotation_in_hit_testing(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::cell::Cell;
+
+        use gpui::{AppContext, Context, Render, WindowBounds, WindowOptions, div};
+
+        use crate::{MaterialRoot, test::TestWindowExt as _};
+
+        struct RotatedSurfaceHost {
+            polygon: ShapePolygon,
+            clicks: Rc<Cell<usize>>,
+        }
+
+        impl Render for RotatedSurfaceHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let clicks = self.clicks.clone();
+                div().size_full().child(
+                    Surface::clickable("rot-btn", "Rotated polygon", ColorRole::Primary)
+                        .polygon_shape(self.polygon.clone())
+                        .shape_rotation(FRAC_PI_2)
+                        .size(px(100.))
+                        .on_activate(move |_, _| clicks.set(clicks.get() + 1)),
+                )
+            }
+        }
+
+        let polygon = ShapePolygon::from_vertices(
+            &[point(0., 0.), point(2., 0.), point(2., 1.), point(0., 1.)],
+            0.1,
+        )
+        .expect("2:1 rounded rectangle builds");
+        let clicks = Rc::new(Cell::new(0));
+        let host_clicks = clicks.clone();
+
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            MaterialRoot::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        point(px(0.), px(0.)),
+                        size(px(200.), px(200.)),
+                    ))),
+                    ..Default::default()
+                },
+                cx,
+                |_, cx| {
+                    cx.new(|_| RotatedSurfaceHost {
+                        polygon,
+                        clicks: host_clicks,
+                    })
+                },
+            )
+            .unwrap()
+        });
+
+        cx.update_window(handle.into(), |_, window, _| {
+            window.activate_window();
+        })
+        .unwrap();
+        cx.run_until_parked();
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            // Outside the 90-degree rotated 2:1 polygon (horizontal wing).
+            window.click_at("rot-btn", point(px(90.), px(50.)), cx);
+            assert_eq!(clicks.get(), 0);
+            // Inside the 90-degree rotated 2:1 polygon (vertical wing).
+            window.click_at("rot-btn", point(px(50.), px(90.)), cx);
+            assert_eq!(clicks.get(), 1);
+        })
+        .unwrap();
     }
 }

@@ -11,6 +11,7 @@ use gpui::{
 use gpui_base::{Popup, TestSupportExt};
 use gpui_material_foundation::{
     OverlayMotion, animate, color, current_material_strings, current_material_theme,
+    suppress_ancestor_tooltips,
 };
 use gpui_material_theme::{ColorRole, MotionKind, MotionSpeed};
 
@@ -180,6 +181,7 @@ impl RenderOnce for ExposedDropdown {
             .read(cx)
             .clone();
         if open {
+            suppress_ancestor_tooltips(window, cx);
             let mut visible = last_visible_options.borrow_mut();
             visible.0 = options.clone();
             visible.1.clone_from(&active);

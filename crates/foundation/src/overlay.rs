@@ -1,8 +1,12 @@
-use std::rc::Rc;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use gpui::{
-    Anchor, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, RenderOnce, Role,
-    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window,
+    Anchor, AnyElement, App, Bounds, Div, Element, ElementId, GlobalElementId, Hsla,
+    InspectorElementId, InteractiveElement, IntoElement, LayoutId, Pixels, RenderOnce, Role,
+    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowId,
     accesskit::Action, div,
 };
 use gpui_base::TestSupportExt as _;
@@ -133,6 +137,161 @@ pub fn isolated_scroll(id: impl Into<ElementId>, handle: &ScrollHandle) -> State
         .track_scroll(handle)
 }
 
+type SuppressionKey = (*const App, WindowId);
+type SuppressionFinish = Box<dyn FnMut(bool, &mut Window, &mut App)>;
+
+struct SuppressionEntry {
+    key: SuppressionKey,
+    suppressed: Rc<Cell<bool>>,
+}
+
+thread_local! {
+    static TOOLTIP_SUPPRESSION_SCOPES: RefCell<Vec<SuppressionEntry>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn suppression_key(window: &Window, cx: &App) -> SuppressionKey {
+    (cx, window.window_handle().window_id())
+}
+
+fn with_tooltip_suppression_scope<R>(
+    suppressed: &Rc<Cell<bool>>,
+    window: &mut Window,
+    cx: &mut App,
+    run: impl FnOnce(&mut Window, &mut App) -> R,
+) -> R {
+    struct ScopeGuard;
+    impl Drop for ScopeGuard {
+        fn drop(&mut self) {
+            TOOLTIP_SUPPRESSION_SCOPES.with_borrow_mut(|scopes| {
+                scopes.pop();
+            });
+        }
+    }
+    TOOLTIP_SUPPRESSION_SCOPES.with_borrow_mut(|scopes| {
+        scopes.push(SuppressionEntry {
+            key: suppression_key(window, cx),
+            suppressed: suppressed.clone(),
+        });
+    });
+    let _guard = ScopeGuard;
+    run(window, cx)
+}
+
+/// Marks all active ancestor [`TooltipSuppressionScope`]s in the current window
+/// as suppressed for the current frame.
+///
+/// Call this while rendering an open descendant menu, dropdown, or popover so
+/// transient ancestor tooltips are immediately dismissed and cannot overlap the
+/// popup surface.
+pub fn suppress_ancestor_tooltips(window: &Window, cx: &App) {
+    let key = suppression_key(window, cx);
+    TOOLTIP_SUPPRESSION_SCOPES.with_borrow(|scopes| {
+        for entry in scopes {
+            if entry.key == key {
+                entry.suppressed.set(true);
+            }
+        }
+    });
+}
+
+/// Tracks whether any descendant calls [`suppress_ancestor_tooltips`] while
+/// laying out or prepainting its child subtree.
+///
+/// The element participates in layout using its child's layout directly.
+pub struct TooltipSuppressionScope {
+    child: AnyElement,
+    suppressed: Rc<Cell<bool>>,
+    on_finish: Option<SuppressionFinish>,
+}
+
+impl TooltipSuppressionScope {
+    /// Wraps `child` in a suppression scope that records descendant suppression
+    /// into `suppressed` on each frame.
+    pub fn new(child: impl IntoElement, suppressed: Rc<Cell<bool>>) -> Self {
+        Self {
+            child: child.into_any_element(),
+            suppressed,
+            on_finish: None,
+        }
+    }
+
+    /// Registers a callback invoked with the frame's suppression state right
+    /// after `child` finishes layout, and again after prepaint if suppression
+    /// newly triggers during prepaint.
+    pub fn on_finish(
+        mut self,
+        callback: impl FnMut(bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_finish = Some(Box::new(callback));
+        self
+    }
+}
+
+impl Element for TooltipSuppressionScope {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        self.suppressed.set(false);
+        let layout = with_tooltip_suppression_scope(&self.suppressed, window, cx, |window, cx| {
+            self.child.request_layout(window, cx)
+        });
+        if let Some(on_finish) = &mut self.on_finish {
+            on_finish(self.suppressed.get(), window, cx);
+        }
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let was_suppressed = self.suppressed.get();
+        with_tooltip_suppression_scope(&self.suppressed, window, cx, |window, cx| {
+            self.child.prepaint(window, cx);
+        });
+        if !was_suppressed
+            && self.suppressed.get()
+            && let Some(on_finish) = &mut self.on_finish
+        {
+            on_finish(true, window, cx);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,5 +342,242 @@ mod tests {
             logical_anchor(Anchor::BottomCenter, Direction::Rtl),
             Anchor::BottomCenter
         );
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn tooltip_suppression_scope_marks_ancestors_without_affecting_siblings_and_catches_prepaint(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext, Context, ParentElement, Render, Style, WindowOptions};
+        use gpui_material_theme::MaterialTheme;
+
+        #[derive(IntoElement)]
+        struct LayoutSuppressor {
+            active: bool,
+        }
+
+        impl RenderOnce for LayoutSuppressor {
+            fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+                if self.active {
+                    suppress_ancestor_tooltips(window, cx);
+                }
+                div()
+            }
+        }
+
+        struct PrepaintSuppressor {
+            active: bool,
+        }
+
+        impl Element for PrepaintSuppressor {
+            type RequestLayoutState = ();
+            type PrepaintState = ();
+
+            fn id(&self) -> Option<ElementId> {
+                None
+            }
+
+            fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+                None
+            }
+
+            fn request_layout(
+                &mut self,
+                _: Option<&GlobalElementId>,
+                _: Option<&InspectorElementId>,
+                window: &mut Window,
+                cx: &mut App,
+            ) -> (LayoutId, ()) {
+                (window.request_layout(Style::default(), None, cx), ())
+            }
+
+            fn prepaint(
+                &mut self,
+                _: Option<&GlobalElementId>,
+                _: Option<&InspectorElementId>,
+                _: Bounds<Pixels>,
+                _: &mut (),
+                window: &mut Window,
+                cx: &mut App,
+            ) {
+                if self.active {
+                    suppress_ancestor_tooltips(window, cx);
+                }
+            }
+
+            fn paint(
+                &mut self,
+                _: Option<&GlobalElementId>,
+                _: Option<&InspectorElementId>,
+                _: Bounds<Pixels>,
+                _: &mut (),
+                _: &mut (),
+                _: &mut Window,
+                _: &mut App,
+            ) {
+            }
+        }
+
+        struct ScopeHost {
+            suppress_layout: bool,
+            suppress_prepaint: bool,
+            outer_flag: Rc<Cell<bool>>,
+            inner_flag: Rc<Cell<bool>>,
+            sibling_flag: Rc<Cell<bool>>,
+            outer_finished: Rc<Cell<bool>>,
+            inner_finished: Rc<Cell<bool>>,
+            sibling_finished: Rc<Cell<bool>>,
+        }
+
+        impl Render for ScopeHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let outer_cb = self.outer_finished.clone();
+                let inner_cb = self.inner_finished.clone();
+                let sibling_cb = self.sibling_finished.clone();
+                let inner = TooltipSuppressionScope::new(
+                    div()
+                        .child(LayoutSuppressor {
+                            active: self.suppress_layout,
+                        })
+                        .child(PrepaintSuppressor {
+                            active: self.suppress_prepaint,
+                        }),
+                    self.inner_flag.clone(),
+                )
+                .on_finish(move |suppressed, _, _| inner_cb.set(suppressed));
+                let outer = TooltipSuppressionScope::new(inner, self.outer_flag.clone())
+                    .on_finish(move |suppressed, _, _| outer_cb.set(suppressed));
+                let sibling = TooltipSuppressionScope::new(div(), self.sibling_flag.clone())
+                    .on_finish(move |suppressed, _, _| sibling_cb.set(suppressed));
+                div().child(outer).child(sibling)
+            }
+        }
+
+        let outer_flag = Rc::new(Cell::new(false));
+        let inner_flag = Rc::new(Cell::new(false));
+        let sibling_flag = Rc::new(Cell::new(false));
+        let outer_finished = Rc::new(Cell::new(false));
+        let inner_finished = Rc::new(Cell::new(false));
+        let sibling_finished = Rc::new(Cell::new(false));
+
+        let (handle, view) = cx.update(|cx| {
+            crate::MaterialRoot::init(MaterialTheme::default(), cx);
+            let view = cx.new(|_| ScopeHost {
+                suppress_layout: false,
+                suppress_prepaint: false,
+                outer_flag: outer_flag.clone(),
+                inner_flag: inner_flag.clone(),
+                sibling_flag: sibling_flag.clone(),
+                outer_finished: outer_finished.clone(),
+                inner_finished: inner_finished.clone(),
+                sibling_finished: sibling_finished.clone(),
+            });
+            let handle =
+                crate::MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
+                    .unwrap();
+            (handle, view)
+        });
+
+        let draw = |cx: &mut gpui::TestAppContext| {
+            cx.update_window(handle.into(), |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+        };
+
+        // Initially nothing suppressed.
+        draw(cx);
+        assert!(!outer_flag.get());
+        assert!(!inner_flag.get());
+        assert!(!sibling_flag.get());
+        assert!(!outer_finished.get());
+        assert!(!inner_finished.get());
+        assert!(!sibling_finished.get());
+
+        // Suppressing during layout marks both nested ancestors but never the sibling.
+        cx.update(|cx| {
+            view.update(cx, |host, cx| {
+                host.suppress_layout = true;
+                cx.notify();
+            });
+        });
+        draw(cx);
+        assert!(outer_flag.get());
+        assert!(inner_flag.get());
+        assert!(!sibling_flag.get());
+        assert!(outer_finished.get());
+        assert!(inner_finished.get());
+        assert!(!sibling_finished.get());
+
+        // Clearing layout suppression resets flags and invokes on_finish(false).
+        cx.update(|cx| {
+            view.update(cx, |host, cx| {
+                host.suppress_layout = false;
+                cx.notify();
+            });
+        });
+        draw(cx);
+        assert!(!outer_flag.get());
+        assert!(!inner_flag.get());
+        assert!(!sibling_flag.get());
+        assert!(!outer_finished.get());
+        assert!(!inner_finished.get());
+        assert!(!sibling_finished.get());
+
+        // Suppressing during prepaint marks both nested ancestors and notifies on_finish(true).
+        cx.update(|cx| {
+            view.update(cx, |host, cx| {
+                host.suppress_prepaint = true;
+                cx.notify();
+            });
+        });
+        draw(cx);
+        assert!(outer_flag.get());
+        assert!(inner_flag.get());
+        assert!(!sibling_flag.get());
+        assert!(outer_finished.get());
+        assert!(inner_finished.get());
+        assert!(!sibling_finished.get());
+
+        // Thread-local stack is cleanly empty after draw completes.
+        assert!(TOOLTIP_SUPPRESSION_SCOPES.with_borrow(|scopes| scopes.is_empty()));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn tooltip_suppression_scope_guard_pops_stack_on_panic(cx: &mut gpui::TestAppContext) {
+        use gpui::{AppContext, Context, Render, WindowOptions};
+        use gpui_material_theme::MaterialTheme;
+
+        struct EmptyView;
+        impl Render for EmptyView {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            crate::MaterialRoot::init(MaterialTheme::default(), cx);
+            crate::MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| EmptyView)
+            })
+            .unwrap()
+        });
+
+        let flag = Rc::new(Cell::new(false));
+        cx.update_window(handle.into(), |_, window, cx| {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                with_tooltip_suppression_scope(&flag, window, cx, |window, cx| {
+                    suppress_ancestor_tooltips(window, cx);
+                    panic!("simulated layout panic");
+                });
+            }));
+            assert!(result.is_err());
+        })
+        .unwrap();
+        assert!(flag.get());
+        assert!(TOOLTIP_SUPPRESSION_SCOPES.with_borrow(|scopes| scopes.is_empty()));
     }
 }

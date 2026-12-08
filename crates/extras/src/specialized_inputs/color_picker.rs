@@ -14,6 +14,7 @@ use gpui_base::{
 use gpui_material_components::{Icon, IconName, Slider, Text, TextField};
 use gpui_material_foundation::{
     Surface, SurfaceBorder, color, current_material_theme, logical_anchor,
+    suppress_ancestor_tooltips,
 };
 use gpui_material_theme::{Argb, ColorRole, CornerRole, Density, Direction, Elevation, TypeRole};
 
@@ -779,6 +780,9 @@ impl RenderOnce for ColorPicker {
                 .into_any_element()
         } else {
             let open = self.state.read(cx).is_open(cx);
+            if open && !self.disabled {
+                suppress_ancestor_tooltips(window, cx);
+            }
             let focus_handle = self.state.read(cx).focus_handle(cx);
             let displayed = self.state.read(cx).displayed_color(cx);
             let hex_text = displayed

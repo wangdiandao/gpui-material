@@ -9,7 +9,7 @@ use super::{
     appearance::icon_appearance,
     appearance_builders, common_builders,
     slots::loading_icon_spinner,
-    types::{Common, IconButtonVariant, IconButtonWidth},
+    types::{ButtonLoadingStyle, Common, IconButtonVariant, IconButtonWidth},
 };
 
 /// An icon-only action with a required accessibility name.
@@ -89,10 +89,20 @@ impl IconButton {
         self
     }
 
-    /// Shows an inline circular spinner in place of the icon while suppressing activation.
+    /// Shows an inline loading indicator in place of the icon while suppressing activation.
     /// Keeps the active palette unless `.disabled(true)` is also set.
+    ///
+    /// Indicator appearance is controlled by [`Self::loading_style`], defaulting to
+    /// [`ButtonLoadingStyle::Auto`].
     pub fn loading(mut self, loading: bool) -> Self {
         self.common.loading = loading;
+        self
+    }
+
+    /// Selects the indicator rendered when `.loading(true)` is active. Defaults to
+    /// [`ButtonLoadingStyle::Auto`].
+    pub fn loading_style(mut self, style: ButtonLoadingStyle) -> Self {
+        self.common.loading_style = style;
         self
     }
 
@@ -136,7 +146,14 @@ impl RenderOnce for IconButton {
                 .colors
                 .content(self.common.disabled, false)
                 .unwrap_or_else(|| style.foreground(self.common.disabled, window, cx));
-            loading_icon_spinner(&self.common.id, metrics.icon, tint, window, cx)
+            loading_icon_spinner(
+                &self.common.id,
+                metrics.icon,
+                tint,
+                self.common.loading_style,
+                window,
+                cx,
+            )
         } else {
             icon_slot(self.icon, metrics.icon).into_any_element()
         };
@@ -238,10 +255,20 @@ impl IconToggleButton {
         self
     }
 
-    /// Shows an inline circular spinner in place of the icon while suppressing activation.
+    /// Shows an inline loading indicator in place of the icon while suppressing activation.
     /// Keeps the active palette unless `.disabled(true)` is also set.
+    ///
+    /// Indicator appearance is controlled by [`Self::loading_style`], defaulting to
+    /// [`ButtonLoadingStyle::Auto`].
     pub fn loading(mut self, loading: bool) -> Self {
         self.common.loading = loading;
+        self
+    }
+
+    /// Selects the indicator rendered when `.loading(true)` is active. Defaults to
+    /// [`ButtonLoadingStyle::Auto`].
+    pub fn loading_style(mut self, style: ButtonLoadingStyle) -> Self {
+        self.common.loading_style = style;
         self
     }
 
@@ -269,7 +296,14 @@ impl RenderOnce for IconToggleButton {
                 .colors
                 .content(self.common.disabled, self.selected)
                 .unwrap_or_else(|| style.foreground(self.common.disabled, window, cx));
-            loading_icon_spinner(&self.common.id, metrics.icon, tint, window, cx)
+            loading_icon_spinner(
+                &self.common.id,
+                metrics.icon,
+                tint,
+                self.common.loading_style,
+                window,
+                cx,
+            )
         } else {
             let icon = if self.selected {
                 self.selected_icon.unwrap_or(self.icon)

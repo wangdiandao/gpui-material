@@ -8,7 +8,7 @@ use super::{
     appearance::button_appearance,
     appearance_builders, common_builders, slot_builders,
     slots::{Slots, loading_overlay},
-    types::{ButtonVariant, Common, ToggleButtonVariant},
+    types::{ButtonLoadingStyle, ButtonVariant, Common, ToggleButtonVariant},
 };
 
 /// A controlled labeled toggle. The caller re-renders with the selected value
@@ -76,10 +76,20 @@ impl ToggleButton {
         self
     }
 
-    /// Shows a centered inline circular spinner while suppressing activation and preserving the
+    /// Shows a centered inline loading indicator while suppressing activation and preserving the
     /// button's resting width. Keeps the active palette unless `.disabled(true)` is also set.
+    ///
+    /// Indicator appearance is controlled by [`Self::loading_style`], defaulting to
+    /// [`ButtonLoadingStyle::Auto`].
     pub fn loading(mut self, loading: bool) -> Self {
         self.common.loading = loading;
+        self
+    }
+
+    /// Selects the indicator rendered when `.loading(true)` is active. Defaults to
+    /// [`ButtonLoadingStyle::Auto`].
+    pub fn loading_style(mut self, style: ButtonLoadingStyle) -> Self {
+        self.common.loading_style = style;
         self
     }
 
@@ -120,6 +130,7 @@ impl RenderOnce for ToggleButton {
                 resting_content,
                 metrics.icon,
                 tint,
+                self.common.loading_style,
                 window,
                 cx,
             )

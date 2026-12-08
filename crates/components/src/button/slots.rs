@@ -13,8 +13,9 @@ use gpui_material_theme::{Direction, LogicalEdges, TypographyEmphasis};
 
 use crate::action::icon_slot;
 use crate::control_style::finite_length;
+use crate::loading_morph::{INDETERMINATE_SHAPES, IndeterminateMotion, indeterminate_sample};
 
-use super::types::Metrics;
+use super::types::{ButtonLoadingStyle, Metrics};
 
 const MIN_COMPRESSED_HORIZONTAL_PADDING: f32 = 4.;
 const EMPHASIZED_DECELERATE: Easing = Easing::CubicBezier {
@@ -86,7 +87,7 @@ fn paint_round_cap(center: Point<Pixels>, diameter: f32, color: Hsla, window: &m
     ));
 }
 
-fn render_loading_spinner(
+fn render_circular_loading_spinner(
     id: &ElementId,
     diameter: f32,
     tint: Hsla,
@@ -170,11 +171,88 @@ fn render_loading_spinner(
     .flex_none()
 }
 
+fn render_expressive_loading_spinner(
+    id: &ElementId,
+    diameter: f32,
+    tint: Hsla,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
+    let motion = window.use_keyed_state((id.clone(), "loading-expressive-motion"), cx, |_, _| {
+        IndeterminateMotion::default()
+    });
+    let reduced = cx.reduce_motion();
+    let animate_loop = window.is_window_active() && window.is_visible() && !reduced;
+    let now = cx.background_executor().now();
+    let phase = motion.update(cx, |state, _| {
+        state.phase(now, animate_loop && state.is_visible(), reduced)
+    });
+    let diameter = diameter.max(12.);
+
+    canvas(
+        {
+            let motion = motion.clone();
+            move |bounds, window, cx| {
+                let width = f32::from(bounds.size.width);
+                let height = f32::from(bounds.size.height);
+                let visible = width.is_finite()
+                    && height.is_finite()
+                    && width > 0.
+                    && height > 0.
+                    && is_bounds_visible(bounds, window);
+                let now = cx.background_executor().now();
+                motion.update(cx, |state, _| {
+                    state.set_visible(visible, now);
+                });
+                visible
+            }
+        },
+        move |bounds, visible, window, _| {
+            if !visible || tint.a <= 0. {
+                return;
+            }
+            let width = f32::from(bounds.size.width);
+            let height = f32::from(bounds.size.height);
+            let side = width.min(height);
+            if !(side.is_finite() && side > 0.) {
+                return;
+            }
+            let shapes = &*INDETERMINATE_SHAPES;
+            let sample = indeterminate_sample(shapes, phase);
+            if let Some(path) = sample.path(bounds, side, shapes) {
+                window.paint_path(path, tint);
+            }
+            if animate_loop {
+                window.request_animation_frame();
+            }
+        },
+    )
+    .size(px(diameter))
+    .flex_none()
+}
+
+fn render_loading_spinner(
+    id: &ElementId,
+    diameter: f32,
+    tint: Hsla,
+    style: ButtonLoadingStyle,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let motion = current_material_theme(window, cx).motion;
+    if style.uses_expressive(motion) {
+        render_expressive_loading_spinner(id, diameter, tint, window, cx).into_any_element()
+    } else {
+        render_circular_loading_spinner(id, diameter, tint, window, cx).into_any_element()
+    }
+}
+
 pub(super) fn loading_overlay(
     id: &ElementId,
     resting_content: AnyElement,
     icon_size: f32,
     tint: Hsla,
+    style: ButtonLoadingStyle,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -193,7 +271,9 @@ pub(super) fn loading_overlay(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(render_loading_spinner(id, icon_size, tint, window, cx)),
+                .child(render_loading_spinner(
+                    id, icon_size, tint, style, window, cx,
+                )),
         )
         .into_any_element()
 }
@@ -202,6 +282,7 @@ pub(super) fn loading_icon_spinner(
     id: &ElementId,
     icon_size: f32,
     tint: Hsla,
+    style: ButtonLoadingStyle,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -211,7 +292,9 @@ pub(super) fn loading_icon_spinner(
         .flex()
         .items_center()
         .justify_center()
-        .child(render_loading_spinner(id, icon_size, tint, window, cx))
+        .child(render_loading_spinner(
+            id, icon_size, tint, style, window, cx,
+        ))
         .into_any_element()
 }
 
@@ -411,5 +494,30 @@ mod tests {
         assert_eq!(left, px(2.));
         assert_eq!(right, px(4.));
         assert_eq!(label_width, px(24.));
+    }
+
+    #[test]
+    fn button_loading_style_resolves_against_motion_scheme() {
+        use gpui_material_theme::MotionScheme;
+
+        assert_eq!(ButtonLoadingStyle::default(), ButtonLoadingStyle::Auto);
+        assert!(!ButtonLoadingStyle::Auto.uses_expressive(MotionScheme::Standard));
+        assert!(ButtonLoadingStyle::Auto.uses_expressive(MotionScheme::Expressive));
+        assert!(!ButtonLoadingStyle::Circular.uses_expressive(MotionScheme::Standard));
+        assert!(!ButtonLoadingStyle::Circular.uses_expressive(MotionScheme::Expressive));
+        assert!(ButtonLoadingStyle::Expressive.uses_expressive(MotionScheme::Standard));
+        assert!(ButtonLoadingStyle::Expressive.uses_expressive(MotionScheme::Expressive));
+    }
+
+    #[test]
+    fn expressive_button_loader_samples_valid_path_across_icon_sizes() {
+        let shapes = &*INDETERMINATE_SHAPES;
+        for icon_size in [20., 24., 32., 40.] {
+            let bounds = Bounds::new(point(px(0.), px(0.)), size(px(icon_size), px(icon_size)));
+            for phase in [0., 0.35, 1.25, 3.7, f32::NAN] {
+                let sample = indeterminate_sample(shapes, phase);
+                assert!(sample.path(bounds, icon_size, shapes).is_some());
+            }
+        }
     }
 }

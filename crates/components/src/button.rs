@@ -12,7 +12,8 @@ pub use action_button::Button;
 pub use icon_button::{IconButton, IconToggleButton};
 pub use toggle_button::ToggleButton;
 pub use types::{
-    ButtonShape, ButtonVariant, IconButtonVariant, IconButtonWidth, ToggleButtonVariant,
+    ButtonLoadingStyle, ButtonShape, ButtonVariant, IconButtonVariant, IconButtonWidth,
+    ToggleButtonVariant,
 };
 
 // All four buttons expose the same shape, size, and focus contract.
@@ -197,5 +198,21 @@ mod tests {
             IconToggleButton::outlined("it4", "Out", div(), true).variant,
             IconButtonVariant::Outlined
         );
+    }
+
+    #[test]
+    fn button_controls_accept_loading_style_builder() {
+        let _ = Button::filled("b", "Save")
+            .loading(true)
+            .loading_style(ButtonLoadingStyle::Expressive);
+        let _ = ToggleButton::filled("tb", "Draft", true)
+            .loading(true)
+            .loading_style(ButtonLoadingStyle::Circular);
+        let _ = IconButton::filled("ib", "Sync", div())
+            .loading(true)
+            .loading_style(ButtonLoadingStyle::Auto);
+        let _ = IconToggleButton::filled("itb", "Pin", div(), false)
+            .loading(true)
+            .loading_style(ButtonLoadingStyle::Expressive);
     }
 }

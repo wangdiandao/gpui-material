@@ -149,3 +149,133 @@ fn facade_loading_indicators_report_progress_and_stop_idle_frames(cx: &mut TestA
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn loading_indicator_custom_sizes_scale_bounds_contained_radii_and_gate_offscreen_frames(
+    cx: &mut TestAppContext,
+) {
+    struct CompactLoadingView {
+        active: bool,
+        offscreen: bool,
+    }
+
+    impl Render for CompactLoadingView {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let content = div()
+                .flex()
+                .items_start()
+                .gap_2()
+                .child(
+                    div().id("compact-slot").test_support().child(
+                        LoadingIndicator::new("compact-loading", "Syncing item")
+                            .size(px(20.))
+                            .active(self.active),
+                    ),
+                )
+                .child(
+                    div().id("contained-slot").test_support().child(
+                        LoadingIndicator::new("compact-contained", "Syncing folder")
+                            .size(px(24.))
+                            .active_size(px(20.))
+                            .contained(true)
+                            .container_color(gpui::rgb(0x225588))
+                            .active(self.active),
+                    ),
+                );
+            if self.offscreen {
+                div()
+                    .w(px(120.))
+                    .h(px(40.))
+                    .overflow_hidden()
+                    .child(div().mt(px(300.)).child(content))
+            } else {
+                div().p_4().child(content)
+            }
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        let view = cx.new(|_| CompactLoadingView {
+            active: true,
+            offscreen: false,
+        });
+        let handle =
+            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
+        (handle.into(), view)
+    });
+
+    let draw = |cx: &mut TestAppContext| {
+        cx.update_window(handle, |_, window, cx| {
+            window.simulate_next_frame(cx);
+            window.refresh();
+            window.draw(cx).clear(cx);
+            window.simulate_next_frame(cx)
+        })
+        .unwrap()
+    };
+
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+
+    assert!(draw(cx) >= 2, "visible compact indicators schedule frames");
+    cx.update_window(handle, |_, window, _| {
+        let compact = find(window, &[], &"compact-loading".into()).unwrap();
+        assert_eq!(compact.role(), Some(Role::ProgressIndicator));
+        assert_eq!(compact.bounds().size, size(px(20.), px(20.)));
+
+        let contained = find(window, &[], &"compact-contained".into()).unwrap();
+        assert_eq!(contained.role(), Some(Role::ProgressIndicator));
+        assert_eq!(contained.bounds().size, size(px(24.), px(24.)));
+
+        // Contained CornerShape::Full scales proportionally to half of 24px (= 12px).
+        let quad = crate::painted_quads(window)
+            .into_iter()
+            .find(|q| q.background.as_solid() == Some(gpui::rgb(0x225588).into()))
+            .unwrap();
+        assert_eq!(quad.corner_radii.top_left.0 / window.scale_factor(), 12.);
+    })
+    .unwrap();
+
+    // Reduced motion requests zero animation frames.
+    cx.update(|cx| cx.set_reduce_motion(true));
+    assert_eq!(draw(cx), 0);
+
+    // Full motion + offscreen clip requests zero animation frames.
+    cx.update(|cx| {
+        cx.set_reduce_motion(false);
+        view.update(cx, |this, cx| {
+            this.offscreen = true;
+            cx.notify();
+        });
+    });
+    assert_eq!(draw(cx), 0);
+
+    // Inactive compact indicators retain their configured footprints.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.offscreen = false;
+            this.active = false;
+            cx.notify();
+        });
+    });
+    assert_eq!(draw(cx), 0);
+    cx.update_window(handle, |_, window, _| {
+        assert_eq!(
+            find(window, &[], &"compact-slot".into())
+                .unwrap()
+                .bounds()
+                .size,
+            size(px(20.), px(20.))
+        );
+        assert_eq!(
+            find(window, &[], &"contained-slot".into())
+                .unwrap()
+                .bounds()
+                .size,
+            size(px(24.), px(24.))
+        );
+    })
+    .unwrap();
+}

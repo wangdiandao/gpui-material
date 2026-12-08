@@ -1,6 +1,6 @@
 use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, SharedString, Window};
 use gpui_material_foundation::InteractionSource;
-use gpui_material_theme::{CornerRole, TypeRole};
+use gpui_material_theme::{CornerRole, MotionScheme, TypeRole};
 
 use crate::SemanticTone;
 use crate::action::{Action, ActionControl, ActionLayout, ActionStyle};
@@ -59,6 +59,31 @@ impl ControlSize {
             IconButtonWidth::Wide => wide,
         };
         (metrics, icon + 2. * space)
+    }
+}
+
+/// Visual indicator style shown by buttons while `.loading(true)` is active.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ButtonLoadingStyle {
+    /// Uses the Material 3 Expressive 7-shape morphing loader when the active theme uses
+    /// [`MotionScheme::Expressive`], and the circular arc spinner under [`MotionScheme::Standard`]
+    /// (default).
+    #[default]
+    Auto,
+    /// Always renders the circular arc spinner regardless of the theme's [`MotionScheme`].
+    Circular,
+    /// Always renders the Material 3 Expressive 7-shape morphing loader regardless of the theme's
+    /// [`MotionScheme`].
+    Expressive,
+}
+
+impl ButtonLoadingStyle {
+    pub(super) const fn uses_expressive(self, motion: MotionScheme) -> bool {
+        match self {
+            Self::Auto => matches!(motion, MotionScheme::Expressive),
+            Self::Circular => false,
+            Self::Expressive => true,
+        }
     }
 }
 
@@ -143,6 +168,7 @@ pub(super) struct Common {
     pub(super) label: SharedString,
     pub(super) disabled: bool,
     pub(super) loading: bool,
+    pub(super) loading_style: ButtonLoadingStyle,
     pub(super) focus: Option<FocusHandle>,
     pub(super) interaction_source: Option<Entity<InteractionSource>>,
     pub(super) appearance: ButtonStyle,
@@ -158,6 +184,7 @@ impl Common {
             label: label.into(),
             disabled: false,
             loading: false,
+            loading_style: ButtonLoadingStyle::default(),
             focus: None,
             interaction_source: None,
             appearance: ButtonStyle::default(),

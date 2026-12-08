@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Components and extras
+
+- Fix static `Text` accessibility export in `gpui-material-components` (`display`) when no explicit `.id(...)` is supplied: assign a caller-derived, per-frame-unique `ElementId` in `AccessibleTextElement` for both single-line and `.wrap()` text (while omitting blank anonymous strings) so GPUI's AccessKit / Windows UIA tree exports `Role::Label` nodes without skipping `id() == None` elements or colliding across loops and helper calls.
+
 ## 0.5.0 - 2026-12-08
 
 Changes since [v0.4.3](https://github.com/wangdiandao/gpui-material/releases/tag/v0.4.3).

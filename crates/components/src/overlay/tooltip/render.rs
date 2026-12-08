@@ -1,12 +1,15 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AccessibleAction, Anchor, App, Bounds, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, RenderOnce, Role, StatefulInteractiveElement, Styled, Window, canvas,
-    deferred, div, point, prelude::FluentBuilder, px,
+    AccessibleAction, Anchor, AnyElement, App, Bounds, Element, ElementId, GlobalElementId,
+    InspectorElementId, InteractiveElement, IntoElement, LayoutId, MouseButton, ParentElement,
+    Pixels, RenderOnce, Role, StatefulInteractiveElement, Style, Styled, Window, canvas, deferred,
+    div, point, prelude::FluentBuilder, px,
 };
 use gpui_base::{Placement, TestSupportExt};
-use gpui_material_foundation::{OverlayMotion, ScaledOverlay, ThemeScope, current_material_theme};
+use gpui_material_foundation::{
+    OverlayMotion, ScaledOverlay, ThemeScope, TooltipSuppressionScope, current_material_theme,
+};
 
 use super::super::modal::ZLayer;
 use super::interaction::{Dismiss, Interaction};
@@ -18,6 +21,79 @@ struct Geometry {
     anchor: Rc<Cell<Option<Bounds<Pixels>>>>,
     placed: Rc<Cell<Bounds<Pixels>>>,
     side: Rc<Cell<Option<Placement>>>,
+}
+
+/// Skips layout, prepaint, and paint for a deferred transient tooltip overlay
+/// when a descendant popup suppressed ancestor tooltips on the current frame.
+struct SuppressedOverlay {
+    child: AnyElement,
+    suppressed: Rc<Cell<bool>>,
+}
+
+impl SuppressedOverlay {
+    fn new(child: impl IntoElement, suppressed: Rc<Cell<bool>>) -> Self {
+        Self {
+            child: child.into_any_element(),
+            suppressed,
+        }
+    }
+}
+
+impl Element for SuppressedOverlay {
+    type RequestLayoutState = bool;
+    type PrepaintState = bool;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, bool) {
+        if self.suppressed.get() {
+            return (window.request_layout(Style::default(), None, cx), false);
+        }
+        (self.child.request_layout(window, cx), true)
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        mounted: &mut bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
+        if !*mounted || self.suppressed.get() {
+            return false;
+        }
+        self.child.prepaint(window, cx);
+        true
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut bool,
+        prepainted: &mut bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if *prepainted && !self.suppressed.get() {
+            self.child.paint(window, cx);
+        }
+    }
 }
 
 impl RenderOnce for Tooltip {
@@ -157,6 +233,23 @@ impl RenderOnce for Tooltip {
                 .absolute()
                 .inset_0(),
             );
+        let frame_suppressed = Rc::new(Cell::new(false));
+        let trigger = if transient {
+            let suppression_state = state.clone();
+            let placed = geometry.placed.clone();
+            TooltipSuppressionScope::new(trigger, frame_suppressed.clone())
+                .on_finish(move |suppressed, window, cx| {
+                    if suppressed {
+                        placed.set(Bounds::default());
+                    }
+                    suppression_state.update(cx, |state, cx| {
+                        state.set_descendant_suppressed(suppressed, window, cx);
+                    });
+                })
+                .into_any_element()
+        } else {
+            trigger.into_any_element()
+        };
         let mut root =
             div()
                 .id(self.id.clone())
@@ -290,10 +383,13 @@ impl RenderOnce for Tooltip {
                 .margin(margin)
                 .child(scaled.width(last.size.width))
         };
-        root = root.child(
-            deferred(ThemeScope::inherit(positioner, window, cx))
-                .with_priority(ZLayer::TOOLTIP.priority()),
-        );
+        let overlay = ThemeScope::inherit(positioner, window, cx);
+        let overlay = if transient {
+            SuppressedOverlay::new(overlay, frame_suppressed).into_any_element()
+        } else {
+            overlay
+        };
+        root = root.child(deferred(overlay).with_priority(ZLayer::TOOLTIP.priority()));
         root
     }
 }

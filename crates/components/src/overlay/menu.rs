@@ -4,7 +4,9 @@ use gpui::{
     Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, ParentElement, Pixels, Point,
     RenderOnce, ScrollHandle, Styled, Window, div, px,
 };
-use gpui_material_foundation::{OverlayMotion, current_material_theme, logical_anchor};
+use gpui_material_foundation::{
+    OverlayMotion, current_material_theme, logical_anchor, suppress_ancestor_tooltips,
+};
 
 pub use crate::menu_appearance::{MenuColor, MenuItemStyle, MenuSurfaceStyle};
 
@@ -223,6 +225,9 @@ impl RenderOnce for Menu {
         let controlled = self.open.is_some();
         let open = self.open.unwrap_or_else(|| open_state.get());
         open_state.set(open);
+        if open {
+            suppress_ancestor_tooltips(window, cx);
+        }
         let sibling_close: Action = {
             let on_open_change = self.on_open_change.clone();
             Rc::new(move |window, cx| {

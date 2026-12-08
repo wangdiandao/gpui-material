@@ -13,7 +13,7 @@ use gpui_material_components::{
 };
 use gpui_material_foundation::{
     FOCUS_RING_WIDTH, FocusRingPlacement, Scrim, Shape, Surface, ThemeScope, color,
-    current_material_theme, logical_anchor,
+    current_material_theme, logical_anchor, suppress_ancestor_tooltips,
 };
 use gpui_material_theme::{ColorRole, CornerShape, Direction, LogicalEdges};
 
@@ -404,6 +404,7 @@ fn render_overlay_bar(
             None => trigger.into_any_element(),
         };
     }
+    suppress_ancestor_tooltips(window, cx);
     if let Some(scroll) = scroll {
         scroll.update(cx, |scroll, _| {
             scroll.measure(

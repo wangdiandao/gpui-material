@@ -53,7 +53,9 @@ mod range;
 
 pub use input::{DragCapture, move_roving_focus};
 pub use interaction::{InteractionSource, InteractionTracker, InteractionUpdate};
-pub use overlay::{Scrim, isolated_scroll, logical_anchor};
+pub use overlay::{
+    Scrim, TooltipSuppressionScope, isolated_scroll, logical_anchor, suppress_ancestor_tooltips,
+};
 pub use range::{RangeThumb, range_semantics, value_label};
 pub use web_time::Instant;
 

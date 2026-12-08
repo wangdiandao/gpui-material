@@ -11,7 +11,9 @@ use gpui_material_components::{
     Button, ButtonVariant, DialogCloseReason, Icon, IconButton, IconName, TextField,
     TextFieldVariant,
 };
-use gpui_material_foundation::{Surface, ThemeScope, current_material_theme, logical_anchor};
+use gpui_material_foundation::{
+    Surface, ThemeScope, current_material_theme, logical_anchor, suppress_ancestor_tooltips,
+};
 use gpui_material_theme::{ColorRole, Elevation};
 
 use super::{
@@ -37,6 +39,7 @@ impl DatePicker {
             .anchor(logical_anchor(Anchor::TopLeft, direction))
             .offset(px(4.));
         if open {
+            suppress_ancestor_tooltips(window, cx);
             let width = (window.viewport_size().width - px(16.)).clamp(px(1.), px(360.));
             let close_key = docked_actions.clone();
             let close_outside = docked_actions.clone();

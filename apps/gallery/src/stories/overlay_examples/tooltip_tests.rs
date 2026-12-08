@@ -903,3 +903,553 @@ fn tooltip_custom_show_and_hide_delays(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn transient_tooltip_suppressed_by_descendant_menu_controlled_and_uncontrolled(
+    cx: &mut TestAppContext,
+) {
+    use gpui_material::{Menu, MenuItem};
+
+    struct MenuTooltipFixture {
+        controlled_open: bool,
+    }
+
+    impl Render for MenuTooltipFixture {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let entity = cx.entity();
+            div()
+                .flex()
+                .gap_12()
+                .p_12()
+                .child(
+                    Tooltip::plain(
+                        "uncontrolled-menu-tip",
+                        Menu::new(
+                            "uncontrolled-menu",
+                            Button::filled("uncontrolled-trigger", "Actions"),
+                            [MenuItem::new("uncontrolled-item", "Rename")],
+                        ),
+                        "Open uncontrolled actions",
+                    )
+                    .show_delay(Duration::from_millis(100))
+                    .hide_delay(Duration::from_millis(50)),
+                )
+                .child(
+                    Tooltip::plain(
+                        "controlled-menu-tip",
+                        Menu::new(
+                            "controlled-menu",
+                            Button::filled("controlled-trigger", "Controlled"),
+                            [MenuItem::new("controlled-item", "Duplicate")],
+                        )
+                        .open(self.controlled_open)
+                        .on_open_change(move |open, _, cx| {
+                            entity.update(cx, |model, cx| {
+                                model.controlled_open = open;
+                                cx.notify();
+                            });
+                        }),
+                        "Open controlled actions",
+                    )
+                    .show_delay(Duration::from_millis(100))
+                    .hide_delay(Duration::from_millis(50)),
+                )
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(false);
+        let view = cx.new(|_| MenuTooltipFixture {
+            controlled_open: false,
+        });
+        let handle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
+        (handle.into(), view)
+    });
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    frame(handle, cx);
+
+    // --- Uncontrolled Menu ---
+    let uncontrolled_center = element(handle, "uncontrolled-trigger", cx)
+        .unwrap()
+        .bounds()
+        .center();
+    move_pointer(handle, uncontrolled_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Open uncontrolled actions")
+    );
+
+    // Clicking the trigger opens the menu while pointer stays on the trigger.
+    // Even on the very first draw after opening, no tooltip or exit animation overlaps the menu.
+    cx.update_window(handle, |_, window, cx| {
+        window.dispatch_event(
+            MouseDownEvent {
+                button: MouseButton::Left,
+                position: uncontrolled_center,
+                click_count: 1,
+                first_mouse: false,
+                modifiers: Default::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.dispatch_event(
+            MouseUpEvent {
+                button: MouseButton::Left,
+                position: uncontrolled_center,
+                click_count: 1,
+                modifiers: Default::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        assert!(
+            find(window, &[], &"uncontrolled-item".into()).is_some(),
+            "uncontrolled menu opened"
+        );
+        assert!(
+            find(window, &[], &"tooltip".into()).is_none(),
+            "tooltip must be suppressed on the exact frame menu opens"
+        );
+        assert!(
+            find(window, &[], &"tooltip-exit".into()).is_none(),
+            "tooltip exit animation must not linger over open menu"
+        );
+    })
+    .unwrap();
+    frame(handle, cx);
+
+    // Moving pointer off and back onto the trigger while menu stays open must stay suppressed.
+    move_pointer(handle, point(px(2.), px(2.)), cx);
+    move_pointer(handle, uncontrolled_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    frame(handle, cx);
+    assert!(element(handle, "uncontrolled-item", cx).is_some());
+    assert!(
+        element(handle, "tooltip", cx).is_none(),
+        "tooltip remains suppressed while uncontrolled menu is open"
+    );
+
+    // Closing the menu clears suppression without flashing the tooltip open on close.
+    cx.simulate_keystrokes(handle, "escape");
+    frame(handle, cx);
+    assert!(element(handle, "uncontrolled-item", cx).is_none());
+    assert!(
+        element(handle, "tooltip", cx).is_none(),
+        "tooltip does not flash open on menu close frame"
+    );
+
+    // Hovering fresh after close shows the tooltip normally again.
+    move_pointer(handle, point(px(2.), px(2.)), cx);
+    move_pointer(handle, uncontrolled_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Open uncontrolled actions")
+    );
+    move_pointer(handle, point(px(2.), px(2.)), cx);
+    cx.executor().advance_clock(Duration::from_millis(250));
+    frame(handle, cx);
+
+    // --- Controlled Menu ---
+    let controlled_center = element(handle, "controlled-trigger", cx)
+        .unwrap()
+        .bounds()
+        .center();
+    move_pointer(handle, controlled_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Open controlled actions")
+    );
+
+    // Flipping .open(true) suppresses the tooltip on the exact first draw (zero 1-frame overlap).
+    cx.update(|cx| {
+        view.update(cx, |model, cx| {
+            model.controlled_open = true;
+            cx.notify();
+        });
+    });
+    cx.update_window(handle, |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        assert!(
+            find(window, &[], &"controlled-item".into()).is_some(),
+            "controlled menu opened"
+        );
+        assert!(
+            find(window, &[], &"tooltip".into()).is_none(),
+            "tooltip must be suppressed on exact frame controlled menu opens"
+        );
+        assert!(
+            find(window, &[], &"tooltip-exit".into()).is_none(),
+            "no tooltip exit animation while controlled menu is open"
+        );
+    })
+    .unwrap();
+    frame(handle, cx);
+
+    // Hovering trigger while controlled menu remains open stays suppressed.
+    move_pointer(handle, point(px(2.), px(2.)), cx);
+    move_pointer(handle, controlled_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    frame(handle, cx);
+    assert!(element(handle, "tooltip", cx).is_none());
+
+    // Closing controlled menu restores tooltip behavior for subsequent hovers.
+    cx.update(|cx| {
+        view.update(cx, |model, cx| {
+            model.controlled_open = false;
+            cx.notify();
+        });
+    });
+    frame(handle, cx);
+    assert!(element(handle, "controlled-item", cx).is_none());
+    assert!(element(handle, "tooltip", cx).is_none());
+
+    move_pointer(handle, point(px(2.), px(2.)), cx);
+    move_pointer(handle, controlled_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Open controlled actions")
+    );
+}
+
+#[gpui::test]
+fn transient_tooltip_suppressed_by_descendant_split_button_and_exposed_dropdown(
+    cx: &mut TestAppContext,
+) {
+    use gpui_material::{
+        DropdownOption, ExposedDropdown, ExposedDropdownState, MenuItem, SplitButton,
+    };
+
+    struct PopupControlFixture {
+        dropdown: Entity<ExposedDropdownState>,
+        dropdown_open: bool,
+    }
+
+    impl Render for PopupControlFixture {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .gap_12()
+                .p_12()
+                .child(
+                    Tooltip::plain(
+                        "split-tip",
+                        SplitButton::new(
+                            "split-btn",
+                            "Send",
+                            "More send options",
+                            [MenuItem::new("split-schedule", "Schedule send")],
+                        ),
+                        "Send message or choose schedule",
+                    )
+                    .show_delay(Duration::from_millis(100))
+                    .hide_delay(Duration::from_millis(50)),
+                )
+                .child(
+                    Tooltip::plain(
+                        "dropdown-tip",
+                        ExposedDropdown::new(
+                            "dropdown-field",
+                            "Priority",
+                            &self.dropdown,
+                            [
+                                DropdownOption::new("opt-low", "Low"),
+                                DropdownOption::new("opt-high", "High"),
+                            ],
+                        )
+                        .open(self.dropdown_open),
+                        "Choose task priority",
+                    )
+                    .show_delay(Duration::from_millis(100))
+                    .hide_delay(Duration::from_millis(50)),
+                )
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let mut view = None;
+        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+            let dropdown = cx.new(|cx| ExposedDropdownState::new("", false, window, cx));
+            let entity = cx.new(|_| PopupControlFixture {
+                dropdown,
+                dropdown_open: false,
+            });
+            view = Some(entity.clone());
+            entity
+        })
+        .unwrap();
+        (handle.into(), view.unwrap())
+    });
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    frame(handle, cx);
+
+    // SplitButton trailing dropdown menu suppresses ancestor tooltip.
+    let split_trailing = cx
+        .update_window(handle, |_, window, _| {
+            find(
+                window,
+                &[],
+                &(gpui::ElementId::from("split-btn"), "secondary").into(),
+            )
+            .unwrap()
+            .bounds()
+            .center()
+        })
+        .unwrap();
+    move_pointer(handle, split_trailing, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Send message or choose schedule")
+    );
+
+    cx.update_window(handle, |_, window, cx| {
+        window.dispatch_event(
+            MouseDownEvent {
+                button: MouseButton::Left,
+                position: split_trailing,
+                click_count: 1,
+                first_mouse: false,
+                modifiers: Default::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.dispatch_event(
+            MouseUpEvent {
+                button: MouseButton::Left,
+                position: split_trailing,
+                click_count: 1,
+                modifiers: Default::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+    })
+    .unwrap();
+    frame(handle, cx);
+    assert!(element(handle, "split-schedule", cx).is_some());
+    assert!(
+        element(handle, "tooltip", cx).is_none(),
+        "opening SplitButton menu immediately suppresses ancestor tooltip"
+    );
+
+    cx.simulate_keystrokes(handle, "escape");
+    frame(handle, cx);
+    assert!(element(handle, "split-schedule", cx).is_none());
+
+    // ExposedDropdown popup suppresses ancestor tooltip.
+    let dropdown_center = cx
+        .update_window(handle, |_, window, _| {
+            find(
+                window,
+                &[],
+                &(gpui::ElementId::from("dropdown-field"), "combobox").into(),
+            )
+            .unwrap()
+            .bounds()
+            .center()
+        })
+        .unwrap();
+    move_pointer(handle, dropdown_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Choose task priority")
+    );
+
+    cx.update(|cx| {
+        view.update(cx, |model, cx| {
+            model.dropdown_open = true;
+            cx.notify();
+        });
+    });
+    cx.update_window(handle, |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        assert!(
+            find(window, &[], &"tooltip".into()).is_none(),
+            "opening ExposedDropdown suppresses ancestor tooltip on same frame"
+        );
+    })
+    .unwrap();
+    frame(handle, cx);
+    move_pointer(handle, point(px(2.), px(2.)), cx);
+    move_pointer(handle, dropdown_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    frame(handle, cx);
+    assert!(element(handle, "tooltip", cx).is_none());
+
+    cx.update(|cx| {
+        view.update(cx, |model, cx| {
+            model.dropdown_open = false;
+            cx.notify();
+        });
+    });
+    frame(handle, cx);
+    move_pointer(handle, point(px(2.), px(2.)), cx);
+    move_pointer(handle, dropdown_center, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Choose task priority")
+    );
+}
+
+#[gpui::test]
+fn nested_and_sibling_tooltips_scope_suppression_to_transient_ancestors_only(
+    cx: &mut TestAppContext,
+) {
+    use gpui_material::{Menu, MenuItem};
+
+    struct ScopedTooltipFixture {
+        menu_a_open: bool,
+        persistent_menu_open: bool,
+        persistent_tip: Entity<TooltipState>,
+    }
+
+    impl Render for ScopedTooltipFixture {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .gap_12()
+                .p_12()
+                .child(
+                    Tooltip::plain(
+                        "outer-tip-a",
+                        Tooltip::plain(
+                            "inner-tip-a",
+                            Menu::new(
+                                "menu-a",
+                                Button::filled("trigger-a", "Menu A"),
+                                [MenuItem::new("item-a", "Action A")],
+                            )
+                            .open(self.menu_a_open),
+                            "Inner tip A",
+                        )
+                        .show_delay(Duration::from_millis(100))
+                        .hide_delay(Duration::from_millis(50)),
+                        "Outer tip A",
+                    )
+                    .show_delay(Duration::from_millis(100))
+                    .hide_delay(Duration::from_millis(50)),
+                )
+                .child(
+                    Tooltip::plain(
+                        "sibling-tip-b",
+                        Button::filled("trigger-b", "Sibling B"),
+                        "Sibling tip B",
+                    )
+                    .show_delay(Duration::from_millis(100))
+                    .hide_delay(Duration::from_millis(50)),
+                )
+                .child(
+                    Tooltip::rich(
+                        "persistent-tip-c",
+                        Menu::new(
+                            "menu-c",
+                            Button::filled("trigger-c", "Persistent C"),
+                            [MenuItem::new("item-c", "Action C")],
+                        )
+                        .open(self.persistent_menu_open),
+                        "Persistent title",
+                        "Persistent body C",
+                    )
+                    .persistent(&self.persistent_tip),
+                )
+        }
+    }
+
+    let (handle, view, persistent_tip) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let persistent_tip = cx.new(|_| TooltipState::new());
+        let view = cx.new(|_| ScopedTooltipFixture {
+            menu_a_open: false,
+            persistent_menu_open: false,
+            persistent_tip: persistent_tip.clone(),
+        });
+        let handle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
+        (handle.into(), view, persistent_tip)
+    });
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    frame(handle, cx);
+
+    // Open sibling Tooltip B via hover.
+    let trigger_b = element(handle, "trigger-b", cx).unwrap().bounds().center();
+    move_pointer(handle, trigger_b, cx);
+    cx.executor().advance_clock(Duration::from_millis(120));
+    frame(handle, cx);
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Sibling tip B")
+    );
+
+    // Open Menu A inside nested Tooltip A: sibling Tooltip B must remain unaffected!
+    cx.update(|cx| {
+        view.update(cx, |model, cx| {
+            model.menu_a_open = true;
+            cx.notify();
+        });
+    });
+    frame(handle, cx);
+    assert!(element(handle, "item-a", cx).is_some());
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Sibling tip B"),
+        "opening menu inside Tooltip A must not suppress unrelated sibling Tooltip B"
+    );
+
+    // Moving pointer onto trigger A while Menu A is open suppresses both outer and inner Tooltip A.
+    let trigger_a = element(handle, "trigger-a", cx).unwrap().bounds().center();
+    move_pointer(handle, trigger_a, cx);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    frame(handle, cx);
+    assert!(
+        element(handle, "tooltip", cx).is_none(),
+        "both outer and inner ancestor tooltips around Menu A must stay suppressed"
+    );
+
+    // Persistent tooltips are caller-controlled and NOT suppressed by descendant popups.
+    cx.update(|cx| {
+        persistent_tip.update(cx, |state, cx| state.show(cx));
+        view.update(cx, |model, cx| {
+            model.menu_a_open = false;
+            model.persistent_menu_open = true;
+            cx.notify();
+        });
+    });
+    frame(handle, cx);
+    assert!(element(handle, "item-c", cx).is_some());
+    assert_eq!(
+        element(handle, "tooltip", cx).unwrap().label(),
+        Some("Persistent body C"),
+        "caller-controlled persistent tooltips are not suppressed"
+    );
+}

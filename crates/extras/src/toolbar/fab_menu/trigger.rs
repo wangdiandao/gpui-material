@@ -7,7 +7,9 @@ use gpui::{
 };
 use gpui_base::{Button, Popup};
 use gpui_material_components::{FabSize, Icon, IconName};
-use gpui_material_foundation::{ThemeScope, current_material_strings, elevation_shadows};
+use gpui_material_foundation::{
+    ThemeScope, current_material_strings, elevation_shadows, suppress_ancestor_tooltips,
+};
 use gpui_material_theme::{CornerShape, Direction, Elevation};
 
 use super::{
@@ -277,6 +279,7 @@ impl FabMenu {
             .anchor(ctx.style.anchor)
             .offset(px(8.));
         if open {
+            suppress_ancestor_tooltips(window, cx);
             let outside = ctx.request.clone();
             let exclude_trigger = ctx.state.clone();
             let record_bounds = ctx.state.clone();

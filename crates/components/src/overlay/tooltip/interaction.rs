@@ -45,6 +45,7 @@ pub(super) struct Interaction {
     surface_hover: bool,
     keyboard: bool,
     suppress_focus: bool,
+    descendant_suppressed: bool,
     surface_focus: bool,
     transient: bool,
     task: Option<Task<()>>,
@@ -66,6 +67,10 @@ impl Interaction {
         let leave = enter.clone();
         let on_enter = window.on_focus_in(&surface, cx, move |window, cx| {
             let _ = enter.update(cx, |state, cx| {
+                if state.descendant_suppressed {
+                    state.surface_focus = false;
+                    return;
+                }
                 state.surface_focus = true;
                 state.schedule(window, cx);
             });
@@ -82,6 +87,7 @@ impl Interaction {
             surface_hover: false,
             keyboard: false,
             suppress_focus: false,
+            descendant_suppressed: false,
             surface_focus: false,
             transient: false,
             task: None,
@@ -114,6 +120,7 @@ impl Interaction {
             self.trigger_hover = false;
             self.surface_hover = false;
             self.keyboard = false;
+            self.descendant_suppressed = false;
         }
         let tracked = trigger.filter(|_| transient);
         if self.trigger.as_ref().map(|(focus, _)| focus) != tracked {
@@ -122,6 +129,11 @@ impl Interaction {
                 let leave = enter.clone();
                 let on_enter = window.on_focus_in(focus, cx, move |window, cx| {
                     let _ = enter.update(cx, |state, cx| {
+                        if state.descendant_suppressed {
+                            state.keyboard = false;
+                            state.suppress_focus = true;
+                            return;
+                        }
                         state.keyboard = !state.suppress_focus;
                         state.schedule(window, cx);
                     });
@@ -133,7 +145,7 @@ impl Interaction {
                         state.schedule(window, cx);
                     });
                 });
-                self.keyboard = focus.contains_focused(window, cx);
+                self.keyboard = !self.descendant_suppressed && focus.contains_focused(window, cx);
                 (focus.clone(), [on_enter, on_leave])
             });
             if tracked.is_none() {
@@ -157,6 +169,15 @@ impl Interaction {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.descendant_suppressed {
+            if surface {
+                self.surface_hover = false;
+            } else {
+                self.trigger_hover = false;
+            }
+            self.task = None;
+            return;
+        }
         if surface {
             self.surface_hover = hovering;
         } else {
@@ -166,7 +187,8 @@ impl Interaction {
     }
 
     fn schedule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.transient {
+        if !self.transient || self.descendant_suppressed {
+            self.task = None;
             return;
         }
         let open = self.trigger_hover || self.surface_hover || self.keyboard || self.surface_focus;
@@ -188,6 +210,9 @@ impl Interaction {
             cx.background_executor().timer(delay).await;
             let _ = state.update_in(cx, |state, window, _| {
                 state.task = None;
+                if open && state.descendant_suppressed {
+                    return;
+                }
                 state.open = open;
                 window.refresh();
             });
@@ -196,6 +221,7 @@ impl Interaction {
 
     pub(super) fn is_open(&self, window: &Window, cx: &App) -> bool {
         self.transient
+            && !self.descendant_suppressed
             && (self.open
                 || self.keyboard
                 || !self.suppress_focus
@@ -204,6 +230,50 @@ impl Interaction {
                             .trigger
                             .as_ref()
                             .is_some_and(|(trigger, _)| trigger.is_focused(window))))
+    }
+
+    pub(super) fn set_descendant_suppressed(
+        &mut self,
+        suppressed: bool,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        if !self.transient {
+            self.descendant_suppressed = false;
+            return;
+        }
+        if suppressed {
+            let had_active_state = self.open
+                || self.task.is_some()
+                || self.trigger_hover
+                || self.surface_hover
+                || self.keyboard
+                || self.surface_focus
+                || self.presented;
+            let changed = !self.descendant_suppressed || had_active_state;
+            self.descendant_suppressed = true;
+            self.open = false;
+            self.task = None;
+            self.trigger_hover = false;
+            self.surface_hover = false;
+            self.keyboard = false;
+            self.surface_focus = false;
+            self.presented = false;
+            self.previous_focus = None;
+            let has_focus = self.surface.contains_focused(window, cx)
+                || self
+                    .trigger
+                    .as_ref()
+                    .is_some_and(|(trigger, _)| trigger.contains_focused(window, cx));
+            if has_focus {
+                self.suppress_focus = true;
+            }
+            if changed {
+                window.refresh();
+            }
+        } else {
+            self.descendant_suppressed = false;
+        }
     }
 
     fn dismiss(&mut self, window: &mut Window, cx: &App) {

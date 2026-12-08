@@ -288,7 +288,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 使用 `.color(MenuColor::Vibrant)` 启用第三色菜单配色。`MenuItem::section(id, name, rows)` 绘制分组表面，方向键仍按菜单顺序遍历其中的项目。`Menu::content` 在菜单项前添加调用方提供的内容。分组的 `.content` 可以替换可见标题。
 
-使用 `MenuSurfaceStyle` 配合 `Menu::appearance` 或 `MenuItem::group_appearance` 设置表面形状、逻辑 `LogicalEdges` 内边距、间距、边框和高度。`MenuItemStyle` 可覆盖菜单行的形状、间距、逻辑 `LogicalEdges` 内边距和颜色角色，行高随 `theme.layout.density` 适配。使用 `.anchor` 和 `.offset` 相对触发控件定位，或用 `.position` 指定窗口坐标。`.track_scroll` 接收调用方持有的滚动句柄。
+使用 `MenuSurfaceStyle`（或使用 `MenuSurfaceStyle::expressive()` 预设启用 M3 Expressive 16 dp 圆角、`SurfaceContainerHigh` 容器色与 `Level3` 阴影）配合 `Menu::appearance`、`MenuItem::group_appearance` 或 `SplitButton::menu_appearance` 设置表面形状、逻辑 `LogicalEdges` 内边距、间距、边框和高度。`MenuItemStyle` 可覆盖菜单行的形状、间距、逻辑 `LogicalEdges` 内边距和颜色角色，行高随 `theme.layout.density` 适配。使用 `.anchor` 和 `.offset` 相对触发控件定位，或用 `.position` 指定窗口坐标。`.track_scroll` 接收调用方持有的滚动句柄。
 
 ### 提示
 
@@ -549,7 +549,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 `SplitButton::new(id, leading_name, trailing_name, menu_items)` 提供两段各自的无障碍名称。前段命令使用 `.on_activate(...)`。通过 `.leading_icon(element)` 在标签旁加入图标，`.leading_icon_only(element)` 用图标替代标签，`.leading_content(element)` 提供自定义内容。尾段默认显示菜单箭头。使用 `.trailing_icon(element)` 可按当前尺寸设置图标，或用 `.trailing_content(element)` 提供自定义内容。每段以最后一次内容设置为准。各插槽仅用于呈现，由对应段负责焦点、名称和激活。
 
-尾段默认打开指定的菜单，菜单关闭时焦点返回触发按钮。通过 `.on_trailing_activate(callback)` 设置独立命令，或通过 `.trailing_toggle(selected, callback)` 设置受控切换。尾段命令与切换按最后一次设置生效，并取代构造器提供的菜单。激活切换时请求下一状态，选中值仍由调用方持有。`.disabled(true)` 禁用前段命令，`.trailing_disabled(true)` 单独禁用尾段。菜单为空时，默认菜单触发按钮禁用。两段在 RTL 中镜像，键盘先访问前段再访问尾段。
+尾段默认打开指定的菜单，菜单关闭时焦点返回触发按钮。可通过 `.menu_appearance(MenuSurfaceStyle)`（如 `MenuSurfaceStyle::expressive()`）与 `.menu_color(MenuColor)` 定制内置下拉菜单的表面样式与色板。通过 `.on_trailing_activate(callback)` 设置独立命令，或通过 `.trailing_toggle(selected, callback)` 设置受控切换。尾段命令与切换按最后一次设置生效，并取代构造器提供的菜单。激活切换时请求下一状态，选中值仍由调用方持有。`.disabled(true)` 禁用前段命令，`.trailing_disabled(true)` 单独禁用尾段。菜单为空时，默认菜单触发按钮禁用。两段在 RTL 中镜像，键盘先访问前段再访问尾段。
 
 Filled、Filled Tonal、Elevated 和 Outlined 预设为各 Material 尺寸提供基础外观。`.tone(SemanticTone)`、`.leading_tone(SemanticTone)` 与 `.trailing_tone(SemanticTone)` 为整组或各分段独立应用语义色板。`.spacing(width)` 设置段间距，默认 2 dp。用 `.leading_style(ButtonSegmentStyle)` 和 `.trailing_style(ButtonSegmentStyle)` 单独配置每段。可通过 `ControlShapes` 设置静止、按下、选中时的逻辑圆角，通过 `ButtonColors` 设置各状态配色，用 `ControlBorder` 设置描边、`ControlElevations` 设置阴影及 `LogicalEdges` 设置逻辑内边距。省略的字段沿用该段默认值。已选中的尾段切换和已打开的菜单使用选中外观，菜单触发器保留按钮语义。选中外观默认增大尾段内侧圆角。未设置选中颜色时沿用启用配色，禁用配色优先。减少动效时立即应用目标形状。
 

@@ -10,6 +10,7 @@ See [versioning and releases](docs/release.md) for the release process.
 - Add `.viewport_insets(LogicalEdges)` and `.scrim_top_inset(Pixels)` on `Sheet` and `Dialog` in `gpui-material-components` (`feedback`) so modal scrims, focus-trapped hosts, and exit animations respect client-side window chrome insets (with RTL mirroring), while ensuring modal sheets consistently expose `Role::Dialog` and modal semantics.
 - Fix `ButtonGroup` width cache invalidation when item preferred widths, spacing, or viewport width change (preventing permanent overflow in auto-width containers after switching to longer labels), add `.test_support()` to the group container row, and add `ButtonGroupRole` (`Group`, `RadioGroup`, `TabList`) with `Role::RadioButton`/`Role::Tab` single-selection semantics for Windows UIA `SelectionItemPattern` support.
 - Fix `Banner` title and message `Role::Label` slots to populate `aria_value` alongside `aria_label` and omit blank text nodes so Windows UIA does not expose empty unnamed `statictext` children.
+- Add `MenuSurfaceStyle::expressive()` in `gpui-material-components` (`CornerRole::Large` 16 dp corners, `ColorRole::SurfaceContainerHigh`, `Elevation::Level3` shadow) and add `SplitButton::menu_appearance(MenuSurfaceStyle)` and `SplitButton::menu_color(MenuColor)` in `gpui-material-extras` (`expressive-groups`).
 
 ## 0.4.3 - 2026-12-01
 

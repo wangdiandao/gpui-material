@@ -831,7 +831,7 @@ fn custom_backdrop(on_dismiss: impl Fn(&mut Window, &mut App) + 'static) -> impl
 [dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = { version = "0.5.1", default-features = false, features = [
+gpui-material = { version = "0.5.2", default-features = false, features = [
     "actions",
     "inputs",
     "surfaces",

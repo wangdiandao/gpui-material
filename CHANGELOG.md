@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-08
+
+Changes since [v0.5.1](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.1).
+
 ### Theme, foundation, and components
 
 - Project Material 3 corner radii (`CornerRole::Full` pill thumb rounding and full `RadiusTokens` scale), M3 state-layer scrollbar colors (`OnSurfaceVariant` thumb expansion from 4 dp to 8 dp and `OnSurface` `StateLayer::Hover`/`StateLayer::Pressed` track washes), and `MotionScheme` (`Standard` / `Expressive`) `ScrollbarMotion` timing in `project_base_theme` / `current_base_theme` (collapsing to zero-duration under reduced motion and staying in sync with `set_reduce_motion_preference` / `sync_system_reduce_motion`).
@@ -20,6 +24,12 @@ See [versioning and releases](docs/release.md) for the release process.
 ### Distribution
 
 - Declare standard SPDX `license = "Apache-2.0"` (via `license.workspace = true`) instead of `license-file` across all six publishable crates (`gpui-material-theme`, `gpui-material-foundation`, `gpui-material-components`, `gpui-material-extras`, `gpui-material`, and `gpui-material-design-symbols`) while bundling `LICENSE` in each crate directory, resolving `cargo deny` `no-license-field` warnings in downstream projects.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.5.1...v0.5.2`](https://github.com/wangdiandao/gpui-material/compare/v0.5.1...v0.5.2)
 
 ## 0.5.1 - 2026-12-08
 

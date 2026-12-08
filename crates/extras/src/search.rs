@@ -649,4 +649,292 @@ mod tests {
         })
         .unwrap();
     }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn inline_search_bar_edits_directly_without_overlay_and_supports_clear_and_slots(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{
+            IntoElement, Modifiers, ParentElement as _, Render, Role, Styled as _,
+            VisualTestContext, div,
+        };
+        use gpui_base::test_support::find;
+        use gpui_material_components::Button;
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        struct InlineHarness {
+            input: Entity<TextFieldState>,
+            trailing_clicks: usize,
+        }
+
+        impl Render for InlineHarness {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let owner = cx.entity();
+                div().w(px(420.)).p_0().child(
+                    SearchBar::inline("url-bar", "Paste URL", &self.input)
+                        .clear_button(true)
+                        .trailing(
+                            Button::new("import-btn", "Import").on_activate(move |_, cx| {
+                                owner.update(cx, |this, cx| {
+                                    this.trailing_clicks += 1;
+                                    cx.notify();
+                                });
+                            }),
+                        ),
+                )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            for _ in 0..2 {
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                });
+                cx.run_until_parked();
+            }
+        };
+
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+        });
+        let mut harness = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            window.activate_window();
+            let view = cx.new(|cx| InlineHarness {
+                input: cx.new(|cx| TextFieldState::new(window, cx)),
+                trailing_clicks: 0,
+            });
+            harness = Some(view.clone());
+            gpui_base::Root::new(view, window, cx)
+        });
+        let harness = harness.unwrap();
+        draw(cx);
+
+        let bar_id: ElementId = (ElementId::from("url-bar"), "inline-bar").into();
+        let input_id: ElementId = (ElementId::from("url-bar"), "inline-input").into();
+        let leading_id: ElementId = (ElementId::from("url-bar"), "leading").into();
+        let trailing_id: ElementId = (ElementId::from("url-bar"), "trailing").into();
+        let clear_id: ElementId = (input_id.clone(), "clear-button").into();
+
+        // Renders directly inline with no overlay trigger/dialog and fills container width.
+        let leading_center = cx.update(|window, _| {
+            let bar = find(window, &[], &bar_id).expect("inline-bar rendered");
+            assert_eq!(bar.bounds().size.width, px(420.));
+            let input_node = find(window, &[], &input_id).expect("inline-input rendered");
+            assert_eq!(input_node.role(), Some(Role::TextInput));
+            assert_eq!(input_node.label(), Some("Paste URL"));
+            assert!(
+                find(
+                    window,
+                    &[],
+                    &(ElementId::from("url-bar"), "search-trigger").into()
+                )
+                .is_none()
+            );
+            assert!(
+                find(
+                    window,
+                    &[],
+                    &(ElementId::from("url-bar"), "docked-search").into()
+                )
+                .is_none()
+            );
+            assert!(find(window, &[], &clear_id).is_none());
+            assert!(find(window, &[], &trailing_id).is_some());
+            find(window, &[], &leading_id)
+                .expect("default leading icon")
+                .bounds()
+                .center()
+        });
+
+        // Clicking the leading search icon focuses the inline editor without opening any overlay.
+        cx.simulate_click(leading_center, Modifiers::default());
+        draw(cx);
+        cx.update(|window, cx| {
+            let focus = harness.read(cx).input.read(cx).focus_handle(cx);
+            assert!(focus.is_focused(window));
+            assert!(
+                find(
+                    window,
+                    &[],
+                    &(ElementId::from("url-bar"), "docked-search").into()
+                )
+                .is_none()
+            );
+        });
+
+        // Typing writes directly into TextFieldState and reveals the clear button.
+        cx.simulate_input("https://example.com");
+        draw(cx);
+        let clear_center = cx.update(|window, cx| {
+            assert_eq!(
+                harness.read(cx).input.read(cx).value(),
+                "https://example.com"
+            );
+            find(window, &[], &clear_id)
+                .expect("clear button visible for non-empty input")
+                .bounds()
+                .center()
+        });
+
+        // Clicking the clear button empties TextFieldState and keeps focus in the editor.
+        cx.simulate_click(clear_center, Modifiers::default());
+        draw(cx);
+        cx.update(|window, cx| {
+            let input = harness.read(cx).input.read(cx);
+            assert_eq!(input.value(), "");
+            assert!(input.focus_handle(cx).is_focused(window));
+            assert!(find(window, &[], &clear_id).is_none());
+        });
+
+        // Clicking custom trailing action works cleanly without opening an overlay.
+        let trailing_btn_center = cx.update(|window, _| {
+            find(window, &[], &"import-btn".into())
+                .expect("trailing button rendered")
+                .bounds()
+                .center()
+        });
+        cx.simulate_click(trailing_btn_center, Modifiers::default());
+        draw(cx);
+        cx.update(|_, cx| {
+            assert_eq!(harness.read(cx).trailing_clicks, 1);
+        });
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn inline_search_bar_supports_widths_track_focus_style_disabled_and_rtl(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{IntoElement, ParentElement as _, Render, Styled as _, VisualTestContext, div};
+        use gpui_base::test_support::find;
+        use gpui_material_components::{Button, Icon, Text};
+        use gpui_material_foundation::{MaterialRoot, set_window_material_theme};
+        use gpui_material_theme::{CornerShape, Direction, Elevation, MaterialTheme};
+
+        struct StyledInlineHarness {
+            input: Entity<TextFieldState>,
+            custom_focus: FocusHandle,
+            disabled: bool,
+        }
+
+        impl Render for StyledInlineHarness {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(500.)).p_4().child(
+                    SearchBar::inline("filter-bar", "Filter records", &self.input)
+                        .placeholder("Filter by keyword")
+                        .leading(Icon::new(IconName::Description))
+                        .trailing(Button::new("filter-go", "Go").on_activate(|_, _| {}))
+                        .widths(px(220.), px(320.))
+                        .track_focus(&self.custom_focus)
+                        .disabled(self.disabled)
+                        .style(SearchStyle {
+                            container: Some(gpui::rgb(0x223344).into()),
+                            content: Some(gpui::rgb(0xeeeeee).into()),
+                            shape: Some(CornerShape::Radii([12.; 4])),
+                            shadow_elevation: Some(Elevation::Level2),
+                            ..Default::default()
+                        })
+                        .input(|field| field.prefix(Text::new("q:").id("inline-prefix"))),
+                )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            for _ in 0..2 {
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                });
+                cx.run_until_parked();
+            }
+        };
+
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+        });
+        let mut harness = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            window.activate_window();
+            let view = cx.new(|cx| StyledInlineHarness {
+                input: cx.new(|cx| TextFieldState::new(window, cx)),
+                custom_focus: cx.focus_handle(),
+                disabled: false,
+            });
+            harness = Some(view.clone());
+            gpui_base::Root::new(view, window, cx)
+        });
+        let harness = harness.unwrap();
+        draw(cx);
+
+        let bar_id: ElementId = (ElementId::from("filter-bar"), "inline-bar").into();
+        let input_id: ElementId = (ElementId::from("filter-bar"), "inline-input").into();
+        let leading_id: ElementId = (ElementId::from("filter-bar"), "leading").into();
+        let trailing_id: ElementId = (ElementId::from("filter-bar"), "trailing").into();
+
+        // Unfocused width uses collapsed width, custom input prefix renders, and LTR places leading left of trailing.
+        cx.update(|window, _| {
+            assert_eq!(
+                find(window, &[], &bar_id).unwrap().bounds().size.width,
+                px(220.)
+            );
+            assert!(find(window, &[], &"inline-prefix".into()).is_some());
+            let leading = find(window, &[], &leading_id).unwrap().bounds();
+            let trailing = find(window, &[], &trailing_id).unwrap().bounds();
+            assert!(leading.right() < trailing.left());
+        });
+
+        // Focusing the tracked focus handle delegates focus into the inline editor and expands width.
+        cx.update(|window, cx| {
+            harness.read(cx).custom_focus.clone().focus(window, cx);
+        });
+        draw(cx);
+        cx.simulate_input("rust");
+        draw(cx);
+        cx.update(|window, cx| {
+            let state = harness.read(cx);
+            assert!(state.input.read(cx).focus_handle(cx).is_focused(window));
+            assert_eq!(state.input.read(cx).value(), "rust");
+            assert_eq!(
+                find(window, &[], &bar_id).unwrap().bounds().size.width,
+                px(320.)
+            );
+        });
+
+        // Switching to RTL mirrors leading to the right and trailing to the left.
+        cx.update(|window, cx| {
+            let mut theme = MaterialTheme::default();
+            theme.layout.direction = Direction::Rtl;
+            set_window_material_theme(Some(theme), window, cx);
+        });
+        draw(cx);
+        cx.update(|window, _| {
+            let leading = find(window, &[], &leading_id).unwrap().bounds();
+            let input = find(window, &[], &input_id).unwrap().bounds();
+            let trailing = find(window, &[], &trailing_id).unwrap().bounds();
+            assert!(leading.left() > input.right());
+            assert!(input.left() > trailing.right());
+        });
+
+        // Disabling blurs focus and suppresses keyboard typing.
+        cx.update(|_, cx| {
+            harness.update(cx, |this, cx| {
+                this.disabled = true;
+                cx.notify();
+            });
+        });
+        draw(cx);
+        cx.simulate_input("ignored");
+        draw(cx);
+        cx.update(|window, cx| {
+            let state = harness.read(cx);
+            assert!(!state.input.read(cx).focus_handle(cx).is_focused(window));
+            assert_eq!(state.input.read(cx).value(), "rust");
+        });
+    }
 }

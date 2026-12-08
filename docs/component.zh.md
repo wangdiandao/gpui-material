@@ -521,7 +521,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ### 搜索
 
-启用 `search` feature，并为每个搜索入口保留一个 `Entity<SearchState>`。可将 `SearchBar::new(id, label, &state)` 直接放在布局中，或放入 `AppBar::search(...)`。默认使用 Docked。全窗口编辑器使用 `SearchViewVariant::FullScreen`，带内嵌编辑器的全窗口视图使用 `FullScreenContained`。`.widths(collapsed, focused)` 以逻辑像素设置触发器和聚焦编辑器宽度。未覆盖时触发器根据内容确定宽度。`.trigger_content(element)` 替换触发器的可见标签。`.leading(element)`、`.trailing(element)` 可在触发器两侧添加独立控件或头像。可通过 `SearchBar::track_focus(&focus)` 绑定调用方持有的触发器句柄，或调用 `SearchState::trigger_focus()` 读取保留的默认触发器焦点句柄。
+启用 `search` feature，并为每个搜索入口保留一个 `Entity<SearchState>`。可将 `SearchBar::new(id, label, &state)` 直接放在布局中，或放入 `AppBar::search(...)`。默认使用 Docked。全窗口编辑器使用 `SearchViewVariant::FullScreen`，带内嵌编辑器的全窗口视图使用 `FullScreenContained`。若需要无需弹出 `SearchView` 浮层的内联胶囊输入框（如 URL 粘贴导入栏或工具栏过滤输入框），可使用 `SearchBar::inline(id, label, &text_field_state)`，支持 `.placeholder(text)`、`.clear_button(bool)`、`.disabled(bool)`、`.input(|field| ...)`、`.leading(element)`、`.trailing(element)`、`.style(SearchStyle)`、`.widths(...)`、`.track_focus(&focus)` 与滚动行为。`.widths(collapsed, focused)` 以逻辑像素设置触发器和聚焦编辑器宽度。未覆盖时触发器根据内容确定宽度。`.trigger_content(element)` 替换触发器的可见标签。`.leading(element)`、`.trailing(element)` 可在触发器两侧添加独立控件或头像。可通过 `SearchBar::track_focus(&focus)` 绑定调用方持有的触发器句柄，或调用 `SearchState::trigger_focus()` 读取保留的默认触发器焦点句柄。
 
 `.expanded_view(|view| ...)` 配置也可单独组合的 `SearchView`。`.input(|field| ...)` 提供保留编辑器的 `TextField`，可配置前后操作、自定义提示、前后缀、配色和交互源。返回的元素应包含该字段，以保留编辑、焦点、输入法和搜索提供方。用 `SearchState::with_editor(...)` 接入调用方持有的 `TextFieldState`，也可用 `editor()` 获取默认实体。
 

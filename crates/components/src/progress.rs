@@ -91,6 +91,7 @@ struct Progress {
     amplitude: Option<Box<dyn Fn(f32) -> f32>>,
     wavelength: Option<f32>,
     wave_speed: Option<f32>,
+    animate_determinate_wave: Option<bool>,
 }
 
 impl Progress {
@@ -109,6 +110,7 @@ impl Progress {
             amplitude: None,
             wavelength: None,
             wave_speed: None,
+            animate_determinate_wave: None,
         }
     }
 
@@ -187,9 +189,13 @@ impl Progress {
                 40. - 20. * mode
             })
             .max(MIN_WAVELENGTH);
-        let hz = self
-            .wave_speed
-            .map_or(1., |speed| f64::from(speed) / f64::from(wavelength));
+        let hz = resolve_wave_hz(
+            measured,
+            mode,
+            wavelength,
+            self.wave_speed,
+            self.animate_determinate_wave,
+        );
         let motion_enabled = window_active && window.is_visible() && !reduced && active.width > 0.;
         let animate_loop = motion_enabled && !measured;
         let animate_wave =
@@ -330,6 +336,23 @@ fn wave_amplitude(progress: f32) -> f32 {
     f32::from(progress > 0.1 && progress < 0.95)
 }
 
+fn resolve_wave_hz(
+    measured: bool,
+    mode: f32,
+    wavelength: f32,
+    wave_speed: Option<f32>,
+    animate_determinate_wave: Option<bool>,
+) -> f64 {
+    let allow_determinate_wave =
+        animate_determinate_wave.unwrap_or_else(|| wave_speed.is_some_and(|speed| speed > 0.));
+    let wave_active = !measured || mode > 0. || allow_determinate_wave;
+    if wave_active {
+        wave_speed.map_or(1., |speed| f64::from(speed) / f64::from(wavelength))
+    } else {
+        0.
+    }
+}
+
 /// Horizontal progress. Supply a fraction from 0 to 1, or omit it for indeterminate progress.
 #[derive(IntoElement)]
 pub struct LinearProgress(Progress);
@@ -426,9 +449,35 @@ macro_rules! progress_api {
                 self
             }
 
-            /// Sets travel speed in logical pixels per second. Zero holds the phase.
+            /// Sets wave travel speed in logical pixels per second. Zero holds the phase static in
+            /// all modes.
+            ///
+            /// In indeterminate mode (and while transitioning between indeterminate and determinate
+            /// modes), [`ProgressShape::Wavy`] travels at `1.0 Hz` by default or at
+            /// `length_per_second / wavelength` when a positive speed is supplied.
+            ///
+            /// In determinate mode, wavy progress remains static at rest by default so idle
+            /// indicators do not schedule animation frames. Supplying a positive `wave_speed` opts
+            /// determinate mode into continuous wave motion unless overridden with
+            /// [`Self::animate_determinate_wave`].
             pub fn wave_speed(mut self, length_per_second: Pixels) -> Self {
                 self.0.wave_speed = nonnegative_length(length_per_second);
+                self
+            }
+
+            /// Controls whether [`ProgressShape::Wavy`] continuously animates its wave phase while
+            /// resting in determinate mode.
+            ///
+            /// By default (`None`), determinate wavy indicators render a static wavy stroke at
+            /// `0 fps` once value and mode transitions settle, unless a positive
+            /// [`Self::wave_speed`] is explicitly configured. Pass `true` to animate determinate
+            /// wave motion continuously (at `1.0 Hz` or the configured [`Self::wave_speed`]), or
+            /// `false` to keep determinate mode static even when a positive [`Self::wave_speed`]
+            /// is set for indeterminate mode.
+            ///
+            /// Indeterminate motion and reduced-motion suppression are unaffected by this setting.
+            pub fn animate_determinate_wave(mut self, animate: bool) -> Self {
+                self.0.animate_determinate_wave = Some(animate);
                 self
             }
         }
@@ -488,5 +537,48 @@ mod tests {
             let progress = LinearProgress::new("p4", "Loading").wavelength(px(invalid));
             assert_eq!(progress.0.wavelength, None);
         }
+    }
+
+    #[test]
+    fn animate_determinate_wave_builder_sets_override_on_linear_and_circular() {
+        let default_linear = LinearProgress::new("l0", "Loading");
+        assert_eq!(default_linear.0.animate_determinate_wave, None);
+
+        let enabled_linear = LinearProgress::new("l1", "Loading").animate_determinate_wave(true);
+        assert_eq!(enabled_linear.0.animate_determinate_wave, Some(true));
+
+        let disabled_circular =
+            CircularProgress::new("c1", "Loading").animate_determinate_wave(false);
+        assert_eq!(disabled_circular.0.animate_determinate_wave, Some(false));
+    }
+
+    #[test]
+    fn resolve_wave_hz_handles_determinate_defaults_overrides_and_transitions() {
+        // Default determinate wavy progress stays static at 0 Hz.
+        assert_eq!(resolve_wave_hz(true, 0., 40., None, None), 0.);
+
+        // Indeterminate wavy progress animates at 1.0 Hz by default.
+        assert_eq!(resolve_wave_hz(false, 1., 20., None, None), 1.);
+
+        // Mode transition (indeterminate -> determinate) keeps animating while mode > 0.
+        assert_eq!(resolve_wave_hz(true, 0.5, 30., None, None), 1.);
+        assert_eq!(resolve_wave_hz(true, 0., 40., None, None), 0.);
+
+        // Explicit animate_determinate_wave(true) enables 1.0 Hz default or configured speed.
+        assert_eq!(resolve_wave_hz(true, 0., 40., None, Some(true)), 1.);
+        assert_eq!(resolve_wave_hz(true, 0., 20., Some(10.), Some(true)), 0.5);
+
+        // Explicit positive wave_speed keeps determinate wave active unless overridden to false.
+        assert_eq!(resolve_wave_hz(true, 0., 18., Some(18.), None), 1.);
+        assert_eq!(resolve_wave_hz(true, 0., 18., Some(18.), Some(false)), 0.);
+
+        // With animate_determinate_wave(false), indeterminate mode and transitions still use speed.
+        assert_eq!(resolve_wave_hz(false, 1., 18., Some(18.), Some(false)), 1.);
+        assert_eq!(resolve_wave_hz(true, 0.25, 18., Some(18.), Some(false)), 1.);
+
+        // Explicit zero wave_speed stays static in all modes, even when animate_determinate_wave(true).
+        assert_eq!(resolve_wave_hz(true, 0., 40., Some(0.), None), 0.);
+        assert_eq!(resolve_wave_hz(true, 0., 40., Some(0.), Some(true)), 0.);
+        assert_eq!(resolve_wave_hz(false, 1., 20., Some(0.), None), 0.);
     }
 }

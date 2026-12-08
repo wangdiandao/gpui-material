@@ -430,3 +430,217 @@ fn progress_semantic_tone_applies_stroke_roles_and_yields_to_explicit_overrides(
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate_wave(
+    cx: &mut TestAppContext,
+) {
+    struct WavyMotionExample {
+        value: Option<f32>,
+        wave_speed: Option<f32>,
+        animate_determinate_wave: Option<bool>,
+    }
+
+    impl Render for WavyMotionExample {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let mut linear = LinearProgress::new("idle-wavy-linear", "Wavy upload")
+                .shape(ProgressShape::Wavy)
+                .active_stroke(ProgressStroke {
+                    color: Some(ink(WAVE)),
+                    ..Default::default()
+                })
+                .stop_size(px(0.));
+            let mut circular = CircularProgress::new("idle-wavy-circular", "Wavy sync")
+                .shape(ProgressShape::Wavy)
+                .active_stroke(ProgressStroke {
+                    color: Some(ink(CIRCLE)),
+                    ..Default::default()
+                });
+            if let Some(value) = self.value {
+                linear = linear.value(value);
+                circular = circular.value(value);
+            } else {
+                linear = linear.indeterminate();
+                circular = circular.indeterminate();
+            }
+            if let Some(speed) = self.wave_speed {
+                linear = linear.wave_speed(px(speed));
+                circular = circular.wave_speed(px(speed));
+            }
+            if let Some(animate) = self.animate_determinate_wave {
+                linear = linear.animate_determinate_wave(animate);
+                circular = circular.animate_determinate_wave(animate);
+            }
+            div()
+                .w(px(120.))
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_2()
+                .child(linear)
+                .child(circular)
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(false);
+        let view = cx.new(|_| WavyMotionExample {
+            value: Some(0.37),
+            wave_speed: None,
+            animate_determinate_wave: None,
+        });
+        let handle =
+            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
+        (handle.into(), view)
+    });
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+
+    let frame = |cx: &mut TestAppContext| {
+        cx.update_window(handle, |_, window, cx| draw(window, cx))
+            .unwrap()
+    };
+    let configure = |cx: &mut TestAppContext, value, wave_speed, animate_determinate_wave| {
+        cx.update(|cx| {
+            view.update(cx, |view, cx| {
+                view.value = value;
+                view.wave_speed = wave_speed;
+                view.animate_determinate_wave = animate_determinate_wave;
+                cx.notify();
+            });
+        });
+    };
+    let settle = |cx: &mut TestAppContext| {
+        cx.executor().advance_clock(Duration::from_secs(2));
+        frame(cx);
+        cx.executor().advance_clock(Duration::from_secs(1));
+        frame(cx)
+    };
+
+    let distinct_caps = |window: &Window, tint: u32| {
+        let mut caps: Vec<Bounds<gpui::ScaledPixels>> = window
+            .painted_quads()
+            .into_iter()
+            .filter(|quad| quad.background.as_solid() == Some(ink(tint)))
+            .map(|quad| quad.bounds)
+            .collect();
+        caps.sort_by(|left, right| {
+            left.origin
+                .x
+                .partial_cmp(&right.origin.x)
+                .unwrap()
+                .then_with(|| left.origin.y.partial_cmp(&right.origin.y).unwrap())
+        });
+        caps.dedup();
+        caps
+    };
+
+    // 1. Resting determinate wavy progress schedules 0 animation frames while painting wavy strokes.
+    assert_eq!(
+        frame(cx),
+        0,
+        "resting determinate wavy progress must not request animation frames by default"
+    );
+    cx.executor().advance_clock(Duration::from_millis(250));
+    assert_eq!(frame(cx), 0);
+    let initial_wave_caps = cx
+        .update_window(handle, |_, window, _| {
+            let scale = window.scale_factor();
+            let linear_node = find(window, &[], &"idle-wavy-linear".into()).unwrap();
+            let circular_node = find(window, &[], &"idle-wavy-circular".into()).unwrap();
+            assert_eq!(linear_node.bounds().size.height, px(10.));
+            assert_eq!(circular_node.bounds().size.height, px(48.));
+
+            let linear_caps = distinct_caps(window, WAVE);
+            let circular_caps = distinct_caps(window, CIRCLE);
+            assert_eq!(
+                linear_caps.len(),
+                2,
+                "wavy linear stroke paints two round end caps around the sine path"
+            );
+            assert!(
+                linear_caps
+                    .iter()
+                    .all(|cap| cap.size == size(px(4.).scale(scale), px(4.).scale(scale))),
+                "linear wavy caps should be 4px round end caps rather than a flat bar"
+            );
+            assert_eq!(
+                circular_caps.len(),
+                2,
+                "wavy circular stroke paints two round end caps around the wavy arc"
+            );
+            linear_caps
+                .iter()
+                .map(|cap| cap.origin.y)
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+
+    // 2. Explicit animate_determinate_wave(true) enables determinate wavy phase progression.
+    configure(cx, Some(0.37), None, Some(true));
+    assert_eq!(
+        frame(cx),
+        2,
+        "both linear and circular wavy indicators should animate when opted in"
+    );
+    cx.executor().advance_clock(Duration::from_millis(250));
+    assert_eq!(frame(cx), 2);
+    let moved_wave_caps = cx
+        .update_window(handle, |_, window, _| {
+            distinct_caps(window, WAVE)
+                .iter()
+                .map(|cap| cap.origin.y)
+                .collect::<Vec<_>>()
+        })
+        .unwrap();
+    assert_ne!(
+        moved_wave_caps, initial_wave_caps,
+        "wavy phase progression should shift painted wave endpoints"
+    );
+
+    // Reduced motion still suppresses determinate wave animation even when opted in.
+    cx.update(|cx| cx.set_reduce_motion(true));
+    assert_eq!(frame(cx), 0);
+    cx.update(|cx| cx.set_reduce_motion(false));
+    assert_eq!(frame(cx), 2);
+
+    // Explicit wave_speed(0.) stays idle even when animate_determinate_wave(true) is set.
+    configure(cx, Some(0.37), Some(0.), Some(true));
+    assert_eq!(frame(cx), 0);
+
+    // 3. Explicit wave_speed(18.) with animate_determinate_wave(false) is idle in determinate mode
+    //    and animates in indeterminate mode.
+    configure(cx, Some(0.37), Some(18.), Some(false));
+    assert_eq!(
+        frame(cx),
+        0,
+        "animate_determinate_wave(false) must override positive wave_speed in determinate mode"
+    );
+    configure(cx, None, Some(18.), Some(false));
+    assert!(
+        frame(cx) >= 2,
+        "indeterminate wavy progress must still animate when animate_determinate_wave(false)"
+    );
+    cx.executor().advance_clock(Duration::from_secs(2));
+    assert_eq!(frame(cx), 2);
+
+    // 4. Indeterminate wavy progress animates by default and settles back to 0fps in determinate mode.
+    configure(cx, None, None, None);
+    assert_eq!(
+        frame(cx),
+        2,
+        "indeterminate wavy progress animates by default"
+    );
+    configure(cx, Some(0.37), None, None);
+    assert!(
+        frame(cx) > 0,
+        "indeterminate-to-determinate transition animates while morphing"
+    );
+    assert_eq!(
+        settle(cx),
+        0,
+        "default determinate wavy progress settles to 0fps after mode transition completes"
+    );
+}

@@ -64,6 +64,28 @@ const fn banner_tone_roles(tone: SemanticTone) -> BannerToneRoles {
     }
 }
 
+fn banner_summary(title: Option<&SharedString>, message: &SharedString) -> Option<SharedString> {
+    let title = title.and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then_some((value, trimmed))
+    });
+    let trimmed_message = message.trim();
+    match (title, !trimmed_message.is_empty()) {
+        (Some((_, title)), true) => Some(format!("{title}. {trimmed_message}").into()),
+        (Some((original, title)), false) => Some(if title.len() == original.len() {
+            original.clone()
+        } else {
+            title.to_owned().into()
+        }),
+        (None, true) => Some(if trimmed_message.len() == message.len() {
+            message.clone()
+        } else {
+            trimmed_message.to_owned().into()
+        }),
+        (None, false) => None,
+    }
+}
+
 /// An in-flow, non-blocking Material 3 banner/callout surface.
 ///
 /// Visibility is owned by the caller; `Banner` keeps no internal hidden state.
@@ -221,10 +243,7 @@ impl RenderOnce for Banner {
             .dismiss
             .unwrap_or_else(|| theme_color(roles.dismiss));
 
-        let summary: SharedString = match &self.title {
-            Some(title) if !title.is_empty() => format!("{title}. {}", self.message).into(),
-            _ => self.message.clone(),
-        };
+        let summary = banner_summary(self.title.as_ref(), &self.message);
 
         let icon_slot = self.icon.map(|icon| {
             div()
@@ -237,37 +256,44 @@ impl RenderOnce for Banner {
                 .child(icon)
         });
 
-        let title_slot = self.title.map(|title| {
+        let title_slot = self
+            .title
+            .filter(|title| !title.trim().is_empty())
+            .map(|title| {
+                wrapped_text(
+                    title.clone(),
+                    TypeRole::TitleSmall.style(TypographyEmphasis::Emphasized),
+                    1.,
+                    title_color,
+                    window,
+                    cx,
+                )
+                .w_full()
+                .when(rtl, Styled::text_right)
+                .id((self.id.clone(), "title"))
+                .test_support()
+                .role(Role::Label)
+                .aria_value(title.clone())
+                .aria_label(title)
+            });
+
+        let message_slot = (!self.message.trim().is_empty()).then(|| {
             wrapped_text(
-                title.clone(),
-                TypeRole::TitleSmall.style(TypographyEmphasis::Emphasized),
+                self.message.clone(),
+                TypeRole::BodyMedium.style(TypographyEmphasis::Baseline),
                 1.,
-                title_color,
+                message_color,
                 window,
                 cx,
             )
             .w_full()
             .when(rtl, Styled::text_right)
-            .id((self.id.clone(), "title"))
+            .id((self.id.clone(), "message"))
             .test_support()
             .role(Role::Label)
-            .aria_label(title)
+            .aria_value(self.message.clone())
+            .aria_label(self.message)
         });
-
-        let message_slot = wrapped_text(
-            self.message.clone(),
-            TypeRole::BodyMedium.style(TypographyEmphasis::Baseline),
-            1.,
-            message_color,
-            window,
-            cx,
-        )
-        .w_full()
-        .when(rtl, Styled::text_right)
-        .id((self.id.clone(), "message"))
-        .test_support()
-        .role(Role::Label)
-        .aria_label(self.message);
 
         let primary_button = self.primary_action.map(|(label, handler)| {
             Button::text((self.id.clone(), "action"), label)
@@ -346,7 +372,7 @@ impl RenderOnce for Banner {
                     .gap(px(4.))
                     .when(rtl, Styled::items_end)
                     .children(title_slot)
-                    .child(message_slot)
+                    .children(message_slot)
                     .children(actions_slot),
             )
             .children(dismiss_slot);
@@ -361,7 +387,7 @@ impl RenderOnce for Banner {
             .id(self.id)
             .test_support()
             .role(role)
-            .aria_label(summary)
+            .when_some(summary, |banner, summary| banner.aria_label(summary))
             .a11y_synthetic_children(move |tree| {
                 let node = tree.parent_node();
                 node.set_live(live);
@@ -440,5 +466,216 @@ mod tests {
             Banner::new("b4", "Notice").alert(true).resolved_role(),
             Role::Alert
         );
+    }
+
+    #[test]
+    fn banner_summary_trims_and_omits_empty_or_whitespace_parts() {
+        let ss = SharedString::from;
+        assert_eq!(
+            banner_summary(Some(&ss("Sync error")), &ss("Connection lost.")),
+            Some(ss("Sync error. Connection lost."))
+        );
+        assert_eq!(
+            banner_summary(Some(&ss("  Sync error  ")), &ss("  Connection lost.  ")),
+            Some(ss("Sync error. Connection lost."))
+        );
+        assert_eq!(
+            banner_summary(Some(&ss("")), &ss("Connection lost.")),
+            Some(ss("Connection lost."))
+        );
+        assert_eq!(
+            banner_summary(Some(&ss("   \t ")), &ss("Connection lost.")),
+            Some(ss("Connection lost."))
+        );
+        assert_eq!(
+            banner_summary(None, &ss("  Connection lost.  ")),
+            Some(ss("Connection lost."))
+        );
+        assert_eq!(
+            banner_summary(Some(&ss("Sync error")), &ss("")),
+            Some(ss("Sync error"))
+        );
+        assert_eq!(
+            banner_summary(Some(&ss("  Sync error  ")), &ss("  \n\t ")),
+            Some(ss("Sync error"))
+        );
+        assert_eq!(banner_summary(None, &ss("")), None);
+        assert_eq!(banner_summary(Some(&ss("")), &ss("")), None);
+        assert_eq!(banner_summary(Some(&ss("   ")), &ss(" \t ")), None);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn banner_label_children_expose_non_empty_aria_values(cx: &mut gpui::TestAppContext) {
+        use gpui::{AppContext, Context, Render, WindowBounds, WindowOptions, size};
+        use gpui_material_foundation::{
+            MaterialRoot,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        use gpui_material_theme::MaterialTheme;
+
+        struct BannerHost;
+
+        impl Render for BannerHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().p_4().child(
+                    Banner::new("full-banner", "Connection lost while saving.")
+                        .title("Sync error")
+                        .tone(SemanticTone::Danger)
+                        .action("Retry", |_, _| {})
+                        .on_dismiss(|_, _| {}),
+                )
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            let bounds = gpui::Bounds {
+                origin: gpui::Point::default(),
+                size: size(px(640.), px(320.)),
+            };
+            MaterialRoot::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                cx,
+                |_, cx| cx.new(|_| BannerHost),
+            )
+            .unwrap()
+        });
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+
+            let banner = window.find("full-banner");
+            assert_eq!(banner.role(), Some(Role::Alert));
+            assert_eq!(
+                banner.label(),
+                Some("Sync error. Connection lost while saving.")
+            );
+
+            let labels = window.within("full-banner").find_all_by_role(Role::Label);
+            assert_eq!(labels.len(), 2);
+            for node in &labels {
+                let value = node
+                    .value()
+                    .expect("Role::Label child must expose aria_value for UIA");
+                assert!(!value.trim().is_empty());
+                assert_eq!(node.label(), Some(value));
+            }
+            let values: Vec<_> = labels.iter().map(|node| node.value()).collect();
+            assert_eq!(
+                values,
+                vec![Some("Sync error"), Some("Connection lost while saving.")]
+            );
+        })
+        .unwrap();
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn banner_omits_empty_and_whitespace_label_children(cx: &mut gpui::TestAppContext) {
+        use gpui::{AppContext, Context, Render, WindowBounds, WindowOptions, size};
+        use gpui_material_foundation::{
+            MaterialRoot,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        use gpui_material_theme::MaterialTheme;
+
+        struct EmptySlotBanners;
+
+        impl Render for EmptySlotBanners {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(Banner::new("empty-title", "Message only").title(""))
+                    .child(Banner::new("whitespace-title", "Trimmed message").title("   "))
+                    .child(Banner::new("empty-message", "").title("Title only"))
+                    .child(Banner::new("whitespace-message", " \t ").title("Heading only"))
+                    .child(Banner::new("both-empty", "").title(""))
+                    .child(Banner::new("both-whitespace", "  ").title(" \t "))
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            let bounds = gpui::Bounds {
+                origin: gpui::Point::default(),
+                size: size(px(640.), px(640.)),
+            };
+            MaterialRoot::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    ..Default::default()
+                },
+                cx,
+                |_, cx| cx.new(|_| EmptySlotBanners),
+            )
+            .unwrap()
+        });
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+
+            // Global check: zero empty or unnamed Role::Label nodes anywhere in the window.
+            for label in window.find_all_by_role(Role::Label) {
+                let value = label
+                    .value()
+                    .expect("no Role::Label node may omit aria_value");
+                assert!(
+                    !value.trim().is_empty(),
+                    "unexpected empty Role::Label node at {:?}",
+                    label.path()
+                );
+            }
+
+            // Empty / whitespace title emits only the message label and clean summary.
+            for (id, expected_msg) in [
+                ("empty-title", "Message only"),
+                ("whitespace-title", "Trimmed message"),
+            ] {
+                assert_eq!(window.find(id).label(), Some(expected_msg));
+                assert!(
+                    window
+                        .try_find(ElementId::from((ElementId::from(id), "title")))
+                        .is_none()
+                );
+                let labels = window.within(id).find_all_by_role(Role::Label);
+                assert_eq!(labels.len(), 1);
+                assert_eq!(labels[0].value(), Some(expected_msg));
+                assert_eq!(labels[0].label(), Some(expected_msg));
+            }
+
+            // Empty / whitespace message emits only the title label and clean summary.
+            for (id, expected_title) in [
+                ("empty-message", "Title only"),
+                ("whitespace-message", "Heading only"),
+            ] {
+                assert_eq!(window.find(id).label(), Some(expected_title));
+                assert!(
+                    window
+                        .try_find(ElementId::from((ElementId::from(id), "message")))
+                        .is_none()
+                );
+                let labels = window.within(id).find_all_by_role(Role::Label);
+                assert_eq!(labels.len(), 1);
+                assert_eq!(labels[0].value(), Some(expected_title));
+                assert_eq!(labels[0].label(), Some(expected_title));
+            }
+
+            // Both empty / whitespace emits zero Role::Label nodes and no empty root aria_label.
+            for id in ["both-empty", "both-whitespace"] {
+                assert_eq!(window.find(id).label(), None);
+                assert!(window.within(id).find_all_by_role(Role::Label).is_empty());
+            }
+        })
+        .unwrap();
     }
 }

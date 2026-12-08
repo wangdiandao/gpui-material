@@ -196,6 +196,18 @@ fn banner_supports_tones_overrides_actions_dismiss_roles_and_rtl(cx: &mut TestAp
                 &ElementId::from((ElementId::from("danger-banner"), "title")),
             )
             .unwrap();
+            let message = find(
+                window,
+                &[],
+                &ElementId::from((ElementId::from("danger-banner"), "message")),
+            )
+            .unwrap();
+            assert_eq!(title.role(), Some(Role::Label));
+            assert_eq!(title.value(), Some("Sync error"));
+            assert_eq!(title.label(), Some("Sync error"));
+            assert_eq!(message.role(), Some(Role::Label));
+            assert_eq!(message.value(), Some("Connection lost while saving."));
+            assert_eq!(message.label(), Some("Connection lost while saving."));
             let dismiss = find(
                 window,
                 &[],

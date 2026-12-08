@@ -3,7 +3,7 @@ use std::{cell::RefCell, f32::consts::TAU, rc::Rc};
 use gpui::{
     AnyElement, App, BorderStyle, Bounds, ElementId, Hsla, InteractiveElement, IntoElement,
     ParentElement, PathBuilder, PathStyle, Pixels, Point, SharedString, StrokeOptions, Styled,
-    Window, canvas, div, point, px, quad, size,
+    Window, canvas, div, point, prelude::FluentBuilder, px, quad, size,
 };
 use gpui_base::{TestSupportExt, motion::Easing};
 use gpui_material_foundation::{
@@ -247,12 +247,14 @@ fn render_loading_spinner(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn loading_overlay(
     id: &ElementId,
     resting_content: AnyElement,
     icon_size: f32,
     tint: Hsla,
     style: ButtonLoadingStyle,
+    full_width: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
@@ -261,7 +263,13 @@ pub(super) fn loading_overlay(
         .flex()
         .items_center()
         .justify_center()
-        .child(div().opacity(0.).child(resting_content))
+        .when(full_width, |el| el.w_full())
+        .child(
+            div()
+                .opacity(0.)
+                .when(full_width, |el| el.w_full())
+                .child(resting_content),
+        )
         .child(
             div()
                 .id((id.clone(), "loading-spinner"))
@@ -327,16 +335,32 @@ fn compress_horizontal_padding(
     (left_pad, right_pad, label_width)
 }
 
+pub(super) enum TrailingSlot {
+    Icon(AnyElement),
+    Content(AnyElement),
+}
+
 #[derive(Default)]
 pub(super) struct Slots {
     pub(super) leading: Option<AnyElement>,
     pub(super) trailing: Option<AnyElement>,
+    pub(super) trailing_content: Option<AnyElement>,
     pub(super) content: Option<AnyElement>,
     pub(super) padding: Option<LogicalEdges>,
     pub(super) width: Option<Pixels>,
+    pub(super) full_width: bool,
 }
 
 impl Slots {
+    pub(super) fn resolve_trailing(
+        trailing: Option<AnyElement>,
+        trailing_content: Option<AnyElement>,
+    ) -> Option<TrailingSlot> {
+        trailing_content
+            .map(TrailingSlot::Content)
+            .or_else(|| trailing.map(TrailingSlot::Icon))
+    }
+
     pub(super) fn render(
         self,
         label: SharedString,
@@ -360,7 +384,11 @@ impl Slots {
             theme.layout.direction,
         );
         let (mut left_pad, mut right_pad) = (edges.left, edges.right);
-        let icons = usize::from(self.leading.is_some()) + usize::from(self.trailing.is_some());
+        let trailing = Self::resolve_trailing(self.trailing, self.trailing_content);
+        let stretch_width = self.full_width && self.width.is_none();
+        let split_trailing = stretch_width && matches!(trailing, Some(TrailingSlot::Content(_)));
+        let icons = usize::from(self.leading.is_some())
+            + usize::from(matches!(trailing, Some(TrailingSlot::Icon(_))));
         let icon_extent = px((metrics.icon + metrics.gap) * icons as f32);
         let mut shaped_label = None;
         let label_width = self.width.map(|width| {
@@ -398,7 +426,6 @@ impl Slots {
         let mut row = div()
             .flex()
             .items_center()
-            .justify_center()
             .min_w_0()
             .max_w_full()
             .gap(px(metrics.gap * scale))
@@ -408,17 +435,20 @@ impl Slots {
             .pb(edges.bottom * scale)
             .text_size(px(row_typography.size * scale))
             .line_height(px(row_typography.line_height * scale));
+        if split_trailing {
+            row = row.justify_between();
+        } else {
+            row = row.justify_center();
+        }
         if direction == Direction::Rtl {
             row = row.flex_row_reverse();
         }
         if let Some(width) = self.width {
             row = row.w(width).overflow_hidden();
+        } else if stretch_width {
+            row = row.w_full();
         }
-        row.children(
-            self.leading
-                .map(|icon| icon_slot(icon, metrics.icon * scale)),
-        )
-        .child(self.content.unwrap_or_else(|| {
+        let body = self.content.unwrap_or_else(|| {
             if let Some(shaped) = shaped_label {
                 crate::text::single_line_with_shaped(
                     shaped,
@@ -441,12 +471,55 @@ impl Slots {
                 )
             }
             .into_any_element()
-        }))
-        .children(
-            self.trailing
-                .map(|icon| icon_slot(icon, metrics.icon * scale)),
-        )
-        .into_any_element()
+        });
+        if split_trailing {
+            let mut start_group = div()
+                .flex()
+                .items_center()
+                .min_w_0()
+                .gap(px(metrics.gap * scale));
+            if direction == Direction::Rtl {
+                start_group = start_group.flex_row_reverse();
+            }
+            let start_group = start_group
+                .children(
+                    self.leading
+                        .map(|icon| icon_slot(icon, metrics.icon * scale)),
+                )
+                .child(body);
+            let Some(TrailingSlot::Content(trailing_content)) = trailing else {
+                unreachable!("split_trailing requires TrailingSlot::Content");
+            };
+            row.child(start_group)
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .child(trailing_content),
+                )
+                .into_any_element()
+        } else {
+            row.children(
+                self.leading
+                    .map(|icon| icon_slot(icon, metrics.icon * scale)),
+            )
+            .child(body)
+            .children(trailing.map(|slot| {
+                match slot {
+                    TrailingSlot::Icon(icon) => {
+                        icon_slot(icon, metrics.icon * scale).into_any_element()
+                    }
+                    TrailingSlot::Content(content) => div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .child(content)
+                        .into_any_element(),
+                }
+            }))
+            .into_any_element()
+        }
     }
 }
 
@@ -519,5 +592,25 @@ mod tests {
                 assert!(sample.path(bounds, icon_size, shapes).is_some());
             }
         }
+    }
+
+    #[test]
+    fn resolve_trailing_prefers_trailing_content_over_trailing_icon() {
+        assert!(Slots::resolve_trailing(None, None).is_none());
+        assert!(matches!(
+            Slots::resolve_trailing(Some(div().into_any_element()), None),
+            Some(TrailingSlot::Icon(_))
+        ));
+        assert!(matches!(
+            Slots::resolve_trailing(None, Some(div().into_any_element())),
+            Some(TrailingSlot::Content(_))
+        ));
+        assert!(matches!(
+            Slots::resolve_trailing(
+                Some(div().into_any_element()),
+                Some(div().into_any_element())
+            ),
+            Some(TrailingSlot::Content(_))
+        ));
     }
 }

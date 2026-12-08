@@ -6,7 +6,7 @@ use crate::action::{Action, Change};
 
 use super::{
     appearance::button_appearance,
-    appearance_builders, common_builders, slot_builders,
+    appearance_builders, common_builders, labeled_button_builders, slot_builders,
     slots::{Slots, loading_overlay},
     types::{ButtonLoadingStyle, ButtonVariant, Common, ToggleButtonVariant},
 };
@@ -15,10 +15,10 @@ use super::{
 /// after accepting a requested change.
 #[derive(IntoElement)]
 pub struct ToggleButton {
-    common: Common,
+    pub(super) common: Common,
     pub(super) variant: ToggleButtonVariant,
     selected: bool,
-    slots: Slots,
+    pub(super) slots: Slots,
     on_change: Option<Change>,
 }
 
@@ -69,6 +69,7 @@ impl ToggleButton {
     common_builders!();
     appearance_builders!();
     slot_builders!();
+    labeled_button_builders!();
 
     /// Sets the visual emphasis variant. Defaults to [`ToggleButtonVariant::Filled`].
     pub fn variant(mut self, variant: ToggleButtonVariant) -> Self {
@@ -121,9 +122,11 @@ impl RenderOnce for ToggleButton {
             .colors
             .content(self.common.disabled, self.selected)
             .unwrap_or_else(|| style.foreground(self.common.disabled, window, cx));
+        let full_width = self.common.full_width;
+        let mut slots = self.slots;
+        slots.full_width = full_width;
         let resting_content =
-            self.slots
-                .render(self.common.label.clone(), metrics, 1., window, tint, cx);
+            slots.render(self.common.label.clone(), metrics, 1., window, tint, cx);
         let content = if self.common.loading {
             loading_overlay(
                 &self.common.id,
@@ -131,6 +134,7 @@ impl RenderOnce for ToggleButton {
                 metrics.icon,
                 tint,
                 self.common.loading_style,
+                full_width,
                 window,
                 cx,
             )

@@ -208,6 +208,7 @@ impl RenderOnce for ButtonPart {
         let has_slots = self.slots.content.is_some()
             || self.slots.leading.is_some()
             || self.slots.trailing.is_some()
+            || self.slots.trailing_content.is_some()
             || self.slots.padding.is_some();
         let content = if let Some(width) = self.width.filter(|_| !has_slots) {
             if let Some(icon) = self.icon {

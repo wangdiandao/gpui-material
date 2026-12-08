@@ -48,6 +48,8 @@ impl ActionStyle {
 pub(crate) struct ActionLayout {
     pub(crate) segment: Option<SegmentShape>,
     pub(crate) width: Option<Pixels>,
+    pub(crate) full_width: bool,
+    pub(crate) height: Option<Pixels>,
     pub(crate) tab_stop: bool,
     pub(crate) decorative: bool,
     pub(crate) loading: bool,

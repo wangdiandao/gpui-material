@@ -122,6 +122,43 @@ macro_rules! slot_builders {
 }
 pub(super) use slot_builders;
 
+macro_rules! labeled_button_builders {
+    () => {
+        /// Stretches the button horizontally to fill its parent container's width.
+        ///
+        /// When combined with [`Self::trailing_content`], aligns the leading icon and label at
+        /// the logical start edge and the trailing content at the logical end edge (mirroring
+        /// automatically in RTL layouts). Without trailing content, keeps the button's contents
+        /// centered.
+        pub fn full_width(mut self, full_width: bool) -> Self {
+            self.common.full_width = full_width;
+            self
+        }
+
+        /// Overrides the button's resting visual height in logical pixels.
+        ///
+        /// Non-finite or non-positive values clear the override and fall back to the active
+        /// [`crate::ControlSize`] tier height. The interactive hit target remains at least the
+        /// Material minimum interactive target size.
+        pub fn height(mut self, height: gpui::Pixels) -> Self {
+            self.common.height = crate::action::sanitize_positive_pixels(height);
+            self
+        }
+
+        /// Supplies arbitrary decorative trailing content at the logical trailing edge without
+        /// constraining it to the square icon slot (for example, a status pill, count badge, or
+        /// shortcut hint).
+        ///
+        /// Takes precedence over [`Self::trailing_icon`] if both are set. Keep interactive
+        /// children outside the button.
+        pub fn trailing_content(mut self, content: impl gpui::IntoElement) -> Self {
+            self.slots.trailing_content = Some(content.into_any_element());
+            self
+        }
+    };
+}
+pub(super) use labeled_button_builders;
+
 #[cfg(test)]
 mod tests {
     use gpui::div;
@@ -214,5 +251,48 @@ mod tests {
         let _ = IconToggleButton::filled("itb", "Pin", div(), false)
             .loading(true)
             .loading_style(ButtonLoadingStyle::Expressive);
+    }
+
+    #[test]
+    fn button_and_toggle_button_layout_and_trailing_content_builders_sanitize_and_store_state() {
+        use gpui::px;
+
+        let default_button = Button::filled("b-default", "Default");
+        assert!(!default_button.common.full_width);
+        assert_eq!(default_button.common.height, None);
+        assert!(default_button.slots.trailing_content.is_none());
+
+        let configured_button = Button::tonal("b-full", "Diagnostics")
+            .full_width(true)
+            .height(px(52.))
+            .trailing_icon(div())
+            .trailing_content(div());
+        assert!(configured_button.common.full_width);
+        assert_eq!(configured_button.common.height, Some(px(52.)));
+        assert!(configured_button.slots.trailing.is_some());
+        assert!(configured_button.slots.trailing_content.is_some());
+
+        let invalid_height_button = configured_button.height(px(0.));
+        assert_eq!(invalid_height_button.common.height, None);
+        let nan_height_button = Button::filled("b-nan", "NaN").height(px(f32::NAN));
+        assert_eq!(nan_height_button.common.height, None);
+        let neg_height_button = Button::filled("b-neg", "Neg").height(px(-20.));
+        assert_eq!(neg_height_button.common.height, None);
+
+        let configured_toggle = ToggleButton::filled("tb-full", "Protection", false)
+            .full_width(true)
+            .height(px(58.))
+            .trailing_content(div())
+            .trailing_icon(div());
+        assert!(configured_toggle.common.full_width);
+        assert_eq!(configured_toggle.common.height, Some(px(58.)));
+        assert!(configured_toggle.slots.trailing_content.is_some());
+        assert!(configured_toggle.slots.trailing.is_some());
+
+        let reset_toggle = configured_toggle
+            .full_width(false)
+            .height(px(f32::INFINITY));
+        assert!(!reset_toggle.common.full_width);
+        assert_eq!(reset_toggle.common.height, None);
     }
 }

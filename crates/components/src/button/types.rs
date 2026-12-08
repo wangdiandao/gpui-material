@@ -1,4 +1,4 @@
-use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, SharedString, Window};
+use gpui::{AnyElement, App, ElementId, Entity, FocusHandle, Pixels, SharedString, Window};
 use gpui_material_foundation::InteractionSource;
 use gpui_material_theme::{CornerRole, MotionScheme, TypeRole};
 
@@ -169,6 +169,8 @@ pub(super) struct Common {
     pub(super) disabled: bool,
     pub(super) loading: bool,
     pub(super) loading_style: ButtonLoadingStyle,
+    pub(super) full_width: bool,
+    pub(super) height: Option<Pixels>,
     pub(super) focus: Option<FocusHandle>,
     pub(super) interaction_source: Option<Entity<InteractionSource>>,
     pub(super) appearance: ButtonStyle,
@@ -185,6 +187,8 @@ impl Common {
             disabled: false,
             loading: false,
             loading_style: ButtonLoadingStyle::default(),
+            full_width: false,
+            height: None,
             focus: None,
             interaction_source: None,
             appearance: ButtonStyle::default(),
@@ -228,6 +232,8 @@ impl Common {
             ActionLayout {
                 tab_stop: true,
                 loading: self.loading,
+                full_width: self.full_width,
+                height: self.height,
                 appearance: self.appearance,
                 ..Default::default()
             },

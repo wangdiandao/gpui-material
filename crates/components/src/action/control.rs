@@ -14,7 +14,7 @@ use gpui_material_foundation::{
     control_feedback::{FeedbackState, activate_feedback, feedback_target},
     current_material_theme,
 };
-use gpui_material_theme::{MotionKind, MotionSpeed};
+use gpui_material_theme::{Density, MotionKind, MotionSpeed};
 
 use super::{
     style::{ActionLayout, ActionStyle, animate_visuals, resolve_palette},
@@ -56,6 +56,41 @@ pub(crate) enum Action {
         set_position: Option<(usize, usize)>,
         on_activate: Option<InvokeAction>,
     },
+}
+
+pub(crate) fn sanitize_positive_pixels(length: Pixels) -> Option<Pixels> {
+    let value = f32::from(length);
+    if value.is_finite() && value > 0. {
+        Some(length)
+    } else {
+        None
+    }
+}
+
+fn resolve_heights(
+    style_height: f32,
+    height_override: Option<Pixels>,
+    density: Density,
+    scale: f32,
+) -> (Pixels, Pixels) {
+    match height_override.and_then(sanitize_positive_pixels) {
+        Some(height) => {
+            let visual_height = height * scale;
+            let target_height = px(density.interactive_size(1.) * scale).max(visual_height);
+            (visual_height, target_height)
+        }
+        None => (
+            px(density.visual_size(style_height) * scale),
+            px(density.interactive_size(style_height) * scale),
+        ),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct TargetWidth {
+    min: Pixels,
+    fixed: bool,
+    full: bool,
 }
 
 pub(crate) struct ActionControl {
@@ -157,11 +192,12 @@ impl ActionControl {
             Action::Toggle { selected: true, .. } | Action::Select { selected: true, .. }
         ));
         let palette = resolve_palette(style, layout, self.disabled, selected, window, cx);
-        let visual_height = px(density.visual_size(style.height) * scale);
+        let (visual_height, target_height) =
+            resolve_heights(style.height, layout.height, density, scale);
+        let stretch_width = layout.full_width && layout.width.is_none();
         let visual_width = layout
             .width
             .unwrap_or_else(|| px(density.visual_size(style.min_width) * scale));
-        let target_height = px(density.interactive_size(style.height) * scale);
         let target_width = layout
             .width
             .unwrap_or_else(|| px(density.interactive_size(style.min_width.max(1.)) * scale));
@@ -212,6 +248,7 @@ impl ActionControl {
             .items_center()
             .justify_center()
             .min_w(visual_width)
+            .when(stretch_width, |content| content.w_full())
             .max_w_full()
             .min_h(visual_height)
             .child(visual)
@@ -220,6 +257,7 @@ impl ActionControl {
             return div()
                 .min_h(target_height)
                 .min_w(target_width)
+                .when(stretch_width, |control| control.w_full())
                 .max_w_full()
                 .text_color(palette.foreground)
                 .child(content)
@@ -236,7 +274,11 @@ impl ActionControl {
             feedback,
             palette.foreground,
             target_height,
-            (target_width, layout.width.is_some()),
+            TargetWidth {
+                min: target_width,
+                fixed: layout.width.is_some(),
+                full: stretch_width,
+            },
             window,
             cx,
         )
@@ -289,7 +331,7 @@ fn render_action_control(
     feedback: Rc<RefCell<FeedbackState>>,
     foreground: Hsla,
     target_height: Pixels,
-    width: (Pixels, bool),
+    width: TargetWidth,
     window: &Window,
     cx: &App,
 ) -> AnyElement {
@@ -497,13 +539,14 @@ fn decorate(
     feedback: Rc<RefCell<FeedbackState>>,
     foreground: Hsla,
     height: Pixels,
-    (width, fixed_width): (Pixels, bool),
+    width: TargetWidth,
     enabled: bool,
 ) -> AnyElement {
     control
         .min_h(height)
-        .min_w(width)
-        .when(fixed_width, |control| control.w(width))
+        .min_w(width.min)
+        .when(width.fixed, |control| control.w(width.min))
+        .when(width.full, |control| control.w_full())
         .max_w_full()
         .text_color(foreground)
         .child(content)
@@ -511,6 +554,65 @@ fn decorate(
             feedback_target(control, feedback, true, None)
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod height_tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_positive_pixels_rejects_non_positive_and_non_finite_values() {
+        assert_eq!(sanitize_positive_pixels(px(58.)), Some(px(58.)));
+        assert_eq!(sanitize_positive_pixels(px(0.5)), Some(px(0.5)));
+        assert_eq!(sanitize_positive_pixels(px(0.)), None);
+        assert_eq!(sanitize_positive_pixels(px(-12.)), None);
+        assert_eq!(sanitize_positive_pixels(px(f32::NAN)), None);
+        assert_eq!(sanitize_positive_pixels(px(f32::INFINITY)), None);
+        assert_eq!(sanitize_positive_pixels(px(f32::NEG_INFINITY)), None);
+    }
+
+    #[test]
+    fn resolve_heights_applies_override_and_preserves_minimum_interactive_target() {
+        for density in [Density::Compact, Density::Standard, Density::Comfortable] {
+            // None preserves existing tier visual & interactive heights.
+            assert_eq!(
+                resolve_heights(40., None, density, 1.),
+                (
+                    px(density.visual_size(40.)),
+                    px(density.interactive_size(40.))
+                )
+            );
+            // Tall override matches exact requested height for both visual and target.
+            assert_eq!(
+                resolve_heights(40., Some(px(58.)), density, 1.),
+                (px(58.), px(58.))
+            );
+            // Compact override keeps requested visual height while retaining safe target height.
+            assert_eq!(
+                resolve_heights(40., Some(px(34.)), density, 1.),
+                (px(34.), px(density.interactive_size(1.)))
+            );
+            // Non-positive and non-finite overrides fall back to the tier height.
+            for invalid in [px(0.), px(-8.), px(f32::NAN), px(f32::INFINITY)] {
+                assert_eq!(
+                    resolve_heights(40., Some(invalid), density, 1.),
+                    (
+                        px(density.visual_size(40.)),
+                        px(density.interactive_size(40.))
+                    )
+                );
+            }
+        }
+        // Scaling applies consistently to overridden heights.
+        assert_eq!(
+            resolve_heights(40., Some(px(60.)), Density::Standard, 0.5),
+            (px(30.), px(30.))
+        );
+        assert_eq!(
+            resolve_heights(40., Some(px(32.)), Density::Standard, 0.5),
+            (px(16.), px(24.))
+        );
+    }
 }
 
 #[cfg(all(test, feature = "test-support"))]

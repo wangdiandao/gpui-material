@@ -713,3 +713,704 @@ fn sheet_show_header_false_and_side_sheet_max_width_override(cx: &mut TestAppCon
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn standard_sheet_without_open_preserves_always_open_rendering(cx: &mut TestAppContext) {
+    struct AlwaysOpenProbe {
+        state: Entity<DialogState>,
+    }
+
+    impl Render for AlwaysOpenProbe {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .child(div().flex_1().h_full())
+                .child(
+                    Sheet::new("legacy-standard", &self.state, "Inspector", "Body")
+                        .edge(SheetEdge::End)
+                        .mode(SheetMode::Standard)
+                        .extent(px(240.)),
+                )
+        }
+    }
+
+    let window: AnyWindowHandle = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(false);
+        let state = cx.new(DialogState::new);
+        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| AlwaysOpenProbe { state })
+        })
+        .unwrap()
+        .into()
+    });
+    cx.simulate_window_resize(window, size(px(640.), px(400.)));
+    cx.update_window(window, |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let sheet = find(window, &[], &"legacy-standard".into()).unwrap();
+        assert_eq!(sheet.role(), Some(Role::Group));
+        assert!(
+            (sheet.bounds().size.width - px(240.)).abs() <= px(1.),
+            "legacy standard sheet should render immediately at full width, got {:?}",
+            sheet.bounds().size.width
+        );
+        let presence_id: gpui::ElementId =
+            (gpui::ElementId::from("legacy-standard"), "sheet-presence").into();
+        assert!(find(window, &[], &presence_id).is_none());
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
+    cx: &mut TestAppContext,
+) {
+    use std::time::Duration;
+
+    use gpui_base::TestSupportExt as _;
+
+    struct StandardSideProbe {
+        state: Entity<DialogState>,
+        open: bool,
+        outside_focus: FocusHandle,
+        inside_focus: FocusHandle,
+        closes: Rc<Cell<usize>>,
+    }
+
+    impl Render for StandardSideProbe {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let closes = self.closes.clone();
+            div()
+                .size_full()
+                .flex()
+                .child(
+                    div()
+                        .id("docked-underlay")
+                        .test_support()
+                        .flex_1()
+                        .h_full()
+                        .child(
+                            Button::new("outside-btn", "Outside").track_focus(&self.outside_focus),
+                        ),
+                )
+                .child(
+                    Sheet::new(
+                        "std-docked-sheet",
+                        &self.state,
+                        "Details",
+                        Button::new("inside-btn", "Inside").track_focus(&self.inside_focus),
+                    )
+                    .edge(SheetEdge::End)
+                    .mode(SheetMode::Standard)
+                    .placement(SheetPlacement::Docked)
+                    .extent(px(240.))
+                    .open(self.open)
+                    .on_closed(move |_, _, _| closes.set(closes.get() + 1)),
+                )
+        }
+    }
+
+    let closes = Rc::new(Cell::new(0usize));
+    let (window, view, inside_focus, outside_focus) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(false);
+        let state = cx.new(DialogState::new);
+        let outside_focus = cx.focus_handle();
+        let inside_focus = cx.focus_handle();
+        let view = cx.new(|_| StandardSideProbe {
+            state,
+            open: false,
+            outside_focus: outside_focus.clone(),
+            inside_focus: inside_focus.clone(),
+            closes: closes.clone(),
+        });
+        let window: AnyWindowHandle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
+                .unwrap()
+                .into();
+        (window, view, inside_focus, outside_focus)
+    });
+    cx.simulate_window_resize(window, size(px(640.), px(400.)));
+
+    let presence_id: gpui::ElementId =
+        (gpui::ElementId::from("std-docked-sheet"), "sheet-presence").into();
+    let draw = |window: &mut Window, cx: &mut gpui::App| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    };
+
+    // Initially closed: absent with zero footprint.
+    cx.update_window(window, |_, window, cx| {
+        window.activate_window();
+        draw(window, cx);
+        assert!(find(window, &[], &"std-docked-sheet".into()).is_none());
+        assert!(find(window, &[], &presence_id).is_none());
+        assert_eq!(
+            find(window, &[], &"docked-underlay".into())
+                .unwrap()
+                .bounds()
+                .size
+                .width,
+            px(640.)
+        );
+    })
+    .unwrap();
+
+    // Open: animates smoothly across intermediate frames without squishing inner panel.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.open = true;
+            cx.notify();
+        });
+    });
+    cx.update_window(window, |_, window, cx| draw(window, cx))
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(75));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_width = find(window, &[], &presence_id).unwrap().bounds().size.width;
+        assert!(
+            slot_width > px(0.) && slot_width < px(240.),
+            "docked standard sheet should animate enter width smoothly, got {slot_width:?}"
+        );
+        let panel_width = find(window, &[], &"std-docked-sheet".into())
+            .unwrap()
+            .bounds()
+            .size
+            .width;
+        assert!(
+            (panel_width - px(240.)).abs() <= px(1.),
+            "inner sheet panel must keep full extent width during enter, got {panel_width:?}"
+        );
+    })
+    .unwrap();
+
+    // Settle open and focus a control inside the sheet.
+    cx.executor().advance_clock(Duration::from_millis(450));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_width = find(window, &[], &presence_id).unwrap().bounds().size.width;
+        assert!((slot_width - px(240.)).abs() <= px(1.), "{slot_width:?}");
+        let sheet = find(window, &[], &"std-docked-sheet".into()).unwrap();
+        assert_eq!(sheet.role(), Some(Role::Group));
+        inside_focus.focus(window, cx);
+        draw(window, cx);
+        assert!(inside_focus.is_focused(window));
+    })
+    .unwrap();
+
+    // Close: does not vanish on frame 1; clicking Close mid-exit must not fire on_closed.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.open = false;
+            cx.notify();
+        });
+    });
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot = find(window, &[], &presence_id)
+            .expect("docked standard sheet must not vanish instantaneously on frame 1 of close");
+        assert!(slot.bounds().size.width > px(0.));
+        if let Some(close_btn) = find(window, &[], &"close".into()) {
+            let pos = close_btn.bounds().center();
+            window.dispatch_event(
+                MouseDownEvent {
+                    position: pos,
+                    button: MouseButton::Left,
+                    click_count: 1,
+                    ..MouseDownEvent::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.dispatch_event(
+                MouseUpEvent {
+                    position: pos,
+                    button: MouseButton::Left,
+                    click_count: 1,
+                    ..MouseUpEvent::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+        }
+        draw(window, cx);
+        assert_eq!(
+            closes.get(),
+            0,
+            "clicking close during exit animation must not re-trigger on_closed"
+        );
+    })
+    .unwrap();
+
+    // Mid-exit frame: slot width strictly between 0 and extent, inner panel keeps full extent.
+    cx.executor().advance_clock(Duration::from_millis(75));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_width = find(window, &[], &presence_id).unwrap().bounds().size.width;
+        assert!(
+            slot_width > px(0.) && slot_width < px(240.),
+            "docked standard sheet should animate exit width smoothly, got {slot_width:?}"
+        );
+        let panel_width = find(window, &[], &"std-docked-sheet".into())
+            .unwrap()
+            .bounds()
+            .size
+            .width;
+        assert!(
+            (panel_width - px(240.)).abs() <= px(1.),
+            "inner sheet panel must keep full extent width during exit, got {panel_width:?}"
+        );
+    })
+    .unwrap();
+
+    // Settled closed: unmounts completely and moves focus out cleanly.
+    cx.executor().advance_clock(Duration::from_millis(450));
+    cx.update_window(window, |_, window, cx| draw(window, cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        assert!(find(window, &[], &"std-docked-sheet".into()).is_none());
+        assert!(find(window, &[], &presence_id).is_none());
+        assert_eq!(
+            find(window, &[], &"docked-underlay".into())
+                .unwrap()
+                .bounds()
+                .size
+                .width,
+            px(640.)
+        );
+        assert!(
+            outside_focus.is_focused(window),
+            "focus inside closed standard sheet should move cleanly to outside control"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn standard_detached_side_sheet_animates_enter_and_exit_and_unmounts(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    struct DetachedProbe {
+        state: Entity<DialogState>,
+        open: bool,
+    }
+
+    impl Render for DetachedProbe {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .child(div().flex_1().h_full())
+                .child(
+                    Sheet::new("std-detached-sheet", &self.state, "Floating", "Body")
+                        .edge(SheetEdge::End)
+                        .mode(SheetMode::Standard)
+                        .placement(SheetPlacement::Detached)
+                        .extent(px(220.))
+                        .margins(LogicalEdges {
+                            top: 12.,
+                            bottom: 12.,
+                            start: 10.,
+                            end: 16.,
+                        })
+                        .open(self.open),
+                )
+        }
+    }
+
+    let (window, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(false);
+        let state = cx.new(DialogState::new);
+        let view = cx.new(|_| DetachedProbe { state, open: false });
+        let window: AnyWindowHandle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
+                .unwrap()
+                .into();
+        (window, view)
+    });
+    cx.simulate_window_resize(window, size(px(640.), px(400.)));
+
+    let presence_id: gpui::ElementId = (
+        gpui::ElementId::from("std-detached-sheet"),
+        "sheet-presence",
+    )
+        .into();
+    let total_width = px(220. + 10. + 16.);
+    let draw = |window: &mut Window, cx: &mut gpui::App| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    };
+
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        assert!(find(window, &[], &"std-detached-sheet".into()).is_none());
+    })
+    .unwrap();
+
+    // Open -> mid-enter -> settled.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.open = true;
+            cx.notify();
+        });
+    });
+    cx.update_window(window, |_, window, cx| draw(window, cx))
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(75));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_w = find(window, &[], &presence_id).unwrap().bounds().size.width;
+        assert!(
+            slot_w > px(0.) && slot_w < total_width,
+            "detached standard sheet should animate enter width smoothly, got {slot_w:?}"
+        );
+        let panel_w = find(window, &[], &"std-detached-sheet".into())
+            .unwrap()
+            .bounds()
+            .size
+            .width;
+        assert!(
+            (panel_w - px(220.)).abs() <= px(1.),
+            "detached inner panel must keep full extent width during enter, got {panel_w:?}"
+        );
+    })
+    .unwrap();
+
+    cx.executor().advance_clock(Duration::from_millis(450));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_w = find(window, &[], &presence_id).unwrap().bounds().size.width;
+        assert!((slot_w - total_width).abs() <= px(1.), "{slot_w:?}");
+    })
+    .unwrap();
+
+    // Close -> mid-exit -> unmounted.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.open = false;
+            cx.notify();
+        });
+    });
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        assert!(find(window, &[], &presence_id).is_some());
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(75));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_w = find(window, &[], &presence_id).unwrap().bounds().size.width;
+        assert!(
+            slot_w > px(0.) && slot_w < total_width,
+            "detached standard sheet should animate exit width smoothly, got {slot_w:?}"
+        );
+        let panel_w = find(window, &[], &"std-detached-sheet".into())
+            .unwrap()
+            .bounds()
+            .size
+            .width;
+        assert!(
+            (panel_w - px(220.)).abs() <= px(1.),
+            "detached inner panel must keep full extent width during exit, got {panel_w:?}"
+        );
+    })
+    .unwrap();
+
+    cx.executor().advance_clock(Duration::from_millis(450));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        assert!(find(window, &[], &"std-detached-sheet".into()).is_none());
+        assert!(find(window, &[], &presence_id).is_none());
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn standard_bottom_sheet_animates_height_and_unmounts(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use gpui_base::TestSupportExt as _;
+
+    struct BottomProbe {
+        state: Entity<DialogState>,
+        open: bool,
+    }
+
+    impl Render for BottomProbe {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().id("bottom-underlay").test_support().flex_1().w_full())
+                .child(
+                    Sheet::new("std-bottom-sheet", &self.state, "Notes", "Bottom body")
+                        .edge(SheetEdge::Bottom)
+                        .mode(SheetMode::Standard)
+                        .extent(px(200.))
+                        .open(self.open),
+                )
+        }
+    }
+
+    let (window, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(false);
+        let state = cx.new(DialogState::new);
+        let view = cx.new(|_| BottomProbe { state, open: true });
+        let window: AnyWindowHandle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
+                .unwrap()
+                .into();
+        (window, view)
+    });
+    cx.simulate_window_resize(window, size(px(520.), px(460.)));
+
+    let presence_id: gpui::ElementId =
+        (gpui::ElementId::from("std-bottom-sheet"), "sheet-presence").into();
+    let draw = |window: &mut Window, cx: &mut gpui::App| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    };
+
+    // Settle open.
+    cx.update_window(window, |_, window, cx| draw(window, cx))
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(450));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_h = find(window, &[], &presence_id)
+            .unwrap()
+            .bounds()
+            .size
+            .height;
+        assert!((slot_h - px(200.)).abs() <= px(1.), "{slot_h:?}");
+    })
+    .unwrap();
+
+    // Close -> mid-exit height animates without squishing inner panel -> settled unmounted.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.open = false;
+            cx.notify();
+        });
+    });
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        assert!(find(window, &[], &presence_id).is_some());
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(75));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        let slot_h = find(window, &[], &presence_id)
+            .unwrap()
+            .bounds()
+            .size
+            .height;
+        assert!(
+            slot_h > px(0.) && slot_h < px(200.),
+            "standard bottom sheet should animate exit height smoothly, got {slot_h:?}"
+        );
+        let panel_bounds = find(window, &[], &"std-bottom-sheet".into())
+            .unwrap()
+            .bounds();
+        assert!(
+            (panel_bounds.size.height - px(200.)).abs() <= px(1.),
+            "bottom sheet inner panel must keep full height while sliding down, got {:?}",
+            panel_bounds.size.height
+        );
+        assert!(
+            panel_bounds.bottom() > px(460.),
+            "bottom sheet should slide down below viewport bottom, got {:?}",
+            panel_bounds
+        );
+    })
+    .unwrap();
+
+    cx.executor().advance_clock(Duration::from_millis(450));
+    cx.update_window(window, |_, window, cx| {
+        draw(window, cx);
+        assert!(find(window, &[], &"std-bottom-sheet".into()).is_none());
+        assert!(find(window, &[], &presence_id).is_none());
+        assert_eq!(
+            find(window, &[], &"bottom-underlay".into())
+                .unwrap()
+                .bounds()
+                .size
+                .height,
+            px(460.)
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn standard_sheet_respects_reduced_motion_and_rtl_mirrored_slide_edges(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    struct DirectionalProbe {
+        state: Entity<DialogState>,
+        edge: SheetEdge,
+        placement: SheetPlacement,
+        direction: Direction,
+        open: bool,
+    }
+
+    impl Render for DirectionalProbe {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let bottom = self.edge == SheetEdge::Bottom;
+            let left =
+                !bottom && ((self.edge == SheetEdge::Start) == (self.direction == Direction::Ltr));
+            div()
+                .size_full()
+                .flex()
+                .when(bottom, Styled::flex_col)
+                .when(!bottom && left, Styled::flex_row_reverse)
+                .child(div().flex_1().size_full())
+                .child(
+                    Sheet::new("dir-sheet", &self.state, "Directional", "Body")
+                        .edge(self.edge)
+                        .mode(SheetMode::Standard)
+                        .placement(self.placement)
+                        .extent(px(200.))
+                        .open(self.open),
+                )
+        }
+    }
+
+    let (window, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        let state = cx.new(DialogState::new);
+        let view = cx.new(|_| DirectionalProbe {
+            state,
+            edge: SheetEdge::End,
+            placement: SheetPlacement::Docked,
+            direction: Direction::Ltr,
+            open: true,
+        });
+        let window: AnyWindowHandle =
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
+                .unwrap()
+                .into();
+        (window, view)
+    });
+    cx.simulate_window_resize(window, size(px(560.), px(400.)));
+
+    let presence_id: gpui::ElementId =
+        (gpui::ElementId::from("dir-sheet"), "sheet-presence").into();
+    let sync_and_draw = |window: &mut Window, cx: &mut gpui::App, direction: Direction| {
+        if window_material_theme(window, cx).layout.direction != direction {
+            let mut theme = window_material_theme(window, cx).clone();
+            theme.layout.direction = direction;
+            set_window_material_theme(Some(theme), window, cx);
+        }
+        window.refresh();
+        window.draw(cx).clear(cx);
+    };
+
+    // 1. RTL and LTR mirrored physical slide directions.
+    for (direction, edge) in [
+        (Direction::Ltr, SheetEdge::Start),
+        (Direction::Ltr, SheetEdge::End),
+        (Direction::Rtl, SheetEdge::Start),
+        (Direction::Rtl, SheetEdge::End),
+    ] {
+        let physical_left = (edge == SheetEdge::Start) == (direction == Direction::Ltr);
+        cx.update(|cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |this, cx| {
+                this.direction = direction;
+                this.edge = edge;
+                this.placement = SheetPlacement::Docked;
+                this.open = true;
+                cx.notify();
+            });
+        });
+        cx.update_window(window, |_, window, cx| {
+            sync_and_draw(window, cx, direction);
+            let slot = find(window, &[], &presence_id).unwrap().bounds();
+            assert!((slot.size.width - px(200.)).abs() <= px(1.));
+        })
+        .unwrap();
+
+        cx.update(|cx| {
+            cx.set_reduce_motion(false);
+            view.update(cx, |this, cx| {
+                this.open = false;
+                cx.notify();
+            });
+        });
+        cx.update_window(window, |_, window, cx| sync_and_draw(window, cx, direction))
+            .unwrap();
+        cx.executor().advance_clock(Duration::from_millis(75));
+        cx.update_window(window, |_, window, cx| {
+            sync_and_draw(window, cx, direction);
+            let panel = find(window, &[], &"dir-sheet".into()).unwrap().bounds();
+            if physical_left {
+                assert!(
+                    panel.left() < px(0.) && panel.right() > px(0.),
+                    "{direction:?} {edge:?} should slide off physical left edge: {panel:?}"
+                );
+            } else {
+                assert!(
+                    panel.right() > px(560.) && panel.left() < px(560.),
+                    "{direction:?} {edge:?} should slide off physical right edge: {panel:?}"
+                );
+            }
+        })
+        .unwrap();
+
+        cx.executor().advance_clock(Duration::from_millis(450));
+        cx.update_window(window, |_, window, cx| {
+            sync_and_draw(window, cx, direction);
+            assert!(find(window, &[], &"dir-sheet".into()).is_none());
+        })
+        .unwrap();
+    }
+
+    // 2. Reduced motion transitions immediately with no lingering frames across placements/edges.
+    for (edge, placement) in [
+        (SheetEdge::End, SheetPlacement::Docked),
+        (SheetEdge::End, SheetPlacement::Detached),
+        (SheetEdge::Bottom, SheetPlacement::Docked),
+    ] {
+        cx.update(|cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |this, cx| {
+                this.direction = Direction::Ltr;
+                this.edge = edge;
+                this.placement = placement;
+                this.open = true;
+                cx.notify();
+            });
+        });
+        cx.update_window(window, |_, window, cx| {
+            sync_and_draw(window, cx, Direction::Ltr);
+            assert!(find(window, &[], &"dir-sheet".into()).is_some());
+        })
+        .unwrap();
+
+        cx.update(|cx| {
+            view.update(cx, |this, cx| {
+                this.open = false;
+                cx.notify();
+            });
+        });
+        cx.update_window(window, |_, window, cx| {
+            sync_and_draw(window, cx, Direction::Ltr);
+            assert!(
+                find(window, &[], &"dir-sheet".into()).is_none(),
+                "reduced motion must immediately unmount {edge:?} {placement:?} on close"
+            );
+            assert!(find(window, &[], &presence_id).is_none());
+        })
+        .unwrap();
+    }
+}

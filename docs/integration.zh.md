@@ -12,7 +12,7 @@
 [dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.5.1"
+gpui-material = "0.5.2"
 ```
 
 应用直接使用 Base 时也应固定 `gpui-base = "=0.13.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
@@ -46,7 +46,7 @@ fn main() {
 
 ## Material Symbols
 
-需要完整图标目录时，在 `gpui-material` 之外添加 `gpui-material-design-symbols = "0.5.1"`。从源码集成时使用 `gpui-material-design-symbols = { path = "../gpui-material/crates/design-symbols" }`。图标目录包含固定版本的全部 4,304 个名称，包括别名。通过 `Symbol::ALL` 遍历，或通过 `Symbol::from_name("favorite")` 查找上游名称。[上游码点表和字体资源](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont)
+需要完整图标目录时，在 `gpui-material` 之外添加 `gpui-material-design-symbols = "0.5.2"`。从源码集成时使用 `gpui-material-design-symbols = { path = "../gpui-material/crates/design-symbols" }`。图标目录包含固定版本的全部 4,304 个名称，包括别名。通过 `Symbol::ALL` 遍历，或通过 `Symbol::from_name("favorite")` 查找上游名称。[上游码点表和字体资源](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont)
 
 桌面端为 `gpui-material-design-symbols` 启用 `embed-assets`，调用 `SymbolFont::embedded` 加载 Outlined、Rounded 或 Sharp 字体。字体保留 `FILL` 和 `wght`，grade 固定为 0，光学尺寸固定为 24。`SymbolAxes::default()`（在 `const` 上下文中可使用 `SymbolAxes::new()`）使用未填充样式和 400 字重。`.filled(true)` 选择 FILL=1，`Weight::new(550)` 可指定 100–700 范围内的任意整数值，`is_filled()` 和 `get_weight()` 可读取已配置的轴值。
 
@@ -89,7 +89,7 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 应用通过[公开门面](../crates/material/src/lib.rs)集成，包括已记录的 `foundation` 和 `theme` 路径。`gpui-material` 默认启用 `full`，编译全部核心组件分组（`display`、`actions`、`selection`、`inputs`、`surfaces`、`settings-tiles`、`feedback`、`navigation`）。如需极致裁剪，可设置 `default-features = false` 并按需列出特性（例如 `features = ["display"]` 仅启用基础展示原语、`features = ["actions", "inputs"]` 仅编译所选分组，或 `features = ["window-chrome"]` / `features = ["carousel"]` 完全不编译 `gpui-material-components` 及其内嵌 SVG）。按 [README 中的特性名](../README.zh.md)启用可选组件系列，每个可选组件系列仅激活其依赖的核心分组。`date-time` 的 API 及重导出的 `jiff::civil::{Date, Time, Weekday}` 位于 `gpui_material::date_time` 下。`dynamic-color` 和 `serde` 转发到纯主题 crate。公开签名中的 GPUI 和 Base 类型遵循固定的上游版本；刻意保留的 Base 与第三方互操作边界清单见[依赖规则](architecture.zh.md#dependency-policy)。Gallery 模块和工作区 crate 的内部组织可能调整。
 
-升级至 0.5.1 之后版本时，请将直接使用的 GPUI 同步至 `0.3.16`、Base 同步至 `0.13.0`。跟随 `gpui-pre 0.3.16`，`MaterialRoot::open_window` 与 `Dialog::open_window` 现已改为异步打开窗口（返回 `gpui::Task<gpui::Result<...>>` 且构建闭包须满足 `'static`）：请 `.await` 返回任务或调用 `.detach_and_log_err(cx)`（丢弃未完成任务会取消窗口创建）。在无头 UI 测试（`test-support`）中，可使用 `TestAppContextExt::open_material_window` 同步打开窗口并直接获取 `(WindowHandle<Root>, Entity<V>)`。
+升级至 0.5.2 时，请将直接使用的 GPUI 同步至 `0.3.16`、Base 同步至 `0.13.0`。跟随 `gpui-pre 0.3.16`，`MaterialRoot::open_window` 与 `Dialog::open_window` 现已改为异步打开窗口（返回 `gpui::Task<gpui::Result<...>>` 且构建闭包须满足 `'static`）：请 `.await` 返回任务或调用 `.detach_and_log_err(cx)`（丢弃未完成任务会取消窗口创建）。在无头 UI 测试（`test-support`）中，可使用 `TestAppContextExt::open_material_window` 同步打开窗口并直接获取 `(WindowHandle<Root>, Entity<V>)`。
 
 升级至 0.5.0 时，现有导入与 GPUI（`0.3.15`）/ Base（`0.12.0`）版本要求保持兼容。需留意两项默认行为改进：确定态的波浪形 `LinearProgress` 与 `CircularProgress`（`ProgressShape::Wavy`）在静息时默认保持静态（0 fps），如需持续滚动请显式调用 `.animate_determinate_wave(true)` 或设置正值 `.wave_speed(...)`；`Chip::tonal(true)` 现对全部四种变体统一提供静息色阶填充与 `0 px` 描边（如需自定义请使用 `.colors(...)` / `.border(...)`）。完整新增的 Expressive、浮层、布局与无障碍 API 见[变更日志](../CHANGELOG.md)。
 
@@ -128,7 +128,7 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 ```toml
 [dev-dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.16", features = ["test-support"] }
-gpui-material = { version = "0.5.1", features = ["test-support"] }
+gpui-material = { version = "0.5.2", features = ["test-support"] }
 ```
 
 启用 `test-support` 后，`gpui_material::test` 会导出完全基于 GPUI 与 `gpui-base` 公开 API 构建的无头 UI 测试工具（`TestWindowExt`、`ScopedWindow`、`ClickOptions`、`TestQueryExt`、`TestEventExt`、`TestInput`、`TestAppContextExt::open_material_window`、`TestAppContextExt::wait_for`、`ElementSnapshot` 与 `TestSupportExt`）。自定义元素通过 `div().id("status").test_support()` 注册观测（可聚焦元素须置于 `.track_focus(&handle)` 之前），测试窗口使用 `cx.open_material_window(...)` 打开，并同时断言原生无障碍快照与应用业务状态：

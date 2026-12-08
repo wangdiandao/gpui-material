@@ -569,7 +569,7 @@ Filled、Filled Tonal、Elevated 和 Outlined 预设为各 Material 尺寸提供
 
 ### 工具栏
 
-`Toolbar::new(id, name, actions)` 默认创建采用 Standard 配色的横向悬浮工具栏。通过 `ToolbarAction::new(id, label, IconName)` 或 `ToolbarAction::with_icon(id, label, || ...)`（自定义图标）构造操作项，行内按钮与收起的溢出 `MenuItem` 均会渲染对应图标。`.content(element)` 在生成的操作项前插入任意内容，包括可编辑文本框。`.leading_content(element)` 和 `.trailing_content(element)` 在该区域前后加入插槽。插槽默认随 `.expanded(expanded)` 与内容滚动展开或收起。可通过 `.leading_expanded(bool)` 或 `.trailing_expanded(bool)` 单独设置。拥有焦点的插槽保留至其中的控件失去焦点。嵌入控件管理自身的键盘和输入行为。生成的操作项继续支持方向键导航，收起的次要操作移入有名称的溢出菜单。
+`Toolbar::new(id, name, actions)` 默认创建采用 Standard 配色的横向悬浮工具栏。通过 `ToolbarAction::new(id, label, IconName)` 或 `ToolbarAction::with_icon(id, label, || ...)`（自定义图标）构造操作项，行内按钮与收起的溢出 `MenuItem` 均会渲染对应图标。可在单个 `ToolbarAction` 上通过 `.show_label(true)` 在横向工具栏中渲染带标签胶囊按钮，通过 `.variant(ButtonVariant)` 指定 Material 3 按钮强调样式（如 `Filled` 主色胶囊），以及通过 `.tone(SemanticTone)` 为行内操作与收起的溢出菜单行应用语义色板。`.content(element)` 在生成的操作项前插入任意内容，包括可编辑文本框。`.leading_content(element)` 和 `.trailing_content(element)` 在该区域前后加入插槽。插槽默认随 `.expanded(expanded)` 与内容滚动展开或收起。可通过 `.leading_expanded(bool)` 或 `.trailing_expanded(bool)` 单独设置。拥有焦点的插槽保留至其中的控件失去焦点。嵌入控件管理自身的键盘和输入行为。生成的操作项继续支持方向键导航，收起的次要操作移入有名称的溢出菜单。
 
 通过 `.placement(ToolbarPlacement::Docked)` 使用停靠工具栏。横向停靠栏有空余空间时，可用 `.arrangement(ContentArrangement)` 按逻辑 Start、Center、End、SpaceBetween、SpaceAround 或 SpaceEvenly 排列。`.spacing(pixels)` 设置最小间距，默认 4 dp。`.expanded_height(pixels)` 设置横向停靠栏展开时的固定高度。省略设置时沿用现有布局。横向顺序和逻辑内边距在 RTL 中镜像，纵向插槽保持从上到下的顺序。为工具栏提供有界的主轴尺寸，以便空间缩小时滚动到获得焦点的控件。
 

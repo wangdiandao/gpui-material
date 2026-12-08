@@ -15,8 +15,8 @@ use gpui_material_theme::{CornerShape, Direction, Elevation, MotionKind, MotionS
 use super::{
     FabContent, Toolbar, ToolbarFabPosition, ToolbarOrientation, ToolbarPlacement,
     actions::{
-        partition_actions, render_fab, render_overflow_menu, render_visible_actions,
-        sync_focused_scroll,
+        ActionRenderContext, partition_actions, render_fab, render_overflow_menu,
+        render_visible_actions, sync_focused_scroll,
     },
     focus_handle,
     layout::{StripGeometry, ToolbarSlot, apply_padding, arrange_horizontal},
@@ -178,8 +178,18 @@ impl RenderOnce for Toolbar {
             action_strip = apply_padding(padding, action_strip, direction, viewport);
         }
 
-        let mut commands =
-            render_visible_actions(&self.id, visible, first_tab, action_size, palette);
+        let mut commands = render_visible_actions(
+            ActionRenderContext {
+                id: &self.id,
+                first_tab,
+                action_size,
+                horizontal,
+                rtl,
+                palette,
+                colors: &theme.colors,
+            },
+            visible,
+        );
         if has_more {
             let count = bar_order.len();
             let overflow_label = self.overflow_label.unwrap_or_else(|| {

@@ -15,6 +15,7 @@ See [versioning and releases](docs/release.md) for the release process.
 - Fix `Chip::tonal(true)` in `gpui-material-components` (`selection`) to apply across all four chip variants (`Assist`, `Filter`, `Input`, `Suggestion`) with a resting tonal surface container fill and `0 px` border width when unselected and non-elevated, while preserving explicit `.colors(...)` and `.border(...)` overrides.
 - Add `Text::truncate_to_container()`, `Text::monospace(bool)`, and `Text::font_family(name)` in `gpui-material-components` (`display`), backed by shared `monospace_font_family` and `*_with_family` typography helpers in `gpui-material-foundation` (reused by `RichText`).
 - Add `SearchBar::inline(id, label, &TextFieldState)` in `gpui-material-extras` (`search`) for direct inline pill text entry (with `.placeholder`, `.clear_button`, `.disabled`, `.input`, leading/trailing slots, `SearchStyle`, RTL, and scroll support) without opening a `SearchView` overlay.
+- Add `ToolbarAction::show_label(bool)`, `ToolbarAction::variant(ButtonVariant)`, and `ToolbarAction::tone(SemanticTone)` in `gpui-material-extras` (`toolbars`) for labeled pill toolbar actions, Material 3 button emphasis, and semantic palette propagation to inline and overflow items.
 
 ## 0.4.3 - 2026-12-01
 

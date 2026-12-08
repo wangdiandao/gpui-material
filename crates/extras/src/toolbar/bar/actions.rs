@@ -1,16 +1,17 @@
 use gpui::{
-    Anchor, AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, px,
+    Anchor, AnyElement, App, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Role, ScrollHandle, SharedString, Size, StatefulInteractiveElement,
+    Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_base::Button;
-use gpui_material_components::{Fab, FabColor, FabSize, Icon, IconName, Menu, MenuItem};
-use gpui_material_foundation::logical_anchor;
-use gpui_material_theme::Direction;
+use gpui_base::{Button, TestSupportExt};
+use gpui_material_components::{Fab, FabColor, FabSize, Icon, IconName, Menu, MenuItem, Text};
+use gpui_material_foundation::{color, elevation_shadows, logical_anchor};
+use gpui_material_theme::{ColorScheme, Direction, Elevation, StateLayer};
 
 use super::{
     FabContent, Invoke, Toolbar, ToolbarAction, ToolbarFab, activate_key, focus_handle,
-    palette::ToolbarPalette, style_button,
+    palette::{ActionAppearance, ToolbarPalette, resolve_action_appearance},
+    style_button,
 };
 
 pub(super) fn partition_actions(
@@ -62,40 +63,84 @@ pub(super) fn render_fab(
     div().flex_none().child(content).into_any_element()
 }
 
+pub(super) struct ActionRenderContext<'a> {
+    pub(super) id: &'a ElementId,
+    pub(super) first_tab: Option<usize>,
+    pub(super) action_size: Pixels,
+    pub(super) horizontal: bool,
+    pub(super) rtl: bool,
+    pub(super) palette: ToolbarPalette,
+    pub(super) colors: &'a ColorScheme,
+}
+
+fn style_action_button(
+    button: Button,
+    appearance: ActionAppearance,
+    ring: Hsla,
+    shadow: Hsla,
+    enabled: bool,
+) -> Button {
+    let styled = if let Some(border) = appearance.border {
+        let fill = appearance.fill;
+        let foreground = appearance.foreground;
+        button
+            .bg(fill)
+            .text_color(foreground)
+            .border_1()
+            .border_color(border)
+            .when(enabled, |button| {
+                button
+                    .hover(move |style| {
+                        style.bg(fill.blend(foreground.opacity(StateLayer::Hover.opacity())))
+                    })
+                    .active(move |style| {
+                        style.bg(fill.blend(foreground.opacity(StateLayer::Pressed.opacity())))
+                    })
+                    .focus_visible(move |style| style.border_2().border_color(ring))
+            })
+    } else {
+        style_button(
+            button,
+            appearance.fill,
+            appearance.foreground,
+            ring,
+            enabled,
+        )
+    };
+    if appearance.elevation != Elevation::Level0 {
+        styled.shadow(elevation_shadows(appearance.elevation.dp(), 1., shadow))
+    } else {
+        styled
+    }
+}
+
 pub(super) fn render_visible_actions(
-    id: &ElementId,
+    ctx: ActionRenderContext<'_>,
     visible: Vec<(ToolbarAction, FocusHandle)>,
-    first_tab: Option<usize>,
-    action_size: Pixels,
-    palette: ToolbarPalette,
 ) -> Vec<(AnyElement, FocusHandle)> {
     visible
         .into_iter()
         .enumerate()
         .map(|(index, (action, handle))| {
+            let action_id = ElementId::from((ctx.id.clone(), action.id));
             let callback = action.invoke;
-            let selected = action.selected.unwrap_or(false);
-            let fill = if selected {
-                palette.selected_fill
-            } else {
-                palette.surface
-            };
-            let foreground = if !action.enabled {
-                palette.ink.opacity(0.38)
-            } else if selected {
-                palette.selected_ink
-            } else {
-                palette.ink
-            };
-            let button = Button::new((id.clone(), action.id))
+            let inline_label = action.show_label && ctx.horizontal && !action.label.is_empty();
+            let appearance = resolve_action_appearance(
+                action.variant,
+                action.tone,
+                action.selected,
+                action.enabled,
+                ctx.palette,
+                |role| color(ctx.colors.color(role)),
+            );
+            let label = action.label;
+            let button = Button::new(action_id.clone())
                 .track_focus(&handle)
-                .tab_stop(first_tab == Some(index))
-                .accessibility_label(action.label)
+                .tab_stop(ctx.first_tab == Some(index))
+                .accessibility_label(label.clone())
                 .disabled(!action.enabled)
-                .size(action_size)
                 .flex_none()
                 .rounded_full()
-                .child(action.icon.render_inline())
                 .when_some(action.selected, |button, selected| {
                     button.aria_toggled(if selected {
                         gpui::accesskit::Toggled::True
@@ -115,9 +160,53 @@ pub(super) fn render_visible_actions(
                             activate_key(event, window, cx, &*key)
                         })
                 });
+            let button = if inline_label {
+                let icon = div()
+                    .id((action_id.clone(), "icon"))
+                    .test_support()
+                    .role(Role::Group)
+                    .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
+                    .size(px(20.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(action.icon.render_labeled());
+                let text = div()
+                    .id((action_id, "label"))
+                    .test_support()
+                    .role(Role::Group)
+                    .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
+                    .flex_none()
+                    .child(Text::label_large(label).color_override(appearance.foreground));
+                let row = div()
+                    .flex()
+                    .flex_row()
+                    .when(ctx.rtl, Styled::flex_row_reverse)
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .child(icon)
+                    .child(text);
+                button
+                    .h(ctx.action_size)
+                    .min_w(ctx.action_size)
+                    .px(px(16.))
+                    .child(row)
+            } else {
+                button
+                    .size(ctx.action_size)
+                    .child(action.icon.render_inline())
+            };
             (
-                style_button(button, fill, foreground, palette.ring, action.enabled)
-                    .into_any_element(),
+                style_action_button(
+                    button,
+                    appearance,
+                    ctx.palette.ring,
+                    ctx.palette.shadow,
+                    action.enabled,
+                )
+                .into_any_element(),
                 handle,
             )
         })
@@ -140,6 +229,7 @@ pub(super) fn render_overflow_menu(
         let icon = action.icon;
         let item = MenuItem::new(action.id, action.label)
             .disabled(!action.enabled)
+            .tone(action.tone)
             .leading(move || icon.render_overflow());
         let item = if let Some(selected) = action.selected {
             item.checked(selected)

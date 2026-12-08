@@ -1,7 +1,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{AnyElement, App, Hsla, IntoElement, Pixels, Point, Size, Window, px};
-use gpui_material_components::{ControlElevations, FabColor, Icon};
+use gpui_material_components::{ButtonVariant, ControlElevations, FabColor, Icon, SemanticTone};
 use gpui_material_foundation::animate;
 use gpui_material_theme::{ColorRole, Elevation, MotionScheme};
 
@@ -18,11 +18,221 @@ impl ActionIcon {
         }
     }
 
+    pub(super) fn render_labeled(&self) -> AnyElement {
+        match self {
+            Self::Symbol(icon) => Icon::new(*icon).size(px(20.)).into_any_element(),
+            Self::Custom(build) => build(),
+        }
+    }
+
     pub(super) fn render_overflow(&self) -> AnyElement {
         match self {
             Self::Symbol(icon) => Icon::new(*icon).size(px(20.)).into_any_element(),
             Self::Custom(build) => build(),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ActionAppearance {
+    pub(super) fill: Hsla,
+    pub(super) foreground: Hsla,
+    pub(super) border: Option<Hsla>,
+    pub(super) elevation: Elevation,
+}
+
+pub(super) fn resolve_action_appearance(
+    variant: Option<ButtonVariant>,
+    tone: SemanticTone,
+    selected: Option<bool>,
+    enabled: bool,
+    palette: ToolbarPalette,
+    role: impl Fn(ColorRole) -> Hsla,
+) -> ActionAppearance {
+    use ColorRole::*;
+
+    let Some(variant) = variant else {
+        if let Some((tone_role, _, tone_container, tone_on_container)) = tone.roles() {
+            if !enabled {
+                return ActionAppearance {
+                    fill: if selected == Some(true) {
+                        role(OnSurface).opacity(0.12)
+                    } else {
+                        palette.surface
+                    },
+                    foreground: palette.ink.opacity(0.38),
+                    border: None,
+                    elevation: Elevation::Level0,
+                };
+            }
+            return if selected == Some(true) {
+                ActionAppearance {
+                    fill: role(tone_container),
+                    foreground: role(tone_on_container),
+                    border: None,
+                    elevation: Elevation::Level0,
+                }
+            } else {
+                ActionAppearance {
+                    fill: palette.surface,
+                    foreground: role(tone_role),
+                    border: None,
+                    elevation: Elevation::Level0,
+                }
+            };
+        }
+
+        let selected = selected.unwrap_or(false);
+        return ActionAppearance {
+            fill: if selected {
+                palette.selected_fill
+            } else {
+                palette.surface
+            },
+            foreground: if !enabled {
+                palette.ink.opacity(0.38)
+            } else if selected {
+                palette.selected_ink
+            } else {
+                palette.ink
+            },
+            border: None,
+            elevation: Elevation::Level0,
+        };
+    };
+
+    if !enabled {
+        let fill = match (variant, selected) {
+            (ButtonVariant::Filled | ButtonVariant::FilledTonal | ButtonVariant::Elevated, _) => {
+                role(OnSurface).opacity(0.12)
+            }
+            (ButtonVariant::Outlined, Some(_)) => role(OutlineVariant).opacity(0.10),
+            (ButtonVariant::Outlined | ButtonVariant::Text, _) => gpui::transparent_black(),
+        };
+        let border = (variant == ButtonVariant::Outlined && selected != Some(true))
+            .then(|| role(Outline).opacity(0.12));
+        return ActionAppearance {
+            fill,
+            foreground: role(OnSurface).opacity(0.38),
+            border,
+            elevation: Elevation::Level0,
+        };
+    }
+
+    if let Some((tone_role, tone_on_role, tone_container, tone_on_container)) = tone.roles() {
+        return match (variant, selected) {
+            (ButtonVariant::Elevated, Some(true)) => ActionAppearance {
+                fill: role(tone_role),
+                foreground: role(tone_on_role),
+                border: None,
+                elevation: Elevation::Level1,
+            },
+            (ButtonVariant::Elevated, _) => ActionAppearance {
+                fill: role(SurfaceContainerLow),
+                foreground: role(tone_role),
+                border: None,
+                elevation: Elevation::Level1,
+            },
+            (ButtonVariant::Filled, Some(false)) => ActionAppearance {
+                fill: role(SurfaceContainer),
+                foreground: role(tone_role),
+                border: None,
+                elevation: Elevation::Level0,
+            },
+            (ButtonVariant::Filled, _) => ActionAppearance {
+                fill: role(tone_role),
+                foreground: role(tone_on_role),
+                border: None,
+                elevation: Elevation::Level0,
+            },
+            (ButtonVariant::FilledTonal, Some(true)) => ActionAppearance {
+                fill: role(tone_role),
+                foreground: role(tone_on_role),
+                border: None,
+                elevation: Elevation::Level0,
+            },
+            (ButtonVariant::FilledTonal, _) => ActionAppearance {
+                fill: role(tone_container),
+                foreground: role(tone_on_container),
+                border: None,
+                elevation: Elevation::Level0,
+            },
+            (ButtonVariant::Outlined, Some(true)) => ActionAppearance {
+                fill: role(tone_role),
+                foreground: role(tone_on_role),
+                border: None,
+                elevation: Elevation::Level0,
+            },
+            (ButtonVariant::Outlined, _) => ActionAppearance {
+                fill: gpui::transparent_black(),
+                foreground: role(tone_role),
+                border: Some(role(tone_role)),
+                elevation: Elevation::Level0,
+            },
+            (ButtonVariant::Text, _) => ActionAppearance {
+                fill: gpui::transparent_black(),
+                foreground: role(tone_role),
+                border: None,
+                elevation: Elevation::Level0,
+            },
+        };
+    }
+
+    match (variant, selected) {
+        (ButtonVariant::Elevated, Some(true)) => ActionAppearance {
+            fill: role(Primary),
+            foreground: role(OnPrimary),
+            border: None,
+            elevation: Elevation::Level1,
+        },
+        (ButtonVariant::Elevated, _) => ActionAppearance {
+            fill: role(SurfaceContainerLow),
+            foreground: role(Primary),
+            border: None,
+            elevation: Elevation::Level1,
+        },
+        (ButtonVariant::Filled, Some(false)) => ActionAppearance {
+            fill: role(SurfaceContainer),
+            foreground: role(OnSurfaceVariant),
+            border: None,
+            elevation: Elevation::Level0,
+        },
+        (ButtonVariant::Filled, _) => ActionAppearance {
+            fill: role(Primary),
+            foreground: role(OnPrimary),
+            border: None,
+            elevation: Elevation::Level0,
+        },
+        (ButtonVariant::FilledTonal, Some(true)) => ActionAppearance {
+            fill: role(Secondary),
+            foreground: role(OnSecondary),
+            border: None,
+            elevation: Elevation::Level0,
+        },
+        (ButtonVariant::FilledTonal, _) => ActionAppearance {
+            fill: role(SecondaryContainer),
+            foreground: role(OnSecondaryContainer),
+            border: None,
+            elevation: Elevation::Level0,
+        },
+        (ButtonVariant::Outlined, Some(true)) => ActionAppearance {
+            fill: role(InverseSurface),
+            foreground: role(InverseOnSurface),
+            border: None,
+            elevation: Elevation::Level0,
+        },
+        (ButtonVariant::Outlined, _) => ActionAppearance {
+            fill: gpui::transparent_black(),
+            foreground: role(OnSurfaceVariant),
+            border: Some(role(Outline)),
+            elevation: Elevation::Level0,
+        },
+        (ButtonVariant::Text, _) => ActionAppearance {
+            fill: gpui::transparent_black(),
+            foreground: role(Primary),
+            border: None,
+            elevation: Elevation::Level0,
+        },
     }
 }
 

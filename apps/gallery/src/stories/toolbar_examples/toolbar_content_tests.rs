@@ -9,12 +9,12 @@ use gpui_base::{
     test_support::{ElementSnapshot, find},
 };
 use gpui_material::{
-    Button, ButtonColors, ContentArrangement, ControlElevations, FabColor, IconName, LogicalEdges,
-    MaterialRoot, MaterialTheme, TextField, TextFieldState, Toolbar, ToolbarAction, ToolbarColors,
-    ToolbarExitDirection, ToolbarFabPosition, ToolbarFling, ToolbarOrientation, ToolbarPlacement,
-    ToolbarScrollBehavior, ToolbarScrollState,
-    foundation::set_window_material_theme,
-    theme::{CornerShape, CubicBezier, Direction, Elevation, MotionSpec},
+    Button, ButtonColors, ButtonVariant, ContentArrangement, ControlElevations, FabColor, IconName,
+    LogicalEdges, MaterialRoot, MaterialTheme, SemanticTone, TextField, TextFieldState, Toolbar,
+    ToolbarAction, ToolbarColors, ToolbarExitDirection, ToolbarFabPosition, ToolbarFling,
+    ToolbarOrientation, ToolbarPlacement, ToolbarScrollBehavior, ToolbarScrollState,
+    foundation::{color, set_window_material_theme},
+    theme::{ColorRole, CornerShape, CubicBezier, Direction, Elevation, MotionSpec},
 };
 
 const BAR: Hsla = gpui::hsla(0.52, 0.42, 0.42, 1.);
@@ -513,4 +513,267 @@ fn toolbar_action_with_icon_renders_custom_icons_inline_and_in_overflow(cx: &mut
         assert!(find(window, &[], &"custom-beta-icon".into()).is_some());
     })
     .unwrap();
+}
+
+#[gpui::test]
+fn toolbar_action_show_label_renders_pill_wider_than_icon_only_in_ltr_and_rtl(
+    cx: &mut TestAppContext,
+) {
+    struct Preview {
+        orientation: ToolbarOrientation,
+    }
+
+    impl Render for Preview {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(520.)).h(px(320.)).child(
+                Toolbar::new(
+                    "toolbar",
+                    "Labeled pill actions",
+                    [
+                        ToolbarAction::new("edit", "Edit", IconName::Edit),
+                        ToolbarAction::new("publish", "Publish", IconName::Check)
+                            .show_label(true)
+                            .variant(ButtonVariant::Filled),
+                    ],
+                )
+                .placement(ToolbarPlacement::Floating)
+                .orientation(self.orientation),
+            )
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let view = cx.new(|_| Preview {
+            orientation: ToolbarOrientation::Horizontal,
+        });
+        let handle =
+            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
+        (handle, view)
+    });
+    cx.simulate_window_resize(handle.into(), gpui::size(px(600.), px(360.)));
+
+    let icon_id: ElementId = (part("publish"), "icon").into();
+    let label_id: ElementId = (part("publish"), "label").into();
+    let edit_label_id: ElementId = (part("edit"), "label").into();
+
+    // LTR horizontal: icon-only remains 48x48; labeled pill is wider with icon before label.
+    direction(handle, Direction::Ltr, cx);
+    frame(handle, cx);
+    let edit_bounds = lookup(handle, part("edit"), cx).bounds();
+    let publish_bounds = lookup(handle, part("publish"), cx).bounds();
+    let icon_bounds = lookup(handle, icon_id.clone(), cx).bounds();
+    let label_bounds = lookup(handle, label_id.clone(), cx).bounds();
+    assert_eq!(edit_bounds.size.width, px(48.));
+    assert_eq!(edit_bounds.size.height, px(48.));
+    assert!(publish_bounds.size.width > px(48.));
+    assert_eq!(publish_bounds.size.height, px(48.));
+    assert!(label_bounds.size.width > px(0.));
+    assert!(icon_bounds.right() <= label_bounds.left());
+    cx.update_window(handle.into(), |_, window, _| {
+        assert!(observed(window, edit_label_id.clone()).is_none());
+    })
+    .unwrap();
+
+    // RTL horizontal: pill stays wider than 48px and flips icon/label visual order.
+    direction(handle, Direction::Rtl, cx);
+    frame(handle, cx);
+    let rtl_publish = lookup(handle, part("publish"), cx).bounds();
+    let rtl_icon = lookup(handle, icon_id.clone(), cx).bounds();
+    let rtl_label = lookup(handle, label_id.clone(), cx).bounds();
+    assert!(rtl_publish.size.width > px(48.));
+    assert_eq!(rtl_publish.size.height, px(48.));
+    assert!(rtl_label.right() <= rtl_icon.left());
+
+    // Vertical toolbar keeps compact square accessible layout even when show_label is true.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.orientation = ToolbarOrientation::Vertical;
+            cx.notify();
+        });
+    });
+    direction(handle, Direction::Ltr, cx);
+    frame(handle, cx);
+    let vertical_publish = lookup(handle, part("publish"), cx);
+    assert_eq!(vertical_publish.bounds().size.width, px(48.));
+    assert_eq!(vertical_publish.bounds().size.height, px(48.));
+    assert_eq!(vertical_publish.label(), Some("Publish"));
+    cx.update_window(handle.into(), |_, window, _| {
+        assert!(observed(window, label_id).is_none());
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
+    cx: &mut TestAppContext,
+) {
+    use std::{cell::Cell, rc::Rc};
+
+    use gpui_material::test::TestWindowExt as _;
+
+    struct Preview {
+        expanded: bool,
+        saves: Rc<Cell<usize>>,
+        deletes: Rc<Cell<usize>>,
+        locked: Rc<Cell<usize>>,
+        purges: Rc<Cell<usize>>,
+    }
+
+    impl Render for Preview {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let saves = self.saves.clone();
+            let deletes = self.deletes.clone();
+            let locked = self.locked.clone();
+            let purges = self.purges.clone();
+            div().w(px(640.)).h(px(320.)).child(
+                Toolbar::new(
+                    "toolbar",
+                    "Styled actions",
+                    [
+                        ToolbarAction::new("save", "Save", IconName::Check)
+                            .show_label(true)
+                            .variant(ButtonVariant::Filled)
+                            .on_activate(move |_, _| saves.set(saves.get() + 1)),
+                        ToolbarAction::new("delete", "Delete", IconName::Close)
+                            .show_label(true)
+                            .variant(ButtonVariant::Filled)
+                            .tone(SemanticTone::Danger)
+                            .on_activate(move |_, _| deletes.set(deletes.get() + 1)),
+                        ToolbarAction::new("outline", "Share", IconName::ArrowForward)
+                            .show_label(true)
+                            .variant(ButtonVariant::Outlined),
+                        ToolbarAction::new("elevated", "Boost", IconName::Favorite)
+                            .show_label(true)
+                            .variant(ButtonVariant::Elevated),
+                        ToolbarAction::new("locked", "Locked", IconName::VisibilityOff)
+                            .show_label(true)
+                            .variant(ButtonVariant::Filled)
+                            .disabled(true)
+                            .on_activate(move |_, _| locked.set(locked.get() + 1)),
+                        ToolbarAction::new("archive", "Archive", IconName::Archive).secondary(true),
+                        ToolbarAction::new("purge", "Purge", IconName::Error)
+                            .secondary(true)
+                            .selected(true)
+                            .tone(SemanticTone::Danger)
+                            .on_activate(move |_, _| purges.set(purges.get() + 1)),
+                    ],
+                )
+                .placement(ToolbarPlacement::Docked)
+                .expanded(self.expanded)
+                .overflow_label("More actions"),
+            )
+        }
+    }
+
+    let saves = Rc::new(Cell::new(0));
+    let deletes = Rc::new(Cell::new(0));
+    let locked = Rc::new(Cell::new(0));
+    let purges = Rc::new(Cell::new(0));
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let view = cx.new(|_| Preview {
+            expanded: true,
+            saves: saves.clone(),
+            deletes: deletes.clone(),
+            locked: locked.clone(),
+            purges: purges.clone(),
+        });
+        let handle =
+            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
+        (handle, view)
+    });
+    cx.simulate_window_resize(handle.into(), gpui::size(px(720.), px(360.)));
+    frame(handle, cx);
+
+    let theme = MaterialTheme::default();
+    let primary = color(theme.colors.color(ColorRole::Primary));
+    let error = color(theme.colors.color(ColorRole::Error));
+    let error_container = color(theme.colors.color(ColorRole::ErrorContainer));
+    let outline = color(theme.colors.color(ColorRole::Outline));
+    let surface_low = color(theme.colors.color(ColorRole::SurfaceContainerLow));
+
+    // Verify Filled (default & Danger), Outlined border, and Elevated fill paint expected theme roles.
+    cx.update_window(handle.into(), |_, window, _| {
+        let quads = crate::painted_quads(window);
+        assert!(
+            quads
+                .iter()
+                .any(|quad| quad.background.as_solid() == Some(primary)),
+            "expected Filled default action to paint Primary container"
+        );
+        assert!(
+            quads
+                .iter()
+                .any(|quad| quad.background.as_solid() == Some(error)),
+            "expected Filled Danger action to paint Error container"
+        );
+        assert!(
+            quads.iter().any(|quad| quad.border_color == outline),
+            "expected Outlined action to paint Outline border"
+        );
+        assert!(
+            quads
+                .iter()
+                .any(|quad| quad.background.as_solid() == Some(surface_low)),
+            "expected Elevated action to paint SurfaceContainerLow container"
+        );
+    })
+    .unwrap();
+
+    // Pointer click activates enabled labeled pill and ignores disabled pill.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.activate_window();
+        window.click(part("save"), cx);
+        window.click(part("locked"), cx);
+    })
+    .unwrap();
+    assert_eq!(saves.get(), 1);
+    assert_eq!(locked.get(), 0);
+
+    // Roving keyboard navigation focuses "save", moves right to "delete", and Enter activates "delete".
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.blur(cx);
+        window.focus_next(cx);
+        window.render_frame(cx);
+        assert_eq!(window.find(part("save")).focused(), Some(true));
+        window.press("right", cx);
+        assert_eq!(window.find(part("delete")).focused(), Some(true));
+        window.press("enter", cx);
+    })
+    .unwrap();
+    assert_eq!(deletes.get(), 1);
+
+    // Collapse toolbar so secondary Danger action moves into overflow menu with forwarded tone.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.expanded = false;
+            cx.notify();
+        });
+    });
+    frame(handle, cx);
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        assert!(observed(window, part("purge")).is_none());
+        window.click(part("overflow"), cx);
+    })
+    .unwrap();
+    frame(handle, cx);
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        assert!(window.try_find("purge").is_some());
+        let quads = crate::painted_quads(window);
+        assert!(
+            quads
+                .iter()
+                .any(|quad| quad.background.as_solid() == Some(error_container)),
+            "expected overflow MenuItem to receive SemanticTone::Danger (ErrorContainer for checked row)"
+        );
+        window.click("purge", cx);
+    })
+    .unwrap();
+    assert_eq!(purges.get(), 1);
 }

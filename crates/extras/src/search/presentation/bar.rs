@@ -1,17 +1,21 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, Size,
-    StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point,
-    prelude::FluentBuilder, px,
+    Anchor, AnyElement, App, ElementId, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
+    Size, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point,
+    prelude::FluentBuilder, px, transparent_black,
 };
 use gpui_base::{Dialog, FocusTrapElement, Popup, Positioner, TestSupportExt};
 use gpui_material_components::{
-    ButtonVariant, ControlSize, Icon, IconName, button_composition::ButtonPart,
+    ButtonVariant, ControlSize, Icon, IconName, TextField, TextFieldState,
+    button_composition::ButtonPart,
 };
-use gpui_material_foundation::{Scrim, ThemeScope, current_material_theme, logical_anchor};
-use gpui_material_theme::Direction;
+use gpui_material_foundation::{
+    FOCUS_RING_WIDTH, FocusRingPlacement, Scrim, Shape, Surface, ThemeScope, color,
+    current_material_theme, logical_anchor,
+};
+use gpui_material_theme::{ColorRole, CornerShape, Direction, LogicalEdges};
 
 use super::{
     SearchMotion, SearchScrim, SearchStyle, SearchView, SearchViewVariant, length, valid_dimension,
@@ -19,11 +23,32 @@ use super::{
 };
 use crate::search::{SearchScrollState, SearchState, SearchValue};
 
-/// A Material search entry that can occupy the existing AppBar search slot.
+type InlineInputBuilder = Box<dyn FnOnce(TextField) -> AnyElement>;
+
+struct InlineSearchBar {
+    label: SharedString,
+    input: Entity<TextFieldState>,
+    placeholder: Option<SharedString>,
+    focused_width: Option<Pixels>,
+    style: SearchStyle,
+    clear_button: bool,
+    disabled: bool,
+    configure_input: Option<InlineInputBuilder>,
+}
+
+#[allow(clippy::large_enum_variant)]
+enum SearchBarMode {
+    Overlay(SearchView),
+    Inline(InlineSearchBar),
+}
+
+/// A Material search entry that can occupy the existing AppBar search slot,
+/// either as a collapsed trigger opening a [`SearchView`] overlay ([`SearchBar::new`])
+/// or as a direct inline pill text input ([`SearchBar::inline`]).
 #[derive(IntoElement)]
 pub struct SearchBar {
     id: ElementId,
-    view: SearchView,
+    mode: SearchBarMode,
     collapsed_width: Option<Pixels>,
     leading: Option<AnyElement>,
     trailing: Option<AnyElement>,
@@ -42,7 +67,11 @@ impl SearchBar {
     ) -> Self {
         let id = id.into();
         Self {
-            view: SearchView::new((id.clone(), "search-view"), label, state),
+            mode: SearchBarMode::Overlay(SearchView::new(
+                (id.clone(), "search-view"),
+                label,
+                state,
+            )),
             id,
             collapsed_width: None,
             leading: None,
@@ -54,13 +83,52 @@ impl SearchBar {
         }
     }
 
+    /// Creates a direct inline pill search bar backed by a caller-owned [`TextFieldState`].
+    ///
+    /// Unlike [`SearchBar::new`], inline mode renders an editable Material 3 pill input directly
+    /// in place without opening a [`SearchView`] overlay, while still supporting [`Self::leading`],
+    /// [`Self::trailing`], [`Self::widths`], [`Self::style`], [`Self::track_focus`], and scroll
+    /// behavior.
+    pub fn inline(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        input: &Entity<TextFieldState>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            mode: SearchBarMode::Inline(InlineSearchBar {
+                label: label.into(),
+                input: input.clone(),
+                placeholder: None,
+                focused_width: None,
+                style: SearchStyle::default(),
+                clear_button: false,
+                disabled: false,
+                configure_input: None,
+            }),
+            collapsed_width: None,
+            leading: None,
+            trailing: None,
+            trigger_content: None,
+            track_focus: None,
+            scroll: None,
+            linked_scroll: None,
+        }
+    }
+
     /// Sets the expanded search view's presentation variant (`Docked`, `FullScreen`, or `FullScreenContained`).
+    ///
+    /// Applies to [`SearchBar::new`]; ignored in [`SearchBar::inline`] mode.
     pub fn variant(mut self, variant: SearchViewVariant) -> Self {
-        self.view.variant = variant;
+        if let SearchBarMode::Overlay(view) = &mut self.mode {
+            view.variant = variant;
+        }
         self
     }
 
     /// Sets localized accessibility and status labels for closing, loading, empty results, and idle prompt.
+    ///
+    /// Applies to [`SearchBar::new`]; ignored in [`SearchBar::inline`] mode.
     pub fn labels(
         mut self,
         close: impl Into<SharedString>,
@@ -68,56 +136,131 @@ impl SearchBar {
         empty: impl Into<SharedString>,
         prompt: impl Into<SharedString>,
     ) -> Self {
-        self.view = self
-            .view
-            .labels(close.into(), loading.into(), empty.into(), prompt.into());
+        if let SearchBarMode::Overlay(view) = self.mode {
+            self.mode = SearchBarMode::Overlay(view.labels(
+                close.into(),
+                loading.into(),
+                empty.into(),
+                prompt.into(),
+            ));
+        }
         self
     }
 
-    /// Applies explicit widths to the trigger and its focused editor.
+    /// Applies explicit widths to the bar when unfocused (`collapsed`) and focused (`focused`).
+    ///
+    /// In [`SearchBar::inline`] mode, omitting widths fills available container width cleanly.
     pub fn widths(mut self, collapsed: Pixels, focused: Pixels) -> Self {
         self.collapsed_width = valid_dimension(collapsed);
-        self.view.focused_width = valid_dimension(focused);
+        let focused = valid_dimension(focused);
+        match &mut self.mode {
+            SearchBarMode::Overlay(view) => view.focused_width = focused,
+            SearchBarMode::Inline(inline) => inline.focused_width = focused,
+        }
         self
     }
 
-    /// Places a leading slot element before the search trigger button.
+    /// Places a leading slot element at the logical start of the search bar.
+    ///
+    /// In [`SearchBar::inline`] mode, omitting this slot renders a default decorative
+    /// [`IconName::Search`] icon inside the pill.
     pub fn leading(mut self, element: impl IntoElement) -> Self {
         self.leading = Some(element.into_any_element());
         self
     }
 
-    /// Places a trailing slot element after the search trigger button.
+    /// Places a trailing slot element at the logical end of the search bar.
     pub fn trailing(mut self, element: impl IntoElement) -> Self {
         self.trailing = Some(element.into_any_element());
         self
     }
 
     /// Replaces the visible content inside the trigger button while retaining its accessible label.
+    ///
+    /// Applies to [`SearchBar::new`]; ignored in [`SearchBar::inline`] mode.
     pub fn trigger_content(mut self, element: impl IntoElement) -> Self {
         self.trigger_content = Some(element.into_any_element());
         self
     }
 
-    /// Applies visual style overrides to both the trigger and the expanded search view.
+    /// Applies visual style overrides to the search bar and any expanded search view.
     pub fn style(mut self, style: SearchStyle) -> Self {
-        self.view.style = style;
+        match &mut self.mode {
+            SearchBarMode::Overlay(view) => view.style = style,
+            SearchBarMode::Inline(inline) => inline.style = style,
+        }
         self
     }
 
     /// Configures expand and collapse animation durations.
+    ///
+    /// Applies to [`SearchBar::new`]; ignored in [`SearchBar::inline`] mode.
     pub fn motion(mut self, motion: SearchMotion) -> Self {
-        self.view.motion = motion;
+        if let SearchBarMode::Overlay(view) = &mut self.mode {
+            view.motion = motion;
+        }
         self
     }
 
     /// Customizes the inner [`SearchView`] directly via a builder closure.
+    ///
+    /// Applies to [`SearchBar::new`]; ignored in [`SearchBar::inline`] mode.
     pub fn expanded_view(mut self, configure: impl FnOnce(SearchView) -> SearchView) -> Self {
-        self.view = configure(self.view);
+        if let SearchBarMode::Overlay(view) = self.mode {
+            self.mode = SearchBarMode::Overlay(configure(view));
+        }
         self
     }
 
-    /// Connects a [`SearchScrollState`] to hide and reveal the collapsed bar on scroll.
+    /// Sets the placeholder text displayed in [`SearchBar::inline`] mode when the editor is empty.
+    ///
+    /// When omitted, inline mode falls back to the [`TextFieldState`]'s placeholder or the
+    /// constructor `label`. Ignored in [`SearchBar::new`] mode.
+    pub fn placeholder(mut self, text: impl Into<SharedString>) -> Self {
+        if let SearchBarMode::Inline(inline) = &mut self.mode {
+            inline.placeholder = Some(text.into());
+        }
+        self
+    }
+
+    /// Shows a Material clear icon button inside a [`SearchBar::inline`] pill whenever the editor
+    /// is editable and non-empty. Ignored in [`SearchBar::new`] mode.
+    pub fn clear_button(mut self, show: bool) -> Self {
+        if let SearchBarMode::Inline(inline) = &mut self.mode {
+            inline.clear_button = show;
+        }
+        self
+    }
+
+    /// Disables editing and pointer/keyboard interaction in [`SearchBar::inline`] mode.
+    ///
+    /// Ignored in [`SearchBar::new`] mode.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        if let SearchBarMode::Inline(inline) = &mut self.mode {
+            inline.disabled = disabled;
+        }
+        self
+    }
+
+    /// Customizes the inner [`TextField`] directly. Keep the provided field in the returned element.
+    pub fn input<E: IntoElement + 'static>(
+        mut self,
+        build: impl FnOnce(TextField) -> E + 'static,
+    ) -> Self {
+        match self.mode {
+            SearchBarMode::Overlay(view) => {
+                self.mode = SearchBarMode::Overlay(view.input(build));
+            }
+            SearchBarMode::Inline(mut inline) => {
+                inline.configure_input =
+                    Some(Box::new(move |field| build(field).into_any_element()));
+                self.mode = SearchBarMode::Inline(inline);
+            }
+        }
+        self
+    }
+
+    /// Connects a [`SearchScrollState`] to hide and reveal the search bar on scroll.
     pub fn scroll_behavior(mut self, state: &Entity<SearchScrollState>) -> Self {
         self.scroll = Some(state.clone());
         self
@@ -129,7 +272,10 @@ impl SearchBar {
         self
     }
 
-    /// Attaches a caller-owned focus handle to the search bar trigger button.
+    /// Attaches a caller-owned focus handle to the search bar.
+    ///
+    /// In [`SearchBar::new`] mode this binds the trigger button; in [`SearchBar::inline`] mode
+    /// it tracks focus on the inline container and delegates direct focus to the underlying editor.
     pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
         self.track_focus = Some(focus.clone());
         self
@@ -138,109 +284,393 @@ impl SearchBar {
 
 impl RenderOnce for SearchBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let mut view = self.view;
-        let state = view.state.clone();
-        if state.read(cx).is_animating()
-            && state.update(cx, |model, cx| model.sample_animation(window, cx))
-            && window.is_visible()
-        {
-            window.request_animation_frame();
+        match self.mode {
+            SearchBarMode::Overlay(view) => render_overlay_bar(
+                self.id,
+                view,
+                self.collapsed_width,
+                self.leading,
+                self.trailing,
+                self.trigger_content,
+                self.track_focus,
+                self.scroll,
+                self.linked_scroll,
+                window,
+                cx,
+            ),
+            SearchBarMode::Inline(inline) => render_inline_bar(
+                self.id,
+                inline,
+                self.collapsed_width,
+                self.leading,
+                self.trailing,
+                self.track_focus,
+                self.scroll,
+                self.linked_scroll,
+                window,
+                cx,
+            ),
         }
-        view.sampled_in_bar = true;
-        let model = state.read(cx);
-        let focus = self.track_focus.unwrap_or_else(|| model.trigger.clone());
-        let scope = model.scope.clone();
-        let visible = model.presented();
-        let focused = focus.is_focused(window);
-        let progress = model.progress();
-        let label = if model.query.is_empty() {
-            view.label.clone()
-        } else {
-            model.query.clone()
-        };
-        let theme = current_material_theme(window, cx);
-        let direction = theme.layout.direction;
-        let default_height = px(theme.layout.density.interactive_size(56.));
-        let viewport = window.viewport_size();
-        let size_limit = (viewport.width - px(16.)).max(px(1.));
-        let width = match (self.collapsed_width, view.focused_width) {
-            (Some(rest), Some(active)) if visible => Some(rest + (active - rest) * progress),
-            (_, Some(active)) if focused => Some(active),
-            (rest, _) => rest,
-        };
-        let id: ElementId = (self.id.clone(), "search-trigger").into();
-        let button = match width {
-            Some(width) => ButtonPart::new(id, label, width.min(size_limit)),
-            None => ButtonPart::intrinsic(id, label),
-        };
-        let open = state.clone();
-        let trigger_focus = focus.clone();
-        let motion = view.motion;
-        let button = button
-            .track_focus(&focus)
-            .size(ControlSize::Medium)
-            .variant(ButtonVariant::FilledTonal)
-            .leading_icon(Icon::new(IconName::Search))
-            .when_some(view.style.trigger_shapes, ButtonPart::shapes)
-            .when_some(view.style.trigger_colors, ButtonPart::colors)
-            .when_some(self.trigger_content, ButtonPart::content)
-            .on_activate(move |window, cx| {
-                trigger_focus.focus(window, cx);
-                open.update(cx, |state, cx| {
-                    state.animate_to(SearchValue::Expanded, motion.expand, window, cx)
-                });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_overlay_bar(
+    id: ElementId,
+    mut view: SearchView,
+    collapsed_width: Option<Pixels>,
+    leading: Option<AnyElement>,
+    trailing: Option<AnyElement>,
+    trigger_content: Option<AnyElement>,
+    track_focus: Option<FocusHandle>,
+    scroll: Option<Entity<SearchScrollState>>,
+    linked_scroll: Option<ScrollHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let state = view.state.clone();
+    if state.read(cx).is_animating()
+        && state.update(cx, |model, cx| model.sample_animation(window, cx))
+        && window.is_visible()
+    {
+        window.request_animation_frame();
+    }
+    view.sampled_in_bar = true;
+    let model = state.read(cx);
+    let focus = track_focus.unwrap_or_else(|| model.trigger.clone());
+    let scope = model.scope.clone();
+    let visible = model.presented();
+    let focused = focus.is_focused(window);
+    let progress = model.progress();
+    let label = if model.query.is_empty() {
+        view.label.clone()
+    } else {
+        model.query.clone()
+    };
+    let theme = current_material_theme(window, cx);
+    let direction = theme.layout.direction;
+    let default_height = px(theme.layout.density.interactive_size(56.));
+    let viewport = window.viewport_size();
+    let size_limit = (viewport.width - px(16.)).max(px(1.));
+    let width = match (collapsed_width, view.focused_width) {
+        (Some(rest), Some(active)) if visible => Some(rest + (active - rest) * progress),
+        (_, Some(active)) if focused => Some(active),
+        (rest, _) => rest,
+    };
+    let trigger_id: ElementId = (id.clone(), "search-trigger").into();
+    let button = match width {
+        Some(width) => ButtonPart::new(trigger_id, label, width.min(size_limit)),
+        None => ButtonPart::intrinsic(trigger_id, label),
+    };
+    let open = state.clone();
+    let trigger_focus = focus.clone();
+    let motion = view.motion;
+    let button = button
+        .track_focus(&focus)
+        .size(ControlSize::Medium)
+        .variant(ButtonVariant::FilledTonal)
+        .leading_icon(Icon::new(IconName::Search))
+        .when_some(view.style.trigger_shapes, ButtonPart::shapes)
+        .when_some(view.style.trigger_colors, ButtonPart::colors)
+        .when_some(trigger_content, ButtonPart::content)
+        .on_activate(move |window, cx| {
+            trigger_focus.focus(window, cx);
+            open.update(cx, |state, cx| {
+                state.animate_to(SearchValue::Expanded, motion.expand, window, cx)
             });
-        let trigger = div()
-            .id((self.id.clone(), "trigger-slots"))
+        });
+    let trigger = div()
+        .id((id.clone(), "trigger-slots"))
+        .flex()
+        .items_center()
+        .gap_2()
+        .when(direction == Direction::Rtl, Styled::flex_row_reverse)
+        .children(leading.map(|element| div().id((id.clone(), "leading")).child(element)))
+        .child(button)
+        .children(trailing.map(|element| div().id((id.clone(), "trailing")).child(element)));
+
+    if !visible {
+        return match scroll {
+            Some(scroll) => scroll_trigger(
+                id,
+                trigger,
+                scroll,
+                linked_scroll,
+                default_height,
+                focused,
+                window,
+                cx,
+            ),
+            None => trigger.into_any_element(),
+        };
+    }
+    if let Some(scroll) = scroll {
+        scroll.update(cx, |scroll, _| {
+            scroll.measure(
+                linked_scroll.as_ref().map(|handle| -handle.offset().y),
+                default_height,
+                true,
+            );
+        });
+    }
+
+    match view.variant {
+        SearchViewVariant::Docked => render_docked_overlay(
+            id, trigger, view, state, scope, direction, viewport, progress, window, cx,
+        ),
+        SearchViewVariant::FullScreen | SearchViewVariant::FullScreenContained => {
+            render_fullscreen_overlay(id, trigger, view, state, scope, progress, window, cx)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_inline_bar(
+    id: ElementId,
+    inline: InlineSearchBar,
+    collapsed_width: Option<Pixels>,
+    leading: Option<AnyElement>,
+    trailing: Option<AnyElement>,
+    track_focus: Option<FocusHandle>,
+    scroll: Option<Entity<SearchScrollState>>,
+    linked_scroll: Option<ScrollHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let theme = current_material_theme(window, cx).clone();
+    let direction = theme.layout.direction;
+    let pill_height = px(theme.layout.density.interactive_size(56.));
+    let viewport = window.viewport_size();
+    let size_limit = (viewport.width - px(16.)).max(px(1.));
+
+    let (editor_focus, state_disabled, state_placeholder) = {
+        let state = inline.input.read(cx);
+        let presentation = state.presentation();
+        (
+            state.focus_handle(cx),
+            presentation.is_disabled(),
+            presentation.placeholder().clone(),
+        )
+    };
+    let disabled = inline.disabled || state_disabled;
+    let container_focus = track_focus.filter(|focus| *focus != editor_focus);
+    if let Some(focus) = &container_focus
+        && !disabled
+        && focus.is_focused(window)
+        && !editor_focus.is_focused(window)
+    {
+        let target = editor_focus.clone();
+        window.defer(cx, move |window, cx| {
+            target.focus(window, cx);
+        });
+    }
+
+    let editor_focused = !disabled && editor_focus.is_focused(window);
+    let bar_focused = editor_focused
+        || (!disabled
+            && container_focus
+                .as_ref()
+                .is_some_and(|focus| focus.contains_focused(window, cx)));
+
+    let width = match (collapsed_width, inline.focused_width) {
+        (_, Some(active)) if editor_focused => Some(active),
+        (rest, _) => rest,
+    };
+
+    let pill_shape = inline.style.shape.unwrap_or(CornerShape::Full);
+    let slot_color = if disabled {
+        color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38)
+    } else {
+        inline
+            .style
+            .content
+            .unwrap_or_else(|| color(theme.colors.color(ColorRole::OnSurfaceVariant)))
+    };
+
+    let mut field_colors = inline.style.input_colors.unwrap_or_default();
+    if field_colors.unfocused.container.is_none() {
+        field_colors.unfocused.container = Some(transparent_black());
+    }
+    if field_colors.focused.container.is_none() {
+        field_colors.focused.container = Some(transparent_black());
+    }
+    if field_colors.disabled.container.is_none() {
+        field_colors.disabled.container = Some(transparent_black());
+    }
+    if field_colors.invalid.container.is_none() {
+        field_colors.invalid.container = Some(transparent_black());
+    }
+    if let Some(content) = inline.style.content {
+        if field_colors.unfocused.text.is_none() {
+            field_colors.unfocused.text = Some(content);
+        }
+        if field_colors.focused.text.is_none() {
+            field_colors.focused.text = Some(content);
+        }
+    }
+
+    let placeholder_hint = inline
+        .placeholder
+        .or_else(|| state_placeholder.is_empty().then(|| inline.label.clone()))
+        .filter(|hint| !hint.is_empty());
+
+    let mut field = TextField::filled((id.clone(), "inline-input"), inline.label, &inline.input)
+        .show_label(false)
+        .clearable(inline.clear_button)
+        .disabled(inline.disabled)
+        .min_height(px(0.))
+        .content_padding(LogicalEdges::symmetric(0., 4.))
+        .indicator_width(px(0.), px(0.))
+        .colors(field_colors);
+
+    if let Some(hint) = placeholder_hint {
+        let hint_view = div()
+            .w_full()
+            .overflow_hidden()
+            .whitespace_nowrap()
+            .text_ellipsis()
+            .child(hint.clone());
+        field = field.placeholder_content(hint, hint_view);
+    }
+
+    let field = match inline.configure_input {
+        Some(builder) => builder(field),
+        None => field.into_any_element(),
+    };
+
+    let leading_slot = match leading {
+        Some(element) => div()
+            .id((id.clone(), "leading"))
+            .test_support()
+            .flex_none()
             .flex()
             .items_center()
-            .gap_2()
-            .when(direction == Direction::Rtl, Styled::flex_row_reverse)
-            .children(
-                self.leading
-                    .map(|element| div().id((self.id.clone(), "leading")).child(element)),
-            )
-            .child(button)
-            .children(
-                self.trailing
-                    .map(|element| div().id((self.id.clone(), "trailing")).child(element)),
-            );
+            .justify_center()
+            .text_color(slot_color)
+            .child(element),
+        None => div()
+            .id((id.clone(), "leading"))
+            .test_support()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(slot_color)
+            .when(!disabled, |slot| {
+                let focus = editor_focus.clone();
+                slot.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    focus.focus(window, cx);
+                })
+            })
+            .child(Icon::new(IconName::Search).size(px(24.))),
+    };
 
-        if !visible {
-            return match self.scroll {
-                Some(scroll) => scroll_trigger(
-                    self.id,
-                    trigger,
-                    scroll,
-                    self.linked_scroll,
-                    default_height,
-                    focused,
-                    window,
-                    cx,
-                ),
-                None => trigger.into_any_element(),
-            };
-        }
-        if let Some(scroll) = self.scroll {
-            scroll.update(cx, |scroll, _| {
-                scroll.measure(
-                    self.linked_scroll.as_ref().map(|handle| -handle.offset().y),
-                    default_height,
-                    true,
-                );
-            });
-        }
+    let focus_ring = editor_focused.then(|| {
+        let keyboard_focus = window.last_input_was_keyboard();
+        let ring_color = if keyboard_focus {
+            color(theme.colors.color(ColorRole::Secondary))
+        } else {
+            inline
+                .style
+                .input_colors
+                .and_then(|colors| colors.focused.indicator)
+                .unwrap_or_else(|| color(theme.colors.color(ColorRole::Primary)))
+        };
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let Some(shape) = Shape::rounded(bounds, pill_shape, direction) else {
+                    return;
+                };
+                if keyboard_focus {
+                    if let Some(path) =
+                        shape.focus_ring_path(FOCUS_RING_WIDTH, FocusRingPlacement::Outer)
+                    {
+                        window.paint_path(path, ring_color);
+                    }
+                } else if let Some(path) = shape.stroke_path_outset(px(2.), px(-1.)) {
+                    window.paint_path(path, ring_color);
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+    });
 
-        match view.variant {
-            SearchViewVariant::Docked => render_docked_overlay(
-                self.id, trigger, view, state, scope, direction, viewport, progress, window, cx,
-            ),
-            SearchViewVariant::FullScreen | SearchViewVariant::FullScreenContained => {
-                render_fullscreen_overlay(
-                    self.id, trigger, view, state, scope, progress, window, cx,
-                )
-            }
-        }
+    let pill = Surface::new(ColorRole::SurfaceContainerHigh)
+        .shape(pill_shape)
+        .when_some(inline.style.container, Surface::container_color)
+        .when_some(inline.style.content, Surface::content_color)
+        .when_some(inline.style.tonal_elevation, Surface::tonal_elevation)
+        .when_some(inline.style.shadow_elevation, Surface::shadow_elevation)
+        .relative()
+        .w_full()
+        .min_w_0()
+        .min_h(pill_height)
+        .px(px(16.))
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .when(direction == Direction::Rtl, Styled::flex_row_reverse)
+        .child(leading_slot)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .min_h(pill_height)
+                .flex()
+                .items_center()
+                .when(!disabled, |slot| {
+                    let focus = editor_focus.clone();
+                    slot.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        if !window.default_prevented() && !focus.is_focused(window) {
+                            focus.focus(window, cx);
+                        }
+                    })
+                })
+                .child(field),
+        )
+        .children(trailing.map(|element| {
+            div()
+                .id((id.clone(), "trailing"))
+                .test_support()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(slot_color)
+                .child(element)
+        }))
+        .children(focus_ring);
+
+    let bar = div()
+        .id((id.clone(), "inline-bar"))
+        .test_support()
+        .min_w_0()
+        .when_else(
+            width.is_some(),
+            |bar| bar.w(width.unwrap().min(size_limit)),
+            Styled::w_full,
+        )
+        .when(!disabled, |bar| {
+            bar.when_some(container_focus, |bar, focus| {
+                bar.track_focus(&focus).tab_stop(false)
+            })
+        })
+        .child(pill);
+
+    match scroll {
+        Some(scroll) => scroll_trigger(
+            id,
+            bar,
+            scroll,
+            linked_scroll,
+            pill_height,
+            bar_focused,
+            window,
+            cx,
+        ),
+        None => bar.into_any_element(),
     }
 }
 

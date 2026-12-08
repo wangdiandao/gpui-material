@@ -660,3 +660,98 @@ fn search_bar_track_focus_and_view_keyboard_navigation(cx: &mut TestAppContext) 
         );
     });
 }
+
+#[gpui::test]
+fn inline_search_bar_scroll_behavior_and_enter_submit(cx: &mut TestAppContext) {
+    use gpui::Focusable as _;
+    use gpui_material::TextFieldEvent;
+
+    struct InlineScrollHarness {
+        input: Entity<TextFieldState>,
+        bar_scroll: Entity<SearchScrollState>,
+        linked_scroll: ScrollHandle,
+        submitted: Vec<SharedString>,
+        _subscription: Subscription,
+    }
+
+    impl Render for InlineScrollHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(360.)).child(
+                SearchBar::inline("inline-scroll-bar", "Inline filter", &self.input)
+                    .clear_button(true)
+                    .scroll_behavior(&self.bar_scroll)
+                    .track_scroll(&self.linked_scroll),
+            )
+        }
+    }
+
+    cx.update(crate::init_gallery);
+    let mut harness = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        window.activate_window();
+        let view = cx.new(|cx: &mut Context<InlineScrollHarness>| {
+            let input =
+                cx.new(|cx| TextFieldState::new(window, cx).placeholder("State placeholder"));
+            let subscription = cx.subscribe(&input, |this, input, event, cx| {
+                if matches!(
+                    event,
+                    TextFieldEvent::PressEnter {
+                        secondary: false,
+                        shift: false
+                    }
+                ) {
+                    this.submitted.push(input.read(cx).value());
+                    cx.notify();
+                }
+            });
+            InlineScrollHarness {
+                input,
+                bar_scroll: cx.new(|_| SearchScrollState::new()),
+                linked_scroll: ScrollHandle::new(),
+                submitted: Vec::new(),
+                _subscription: subscription,
+            }
+        });
+        harness = Some(view.clone());
+        gpui_base::Root::new(view, window, cx)
+    });
+    let harness = harness.unwrap();
+    draw(cx);
+
+    let scroll_id: ElementId = (ElementId::from("inline-scroll-bar"), "search-scroll").into();
+    let initial_height = bounds(cx, scroll_id.clone()).size.height;
+    assert!(initial_height >= px(48.));
+
+    // Scrolling forward hides the unfocused inline bar.
+    cx.update(|_, cx| {
+        harness
+            .read(cx)
+            .linked_scroll
+            .set_offset(point(px(0.), px(-96.)));
+    });
+    draw(cx);
+    assert_eq!(bounds(cx, scroll_id.clone()).size.height, px(0.));
+
+    // Focusing the inline input holds the bar open and accepts Enter submission.
+    cx.update(|window, cx| {
+        harness
+            .read(cx)
+            .input
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
+    });
+    draw(cx);
+    assert_eq!(bounds(cx, scroll_id).size.height, initial_height);
+
+    cx.simulate_input("https://gpui.rs");
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    cx.update(|_, cx| {
+        assert_eq!(harness.read(cx).input.read(cx).value(), "https://gpui.rs");
+        assert_eq!(
+            harness.read(cx).submitted,
+            vec![SharedString::from("https://gpui.rs")]
+        );
+    });
+}

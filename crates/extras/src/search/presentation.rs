@@ -29,21 +29,23 @@ pub struct SearchStyle {
     pub trigger_colors: Option<ButtonColors>,
     /// Corner shape overrides for the collapsed [`SearchBar`] trigger button.
     pub trigger_shapes: Option<ControlShapes>,
-    /// Color overrides for the expanded search input [`gpui_material_components::TextField`].
+    /// Color overrides for the expanded [`SearchView`] or [`SearchBar::inline`]
+    /// [`gpui_material_components::TextField`].
     pub input_colors: Option<TextFieldColors>,
-    /// Background fill color for the expanded search surface.
+    /// Background fill color for the expanded search surface or [`SearchBar::inline`] pill.
     pub container: Option<Hsla>,
-    /// Default foreground content color on the expanded search surface.
+    /// Default foreground content color on the expanded search surface or [`SearchBar::inline`] pill.
     pub content: Option<Hsla>,
     /// Optional 1px divider color drawn between the input header and results region.
     pub divider: Option<Hsla>,
-    /// Corner shape override for the search panel (and header when split).
+    /// Corner shape override for the search panel (and header when split), or for the
+    /// [`SearchBar::inline`] pill (defaults to [`CornerShape::Full`]).
     pub shape: Option<CornerShape>,
     /// Optional separate corner shape for the results surface in a split docked view.
     pub results_shape: Option<CornerShape>,
-    /// Tonal elevation override for the search surface.
+    /// Tonal elevation override for the search surface or [`SearchBar::inline`] pill.
     pub tonal_elevation: Option<Elevation>,
-    /// Shadow elevation override for the search surface.
+    /// Shadow elevation override for the search surface or [`SearchBar::inline`] pill.
     pub shadow_elevation: Option<Elevation>,
 }
 

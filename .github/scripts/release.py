@@ -166,6 +166,17 @@ def validate_manifests(root: Path, version: str) -> tuple[str, dict[str, Any]]:
     if not isinstance(msrv, str) or not msrv.strip():
         fail("Cargo.toml [workspace.package].rust-version must be a non-empty string")
 
+    ws_license = ws_pkg.get("license")
+    if not isinstance(ws_license, str) or not ws_license.strip():
+        fail("Cargo.toml [workspace.package].license must declare a non-empty SPDX expression")
+    if "license-file" in ws_pkg:
+        fail("Cargo.toml [workspace.package] must use license (SPDX) instead of license-file")
+
+    root_license_path = root / "LICENSE"
+    if not root_license_path.is_file():
+        fail(f"missing workspace root license file: {root_license_path}")
+    root_license_bytes = root_license_path.read_bytes()
+
     ws_deps = root_manifest.get("workspace", {}).get("dependencies", {})
     expected_pin = f"={version}"
     for dep_name in INTERNAL_WORKSPACE_DEPS:
@@ -184,8 +195,17 @@ def validate_manifests(root: Path, version: str) -> tuple[str, dict[str, Any]]:
             fail(f"{manifest_path} package.name is {pkg.get('name')!r}, expected {crate_name!r}")
         if pkg.get("version") != {"workspace": True}:
             fail(f"{manifest_path} must inherit version.workspace = true")
+        if pkg.get("license") != {"workspace": True}:
+            fail(f"{manifest_path} must inherit license.workspace = true")
+        if "license-file" in pkg:
+            fail(f"{manifest_path} must not set license-file; use license.workspace = true and bundle LICENSE")
         if pkg.get("publish") != ["crates-io"]:
             fail(f"{manifest_path} must declare publish = [\"crates-io\"]")
+        crate_license_path = root / rel_dir / "LICENSE"
+        if not crate_license_path.is_file():
+            fail(f"{crate_license_path} is missing; each publishable crate must bundle LICENSE")
+        if crate_license_path.read_bytes() != root_license_bytes:
+            fail(f"{crate_license_path} must match workspace root LICENSE")
 
     return msrv, root_manifest
 

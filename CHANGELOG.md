@@ -11,6 +11,10 @@ See [versioning and releases](docs/release.md) for the release process.
 - Add `TestAppContextExt::open_material_window` in `gpui_material::test` (`test-support`) to open a headless Material window synchronously on `TestAppContext` and return `(WindowHandle<Root>, Entity<V>)`.
 - Adapt single-line tracked typography shaping in `gpui-material-foundation` to `gpui-pre 0.3.16`'s `ShapedGlyphs` container.
 
+### Distribution
+
+- Declare standard SPDX `license = "Apache-2.0"` (via `license.workspace = true`) instead of `license-file` across all six publishable crates (`gpui-material-theme`, `gpui-material-foundation`, `gpui-material-components`, `gpui-material-extras`, `gpui-material`, and `gpui-material-design-symbols`) while bundling `LICENSE` in each crate directory, resolving `cargo deny` `no-license-field` warnings in downstream projects.
+
 ## 0.5.1 - 2026-12-08
 
 Changes since [v0.5.0](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.0).

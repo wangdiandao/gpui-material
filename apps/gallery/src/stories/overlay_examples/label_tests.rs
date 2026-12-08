@@ -3,7 +3,8 @@ use gpui::{
     Point, Role, TestAppContext, VisualTestContext, WindowOptions, point, size,
 };
 use gpui_base::test_support::{ElementSnapshot, find};
-use gpui_material::{MaterialRoot, Surface, theme::ColorRole};
+use gpui_material::test::TestAppContextExt as _;
+use gpui_material::{Surface, theme::ColorRole};
 
 use super::*;
 
@@ -111,25 +112,20 @@ fn center(cx: &mut TestAppContext, handle: Handle, id: &'static str) -> Point<gp
 fn label_observes_the_bound_control_and_leaves_keyboard_activation_with_the_anchor(
     cx: &mut TestAppContext,
 ) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| Observation {
-                first_source: cx.new(|_| InteractionSource::new()),
-                other_source: cx.new(|_| InteractionSource::new()),
-                scope: Scope::Primary,
-                mount_alternate: true,
-                disabled: false,
-                focus: cx.focus_handle(),
-                activated: 0,
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| Observation {
+            first_source: cx.new(|_| InteractionSource::new()),
+            other_source: cx.new(|_| InteractionSource::new()),
+            scope: Scope::Primary,
+            mount_alternate: true,
+            disabled: false,
+            focus: cx.focus_handle(),
+            activated: 0,
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
     draw(cx, handle);
     assert!(label(cx, handle).is_none());
@@ -303,18 +299,19 @@ impl Render for PersistentLabel {
 
 #[gpui::test]
 fn persistent_label_fits_all_edges_and_does_not_capture_input(cx: &mut TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| PersistentLabel {
+
+        cx.new(|_| PersistentLabel {
             persistent: true,
             edge: Edge::Top,
             clicks: 0,
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view)
+        })
     });
+    let view_for_window = view.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
     cx.simulate_window_resize(handle.into(), size(px(320.), px(250.)));
     for edge in [Edge::Top, Edge::Right, Edge::Bottom, Edge::Left] {
         cx.update(|cx| {

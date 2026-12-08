@@ -5,9 +5,10 @@ use gpui::{
     Rgba, Styled, TestAppContext, Window, WindowOptions, div, point, px, rgb, size,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    InteractionSource, MaterialRoot, MaterialTheme, TextField, TextFieldColorOverrides,
-    TextFieldColors, TextFieldLayout, TextFieldState, TextFieldVariant,
+    InteractionSource, MaterialTheme, TextField, TextFieldColorOverrides, TextFieldColors,
+    TextFieldLayout, TextFieldState, TextFieldVariant,
     foundation::set_window_material_theme,
     theme::{Appearance, CornerShape, Density, TypeRole, TypographyEmphasis},
 };
@@ -57,25 +58,21 @@ fn styled_text_field_observes_layout_and_keeps_the_custom_outline_cutout(cx: &mu
     }
 
     let layouts = Rc::new(RefCell::new(Vec::new()));
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let state = cx.new(|cx| TextFieldState::new(window, cx).default_value("Roadmap"));
-            let interaction = cx.new(|_| InteractionSource::new());
-            let entity = cx.new(|_| StyledField {
-                state,
-                interaction,
-                variant: TextFieldVariant::Outlined,
-                invalid: false,
-                layouts: layouts.clone(),
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let layouts_init = layouts.clone();
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let state = cx.new(|cx| TextFieldState::new(window, cx).default_value("Roadmap"));
+        let interaction = cx.new(|_| InteractionSource::new());
+        cx.new(|_| StyledField {
+            state,
+            interaction,
+            variant: TextFieldVariant::Outlined,
+            invalid: false,
+            layouts: layouts_init,
         })
-        .unwrap();
-        (window, view.unwrap())
     });
     cx.simulate_window_resize(window.into(), size(px(460.), px(300.)));
     let render = |cx: &mut TestAppContext, expected_tint| {
@@ -230,24 +227,20 @@ fn text_field_filled_and_outlined_shorthands_render_expected_variants(cx: &mut T
         }
     }
 
-    let (window, filled_state, outlined_state) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut filled = None;
-        let mut outlined = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let f = cx.new(|cx| TextFieldState::new(window, cx));
-            let o = cx.new(|cx| TextFieldState::new(window, cx));
-            filled = Some(f.clone());
-            outlined = Some(o.clone());
-            cx.new(|_| ShorthandFields {
-                filled: f,
-                outlined: o,
-            })
-        })
-        .unwrap();
-        (window, filled.unwrap(), outlined.unwrap())
     });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let f = cx.new(|cx| TextFieldState::new(window, cx));
+        let o = cx.new(|cx| TextFieldState::new(window, cx));
+        cx.new(|_| ShorthandFields {
+            filled: f,
+            outlined: o,
+        })
+    });
+    let (filled_state, outlined_state) =
+        cx.read_entity(&view, |v, _| (v.filled.clone(), v.outlined.clone()));
 
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
@@ -386,24 +379,19 @@ fn text_field_show_label_density_min_height_and_indicator_width(cx: &mut TestApp
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let v = cx.new(|cx| CompactFields {
-                filled_default: cx.new(|cx| TextFieldState::new(window, cx)),
-                outlined_default: cx.new(|cx| TextFieldState::new(window, cx)),
-                no_label_compact: cx.new(|cx| TextFieldState::new(window, cx)),
-                invalid_override: cx.new(|cx| TextFieldState::new(window, cx)),
-                borderless_filled: cx.new(|cx| TextFieldState::new(window, cx)),
-                focus_indicator_outlined: cx.new(|cx| TextFieldState::new(window, cx)),
-            });
-            entity = Some(v.clone());
-            v
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| CompactFields {
+            filled_default: cx.new(|cx| TextFieldState::new(window, cx)),
+            outlined_default: cx.new(|cx| TextFieldState::new(window, cx)),
+            no_label_compact: cx.new(|cx| TextFieldState::new(window, cx)),
+            invalid_override: cx.new(|cx| TextFieldState::new(window, cx)),
+            borderless_filled: cx.new(|cx| TextFieldState::new(window, cx)),
+            focus_indicator_outlined: cx.new(|cx| TextFieldState::new(window, cx)),
         })
-        .unwrap();
-        (window, entity.unwrap())
     });
     cx.simulate_window_resize(window.into(), size(px(440.), px(900.)));
 

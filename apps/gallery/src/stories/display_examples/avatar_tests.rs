@@ -3,9 +3,10 @@ use gpui::{
     Styled, TestAppContext, Window, div, px, rgb, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Avatar, AvatarColors, AvatarGroup, AvatarShape, AvatarSize, Button, Icon, IconName,
-    foundation::{MaterialRoot, color, set_window_material_theme},
+    foundation::{color, set_window_material_theme},
     theme::{Appearance, ColorRole, CornerShape, Direction, MaterialTheme},
 };
 
@@ -52,13 +53,11 @@ fn avatar_renders_sizes_shapes_colors_and_accessible_semantics(cx: &mut TestAppC
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example)
-        })
-        .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
 
     for direction in [Direction::Ltr, Direction::Rtl] {
@@ -203,13 +202,11 @@ fn avatar_group_renders_overflow_rings_overlap_rtl_and_accessible_group(cx: &mut
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example)
-        })
-        .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
 
     for direction in [Direction::Ltr, Direction::Rtl] {

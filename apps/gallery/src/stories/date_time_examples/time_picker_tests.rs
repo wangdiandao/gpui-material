@@ -8,8 +8,9 @@ use gpui::{
     ParentElement as _, Render, Role, Styled as _, TestAppContext, Window, WindowOptions, div, rgb,
 };
 use gpui_base::test_support::{ElementSnapshot, find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    Button, DialogCloseReason, MaterialRoot, Text,
+    Button, DialogCloseReason, Text,
     date_time::{
         ScrollFieldColors, Time, TimeFormat, TimePickerDialog, TimePickerLocale, TimePickerPanel,
         TimePickerSegment, TimePickerState, TimePickerStyle, TimePickerVariant, TimeScroll,
@@ -28,15 +29,11 @@ pub(super) fn fixture(
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| DateTimeExamples::new(story, window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle.into(), view.unwrap())
-    })
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        cx.new(|cx| DateTimeExamples::new(story, window, cx))
+    });
+    (handle.into(), view)
 }
 
 pub(super) fn frame(handle: AnyWindowHandle, cx: &mut TestAppContext) {
@@ -255,46 +252,43 @@ impl Render for StandaloneTime {
 
 #[gpui::test]
 fn standalone_time_panels_share_external_state_locale_and_rtl(cx: &mut TestAppContext) {
-    let mut state = None;
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let mut theme = material_theme(cx).clone();
         theme.layout.direction = Direction::Rtl;
         set_material_theme(theme, cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let picker = cx.new(|cx| {
-                let mut time = TimePickerState::new(window, cx);
-                time.set_mode(TimePickerVariant::Scroll, window, cx);
-                time.set_value(Time::constant(23, 59, 45, 0), window, cx);
-                time.set_locale(
-                    TimePickerLocale::default()
-                        .numbers(
-                            |value| format!("{value:02} u").into(),
-                            |text| text.strip_suffix(" u")?.parse().ok(),
-                        )
-                        .labels(
-                            "Localized hour",
-                            "Localized minute",
-                            "h",
-                            "Morning",
-                            "Evening",
-                        ),
-                    window,
-                    cx,
-                );
-                time
-            });
-            state = Some(picker.clone());
-            cx.new(|cx| {
-                cx.observe(&picker, |_, _, cx| cx.notify()).detach();
-                StandaloneTime { state: picker }
-            })
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let picker = cx.new(|cx| {
+            let mut time = TimePickerState::new(window, cx);
+            time.set_mode(TimePickerVariant::Scroll, window, cx);
+            time.set_value(Time::constant(23, 59, 45, 0), window, cx);
+            time.set_locale(
+                TimePickerLocale::default()
+                    .numbers(
+                        |value| format!("{value:02} u").into(),
+                        |text| text.strip_suffix(" u")?.parse().ok(),
+                    )
+                    .labels(
+                        "Localized hour",
+                        "Localized minute",
+                        "h",
+                        "Morning",
+                        "Evening",
+                    ),
+                window,
+                cx,
+            );
+            time
+        });
+        cx.new(|cx| {
+            cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+            StandaloneTime { state: picker }
         })
-        .unwrap()
     });
     let window = window.into();
-    let state = state.unwrap();
+    let state = cx.read_entity(&view, |v, _| v.state.clone());
     frame(window, cx);
     let hour = part("standalone-time", "hour-scroll");
     let minute = part("standalone-time", "minute-scroll");
@@ -411,32 +405,31 @@ fn time_dialog_reports_only_accepted_user_closes(cx: &mut TestAppContext) {
     let allow = Rc::new(Cell::new(false));
     let requests = Rc::new(RefCell::new(Vec::new()));
     let closes = Rc::new(RefCell::new(Vec::new()));
-    let mut state = None;
-    let window = cx
-        .update(|cx| {
-            crate::init_gallery(cx);
-            cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                let picker = cx.new(|cx| {
-                    let mut picker = TimePickerState::new(window, cx);
-                    picker.set_mode(TimePickerVariant::Input, window, cx);
-                    picker
-                });
-                state = Some(picker.clone());
-                cx.new(|cx| {
-                    cx.observe(&picker, |_, _, cx| cx.notify()).detach();
-                    CustomTimeDialog {
-                        state: picker,
-                        allow: allow.clone(),
-                        requests: requests.clone(),
-                        closes: closes.clone(),
-                    }
-                })
-            })
-            .unwrap()
+    let allow_init = allow.clone();
+    let requests_init = requests.clone();
+    let closes_init = closes.clone();
+    cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let picker = cx.new(|cx| {
+            let mut picker = TimePickerState::new(window, cx);
+            picker.set_mode(TimePickerVariant::Input, window, cx);
+            picker
+        });
+        cx.new(|cx| {
+            cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+            CustomTimeDialog {
+                state: picker,
+                allow: allow_init,
+                requests: requests_init,
+                closes: closes_init,
+            }
         })
-        .into();
-    let state = state.unwrap();
+    });
+    let window = handle.into();
+    let state = cx.read_entity(&view, |v, _| v.state.clone());
     click(window, "custom-time-trigger", cx);
     assert_eq!(
         element(window, "custom-time-title", cx).label(),
@@ -534,32 +527,31 @@ fn time_picker_exposes_trigger_focus_disabled_and_dialog_options(cx: &mut TestAp
     let allow = Rc::new(Cell::new(false));
     let dismiss_requests = Rc::new(RefCell::new(Vec::new()));
     let closes = Rc::new(RefCell::new(Vec::new()));
-    let (mut enabled_state, mut disabled_state) = (None, None);
-    let window = cx
-        .update(|cx| {
-            crate::init_gallery(cx);
-            cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                let es = cx.new(|cx| TimePickerState::new(window, cx));
-                let ds = cx.new(|cx| TimePickerState::new(window, cx));
-                enabled_state = Some(es.clone());
-                disabled_state = Some(ds.clone());
-                cx.new(|cx| {
-                    cx.observe(&es, |_, _, cx| cx.notify()).detach();
-                    TriggeredTime {
-                        enabled_state: es,
-                        disabled_state: ds,
-                        allow_close: allow.clone(),
-                        dismiss_requests: dismiss_requests.clone(),
-                        closes: closes.clone(),
-                    }
-                })
-            })
-            .unwrap()
+    let allow_init = allow.clone();
+    let dismiss_requests_init = dismiss_requests.clone();
+    let closes_init = closes.clone();
+    cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let es = cx.new(|cx| TimePickerState::new(window, cx));
+        let ds = cx.new(|cx| TimePickerState::new(window, cx));
+        cx.new(|cx| {
+            cx.observe(&es, |_, _, cx| cx.notify()).detach();
+            TriggeredTime {
+                enabled_state: es,
+                disabled_state: ds,
+                allow_close: allow_init,
+                dismiss_requests: dismiss_requests_init,
+                closes: closes_init,
+            }
         })
-        .into();
-    let enabled_state = enabled_state.unwrap();
-    let disabled_state = disabled_state.unwrap();
+    });
+    let window = handle.into();
+    let (enabled_state, disabled_state) = cx.read_entity(&view, |v, _| {
+        (v.enabled_state.clone(), v.disabled_state.clone())
+    });
     frame(window, cx);
 
     // Disabled TimePicker ignores click and marks trigger disabled.

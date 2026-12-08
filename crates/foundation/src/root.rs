@@ -67,12 +67,17 @@ impl MaterialRoot {
     }
 
     /// Opens a window whose Base root owns overlays and keyboard traversal.
+    ///
+    /// Like [`App::open_window`], the window opens asynchronously: the returned
+    /// task resolves once the window is created. Dropping a pending task cancels
+    /// the request, so `.await` it or call `.detach_and_log_err(cx)` when the
+    /// handle is not needed.
     pub fn open_window<V: Render>(
         options: gpui::WindowOptions,
         cx: &mut App,
-        build: impl FnOnce(&mut Window, &mut App) -> gpui::Entity<V>,
-    ) -> gpui::Result<WindowHandle<Root>> {
-        cx.open_window(options, |window, cx| {
+        build: impl FnOnce(&mut Window, &mut App) -> gpui::Entity<V> + 'static,
+    ) -> gpui::Task<gpui::Result<WindowHandle<Root>>> {
+        cx.open_window(options, move |window, cx| {
             let view = AnyView::from(build(window, cx));
             cx.new(|cx| Root::new(view, window, cx))
         })

@@ -5,10 +5,11 @@ use gpui::{
     px, rgb, size,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ControlBorder, ControlShapes, ControlSize, IconButton, IconButtonVariant,
     IconButtonWidth, IconToggleButton, InteractionSource, InteractionUpdate,
-    foundation::{MaterialRoot, color, set_window_material_theme, window_material_theme},
+    foundation::{color, set_window_material_theme, window_material_theme},
     theme::{ColorRole, CornerShape, Direction},
 };
 
@@ -108,10 +109,11 @@ fn icon_buttons_customize_paint_and_keep_controlled_keyboard_behavior(cx: &mut T
         }
     }
 
-    let (handle, model) = cx.update(|cx| {
+    let model = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let model = cx.new(|cx: &mut Context<Controls>| {
+
+        cx.new(|cx: &mut Context<Controls>| {
             let source = cx.new(|_| InteractionSource::new());
             cx.subscribe(&source, |model, _, event, _| {
                 model.events.push(event.clone())
@@ -125,11 +127,11 @@ fn icon_buttons_customize_paint_and_keep_controlled_keyboard_behavior(cx: &mut T
                 selected: false,
                 disabled: false,
             }
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| model.clone()).unwrap();
-        (handle, model)
+        })
     });
+    let model_for_window = model.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| model_for_window);
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();
@@ -326,14 +328,15 @@ fn custom_button_states_and_slots_keep_token_defaults_and_controlled_values(
         }
     }
 
-    let (handle, model) = cx.update(|cx| {
+    let model = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let model = cx.new(|_| Controls::default());
-        let window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| model.clone()).unwrap();
-        (window, model)
+
+        cx.new(|_| Controls::default())
     });
+    let model_for_window = model.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| model_for_window);
 
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();

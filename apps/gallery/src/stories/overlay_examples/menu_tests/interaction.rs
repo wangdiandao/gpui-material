@@ -6,23 +6,19 @@ use gpui::{
     StatefulInteractiveElement, TestAppContext, Window, WindowOptions, div, point, px,
 };
 use gpui_base::{TestSupportExt as _, test_support::find};
-use gpui_material::{MaterialRoot, Menu, MenuItem};
+use gpui_material::test::TestAppContextExt as _;
+use gpui_material::{Menu, MenuItem};
 
 use super::super::MenuTooltipExamples;
 use crate::story::Story;
 
 #[gpui::test]
 fn menu_skips_disabled_items_and_restores_trigger(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| MenuTooltipExamples::new(Story::Menu, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| MenuTooltipExamples::new(Story::Menu, cx))
     });
     let frame = |cx: &mut TestAppContext| {
         cx.update_window(window.into(), |_, window, cx| {
@@ -89,16 +85,11 @@ fn menu_skips_disabled_items_and_restores_trigger(cx: &mut TestAppContext) {
 fn submenu_accepts_pointer_selection_before_dismissing_its_parent(cx: &mut TestAppContext) {
     let submenu_exit = (ElementId::from("options"), "submenu-exit-1").into();
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| MenuTooltipExamples::new(Story::Menu, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| MenuTooltipExamples::new(Story::Menu, cx))
     });
     let frame = |cx: &mut TestAppContext| {
         cx.update_window(window.into(), |_, window, cx| {
@@ -194,15 +185,16 @@ fn composed_menu_toggles_live_visibility_before_redraw(cx: &mut TestAppContext) 
 
     let activate = Rc::new(RefCell::new(None::<Activate>));
     let requests = Rc::new(RefCell::new(Vec::new()));
-    let window = cx.update(|cx| {
+    let activate_init = activate.clone();
+    let requests_init = requests.clone();
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example {
-                activate: activate.clone(),
-                requests: requests.clone(),
-            })
+    });
+    let (window, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| Example {
+            activate: activate_init,
+            requests: requests_init,
         })
-        .unwrap()
     });
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
@@ -277,14 +269,15 @@ fn controlled_menu_applies_only_accepted_requests_and_keeps_nested_escape_local(
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| Example::default());
-        let window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (window, view)
+
+        cx.new(|_| Example::default())
     });
+    let view_for_window = view.clone();
+    let (window, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
     let window = window.into();
     let frame = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {

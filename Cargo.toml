@@ -14,8 +14,8 @@ readme = "README.md"
 publish = false
 
 [workspace.dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.15" }
-gpui-base = "=0.12.0"
+gpui = { package = "gpui-pre", version = "=0.3.16" }
+gpui-base = "=0.13.0"
 gpui-material-components = { version = "=0.5.1", path = "crates/components", default-features = false }
 gpui-material-extras = { version = "=0.5.1", path = "crates/extras" }
 gpui-material-foundation = { version = "=0.5.1", path = "crates/foundation" }
@@ -28,7 +28,7 @@ serde_json = "1.0.154"
 wasm-bindgen = "0.2.130"
 web-time = "1.1.0"
 windows = "0.62.2"
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = [
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = [
     "font-kit",
     "x11",
     "wayland",
@@ -50,6 +50,7 @@ strip = true
 [profile.dev.package]
 gpui-base = { opt-level = 3 }
 gpui-pre = { opt-level = 3 }
+gpui-pre-d3d11 = { opt-level = 3 }
 gpui-pre-linux = { opt-level = 3 }
 gpui-pre-macos = { opt-level = 3 }
 gpui-pre-platform = { opt-level = 3 }

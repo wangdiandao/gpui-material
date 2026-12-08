@@ -11,6 +11,7 @@ use gpui_base::{
     TestSupportExt,
     test_support::{find, scope},
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, List, ListItem, ListItemAlignment, ListItemColors, ListItemShapes, ListItemStateColors,
     ListVariant, LogicalEdges, MaterialRoot, MaterialTheme, SwipeToDismissState,
@@ -567,11 +568,11 @@ fn list_roves_skips_disabled_and_wraps_supporting_text(cx: &mut TestAppContext) 
             ]))
         }
     }
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
-            .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();
         for _ in 0..3 {
@@ -650,20 +651,15 @@ fn list_item_builder_tone_right_click_accessible_label_and_preserved_track_focus
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|cx| Example {
-                focus: cx.focus_handle(),
-                long_presses: 0,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| Example {
+            focus: cx.focus_handle(),
+            long_presses: 0,
+        })
+    });
     cx.simulate_window_resize(handle.into(), size(px(400.), px(300.)));
 
     cx.update_window(handle.into(), |_, window, cx| {

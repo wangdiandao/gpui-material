@@ -758,14 +758,13 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let captured: Captured = Arc::new(Mutex::new(None));
         let result = captured.clone();
-        let handle = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| Probe { captured })
-            })
-            .unwrap()
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| Probe { captured })
         });
         cx.update_window(handle.into(), |_, window, cx| {
             window.draw(cx).clear(cx);

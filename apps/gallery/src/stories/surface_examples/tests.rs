@@ -5,9 +5,8 @@ use gpui::{
     Pixels, Point, RenderOnce, TestAppContext, VisualTestContext, WindowOptions, point, rgb,
 };
 use gpui_base::test_support::{ElementSnapshot, find};
-use gpui_material::{
-    MaterialRoot, MaterialTheme, foundation::set_window_material_theme, theme::Direction,
-};
+use gpui_material::test::TestAppContextExt as _;
+use gpui_material::{MaterialTheme, foundation::set_window_material_theme, theme::Direction};
 
 use super::*;
 
@@ -84,13 +83,13 @@ fn surface_passive_colors_and_explicit_shape_inherit_through_nested_layout(
     theme.layout.direction = Direction::Rtl;
     let painted = color(theme.colors.surface_at_elevation(Elevation::Level3));
     let paired = color(theme.colors.color(ColorRole::OnTertiary));
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            set_window_material_theme(Some(theme), window, cx);
-            cx.new(|_| StyledSurfaces(observed.clone()))
-        })
-        .unwrap()
+    });
+    let observed_init = observed.clone();
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        set_window_material_theme(Some(theme), window, cx);
+        cx.new(|_| StyledSurfaces(observed_init))
     });
     draw(cx, handle);
     let observed = observed.borrow();
@@ -242,25 +241,22 @@ fn key(
 fn surface_interactive_semantics_controlled_values_and_feedback(cx: &mut TestAppContext) {
     let events = Rc::new(RefCell::new(Vec::new()));
     let requested = Rc::new(RefCell::new(Vec::new()));
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let view = cx.new(|cx| Controls {
-                active: false,
-                checked: false,
-                events: events.clone(),
-                requested: requested.clone(),
-                child: cx.focus_handle(),
-                check: cx.focus_handle(),
-                source: cx.new(|_| InteractionSource::new()),
-            });
-            entity = Some(view.clone());
-            view
+    });
+    let events_init = events.clone();
+    let requested_init = requested.clone();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|cx| Controls {
+            active: false,
+            checked: false,
+            events: events_init,
+            requested: requested_init,
+            child: cx.focus_handle(),
+            check: cx.focus_handle(),
+            source: cx.new(|_| InteractionSource::new()),
         })
-        .unwrap();
-        (handle, entity.unwrap())
     });
     draw(cx, handle);
     cx.update_window(handle.into(), |_, window, cx| {
@@ -393,22 +389,18 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
     cx: &mut TestAppContext,
 ) {
     let activations = Rc::new(RefCell::new(Vec::new()));
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let view = cx.new(|cx| PolygonSurfaces {
-                progress: 0.,
-                activations: activations.clone(),
-                heart_focus: cx.focus_handle(),
-                source: cx.new(|_| InteractionSource::new()),
-            });
-            entity = Some(view.clone());
-            view
+    });
+    let activations_init = activations.clone();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|cx| PolygonSurfaces {
+            progress: 0.,
+            activations: activations_init,
+            heart_focus: cx.focus_handle(),
+            source: cx.new(|_| InteractionSource::new()),
         })
-        .unwrap();
-        (handle, entity.unwrap())
     });
     draw(cx, handle);
 

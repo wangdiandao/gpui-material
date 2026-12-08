@@ -9,10 +9,11 @@ use gpui_base::{
     Root,
     test_support::{ElementSnapshot, find},
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    Badge, Icon, IconName, InteractionSource, MaterialRoot, MaterialTheme, NavigationItem,
-    NavigationItemColors, NavigationItemIconPosition, NavigationItems, TabIndicatorLayout,
-    TabIndicatorStyle, TabIndicatorWidth, TabVariant, Tabs, TabsColors,
+    Badge, Icon, IconName, InteractionSource, MaterialTheme, NavigationItem, NavigationItemColors,
+    NavigationItemIconPosition, NavigationItems, TabIndicatorLayout, TabIndicatorStyle,
+    TabIndicatorWidth, TabVariant, Tabs, TabsColors,
     foundation::set_window_material_theme,
     theme::{CornerShape, CubicBezier, Direction, MotionSpec},
 };
@@ -149,7 +150,7 @@ fn tabs_custom_layout_paints_all_variants_and_preserves_accessible_names(cx: &mu
         }
     }
 
-    let (handle, view, captured, source, scroll) = cx.update(|cx| {
+    let (view, captured, source, scroll) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let captured = Rc::new(RefCell::new(None));
@@ -163,10 +164,10 @@ fn tabs_custom_layout_paints_all_variants_and_preserves_accessible_names(cx: &mu
             source: source.clone(),
             scroll: scroll.clone(),
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view, captured, source, scroll)
+        (view, captured, source, scroll)
     });
+    let view_for_window = view.clone();
+    let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     for variant in [TabVariant::Primary, TabVariant::Secondary] {
         for scrollable in [false, true] {
             for layout_direction in [Direction::Ltr, Direction::Rtl] {
@@ -293,7 +294,7 @@ fn tabs_reveal_selection_and_focus_without_overriding_manual_scroll(cx: &mut Tes
         }
     }
 
-    let (handle, view, scroll, source) = cx.update(|cx| {
+    let (view, scroll, source) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let scroll = ScrollHandle::new();
@@ -305,10 +306,10 @@ fn tabs_reveal_selection_and_focus_without_overriding_manual_scroll(cx: &mut Tes
             scroll: scroll.clone(),
             source: source.clone(),
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view, scroll, source)
+        (view, scroll, source)
     });
+    let view_for_window = view.clone();
+    let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     let rendered = |name, cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, _| node(window, name))
             .unwrap()
@@ -448,13 +449,13 @@ fn tabs_custom_indicator_animates_between_tab_centers(cx: &mut TestAppContext) {
             })
         }
     }
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| Example(false));
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view)
+
+        cx.new(|_| Example(false))
     });
+    let view_for_window = view.clone();
+    let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     let center = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, _| {
             painted(window, MARK).0.center().x

@@ -598,28 +598,31 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let latest = Rc::new(RefCell::new(None::<SearchRequest>));
-        let mut search_state = None;
-        let window = cx
-            .update(|cx| {
-                MaterialRoot::init(MaterialTheme::default(), cx);
-                gpui_material_components::init_components(cx);
-                MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                    let state = cx.new(|cx| SearchState::new(window, cx));
-                    let capture = latest.clone();
-                    cx.subscribe(&state, move |_, event, _| {
-                        if let SearchEvent::Request(request) = event {
-                            capture.replace(Some(request.clone()));
-                        }
-                    })
-                    .detach();
-                    search_state = Some(state);
-                    cx.new(|_| Empty)
+        let capture = latest.clone();
+        let search_state = Rc::new(RefCell::new(None));
+        let search_state_slot = search_state.clone();
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+        });
+        let window: gpui::AnyWindowHandle = cx
+            .open_material_window(WindowOptions::default(), move |window, cx| {
+                let state = cx.new(|cx| SearchState::new(window, cx));
+                cx.subscribe(&state, move |_, event, _| {
+                    if let SearchEvent::Request(request) = event {
+                        capture.replace(Some(request.clone()));
+                    }
                 })
-                .unwrap()
+                .detach();
+                *search_state_slot.borrow_mut() = Some(state);
+                cx.new(|_| Empty)
             })
+            .0
             .into();
-        let state = search_state.unwrap();
+        let state = search_state.borrow_mut().take().unwrap();
         cx.update_window(window, |_, window, cx| {
             state.update(cx, |state, cx| {
                 state.set_query("design", window, cx);

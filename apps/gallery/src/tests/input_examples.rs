@@ -12,6 +12,7 @@ use gpui_material::foundation::{
     DragCapture, RangeThumb, Surface, color, isolated_scroll, logical_anchor, move_roving_focus,
     range_semantics, scrim_color, value_label, window_material_theme,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::theme::{ColorRole, Direction, Elevation};
 
 gpui::actions!(foundation_gallery, [CancelDrag]);
@@ -559,23 +560,18 @@ mod tests {
 
     #[gpui::test]
     fn focus_range_drag_and_dialog_use_the_production_adapters(cx: &mut TestAppContext) {
-        let (handle, view) = cx.update(|cx| {
+        cx.update(|cx| {
             MaterialRoot::init(Default::default(), cx);
             cx.bind_keys([gpui::KeyBinding::new(
                 "escape",
                 CancelDrag,
                 Some("FoundationInput"),
             )]);
-            let mut view = None;
-            let handle =
-                MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |window, cx| {
-                    let input = cx.new(|cx| InputExamples::new(window, cx));
-                    view = Some(input.clone());
-                    input
-                })
-                .unwrap();
-            (handle, view.unwrap())
         });
+        let (handle, view) = cx
+            .open_material_window(gpui::WindowOptions::default(), |window, cx| {
+                cx.new(|cx| InputExamples::new(window, cx))
+            });
         cx.simulate_window_resize(handle.into(), size(px(600.), px(440.)));
         let draw = |window: &mut Window, cx: &mut gpui::App| {
             window.refresh();

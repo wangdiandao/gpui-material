@@ -718,9 +718,9 @@ gpui-material-components v0.3.3 (C:\\My Repos\\gpui material\\crates\\components
     fn parses_pinned_versions_from_manifests() {
         let root_toml = r#"
 [workspace.dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.15" }
-gpui-base = "=0.12.0"
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = [
+gpui = { package = "gpui-pre", version = "=0.3.16" }
+gpui-base = "=0.13.0"
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = [
     "font-kit",
 ] }
 "#;
@@ -732,9 +732,9 @@ material-color-utils = { version = "0.1.3", default-features = false, optional =
         assert_eq!(
             parsed,
             PinnedVersions {
-                gpui_base: "0.12.0".into(),
-                gpui: "0.3.15".into(),
-                gpui_platform: "0.3.15".into(),
+                gpui_base: "0.13.0".into(),
+                gpui: "0.3.16".into(),
+                gpui_platform: "0.3.16".into(),
                 material_color_utils: "0.1.3".into(),
             }
         );

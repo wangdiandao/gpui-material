@@ -413,12 +413,14 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Fixture))
-                .unwrap()
         });
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Fixture));
         cx.simulate_window_resize(handle.into(), size(px(600.), px(400.)));
 
         cx.update_window(handle.into(), |_, window, cx| {

@@ -7,10 +7,11 @@ use gpui::{
     canvas, div, px, rgb,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     ButtonColors, ButtonSegmentStyle, ButtonVariant, ControlBorder, ControlElevations,
-    ControlShapes, Icon, IconName, InteractionSource, LogicalEdges, MaterialRoot, MenuColor,
-    MenuItem, MenuSurfaceStyle, SplitButton,
+    ControlShapes, Icon, IconName, InteractionSource, LogicalEdges, MenuColor, MenuItem,
+    MenuSurfaceStyle, SplitButton,
     foundation::{color, set_window_material_theme, window_material_theme},
     theme::{ColorRole, CornerShape, Direction, Elevation},
 };
@@ -163,7 +164,7 @@ impl Render for Example {
 }
 
 fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Example>, Entity<InteractionSource>) {
-    let (handle, view, source) = cx.update(|cx| {
+    let (view, source) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let source = cx.new(|_| InteractionSource::new());
@@ -182,10 +183,13 @@ fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Example>, Entity<In
             leading: Capture::default(),
             trailing: Capture::default(),
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, source)
+        (view, source)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
@@ -490,13 +494,14 @@ fn split_button_variants_keep_their_base_paint_and_name_icon_only_buttons(cx: &m
             )
         }
     }
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(Default::default(), cx, |_, cx| cx.new(|_| Variants))
-            .unwrap()
-            .into()
     });
+    let handle = cx
+        .open_material_window(Default::default(), |_, cx| cx.new(|_| Variants))
+        .0
+        .into();
     draw(cx, handle);
     cx.update_window(handle, |_, window, cx| {
         let quads = crate::painted_quads(window);
@@ -563,13 +568,14 @@ fn split_button_tone_overrides_apply_per_segment(cx: &mut TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(Default::default(), cx, |_, cx| cx.new(|_| TonedSplits))
-            .unwrap()
-            .into()
     });
+    let handle = cx
+        .open_material_window(Default::default(), |_, cx| cx.new(|_| TonedSplits))
+        .0
+        .into();
     draw(cx, handle);
     cx.update_window(handle, |_, window, cx| {
         let quads = crate::painted_quads(window);
@@ -621,18 +627,20 @@ fn split_button_menu_appearance_and_color_apply_to_opened_menu(cx: &mut TestAppC
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| StyledMenuSplit {
+
+        cx.new(|_| StyledMenuSplit {
             appearance: MenuSurfaceStyle::expressive(),
             color: MenuColor::Standard,
-        });
-        let handle = MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone())
-            .unwrap()
-            .into();
-        (handle, view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     draw(cx, handle);

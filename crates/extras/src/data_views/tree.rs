@@ -1456,25 +1456,26 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                let sample = || {
-                    vec![
-                        TreeNode::new("src", "src")
-                            .expanded(true)
-                            .child(TreeNode::new("lib", "lib.rs")),
-                    ]
-                };
-                let labeled = cx.new(|cx| TreeState::new(cx).items(sample(), cx));
-                let default_labeled = cx.new(|cx| TreeState::new(cx).items(sample(), cx));
-                cx.new(|_| Fixture {
-                    labeled,
-                    default_labeled,
-                })
+        });
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            let sample = || {
+                vec![
+                    TreeNode::new("src", "src")
+                        .expanded(true)
+                        .child(TreeNode::new("lib", "lib.rs")),
+                ]
+            };
+            let labeled = cx.new(|cx| TreeState::new(cx).items(sample(), cx));
+            let default_labeled = cx.new(|cx| TreeState::new(cx).items(sample(), cx));
+            cx.new(|_| Fixture {
+                labeled,
+                default_labeled,
             })
-            .unwrap()
         });
         cx.simulate_window_resize(handle.into(), size(px(500.), px(500.)));
 

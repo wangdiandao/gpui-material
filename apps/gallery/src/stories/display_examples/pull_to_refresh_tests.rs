@@ -11,7 +11,7 @@ use gpui::{
     point, px,
 };
 use gpui_base::{TestSupportExt, test_support::find};
-use gpui_material::{MaterialRoot, PullToRefresh, PullToRefreshProgress, PullToRefreshState};
+use gpui_material::{PullToRefresh, PullToRefreshProgress, PullToRefreshState};
 use gpui_material::{
     foundation::{set_window_material_theme, window_material_theme},
     theme::Direction,
@@ -90,7 +90,9 @@ struct Harness {
 
 impl Harness {
     fn new(external: bool, reduced: bool, cx: &mut TestAppContext) -> Self {
-        let result = cx.update(|cx| {
+        use gpui_material::test::TestAppContextExt as _;
+
+        let (view, owner, state) = cx.update(|cx| {
             crate::init_gallery(cx);
             cx.set_reduce_motion(reduced);
             let owner = Rc::new(DemoState::default());
@@ -103,21 +105,24 @@ impl Harness {
                     external,
                 }
             });
-            let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+            (view, owner, state)
+        });
+        let view_for_window = view.clone();
+        let window = cx
+            .open_material_window(WindowOptions::default(), move |window, cx| {
                 let mut theme = window_material_theme(window, cx).clone();
                 theme.layout.direction = Direction::Rtl;
                 set_window_material_theme(Some(theme), window, cx);
-                view.clone()
+                view_for_window
             })
-            .unwrap()
+            .0
             .into();
-            Self {
-                window,
-                view,
-                owner,
-                state,
-            }
-        });
+        let result = Self {
+            window,
+            view,
+            owner,
+            state,
+        };
         result.frame(cx);
         result
     }

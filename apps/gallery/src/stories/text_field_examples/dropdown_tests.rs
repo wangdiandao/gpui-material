@@ -6,8 +6,9 @@ use gpui::{
     TestAppContext, VisualTestContext, Window, WindowOptions, div, point, px,
 };
 use gpui_base::test_support::{find, snapshots};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    DropdownOption, ExposedDropdown, ExposedDropdownState, MaterialRoot,
+    DropdownOption, ExposedDropdown, ExposedDropdownState,
     foundation::{font_cache_revision, set_window_material_theme, window_material_theme},
 };
 
@@ -15,16 +16,11 @@ use super::DropdownExamples;
 
 #[gpui::test]
 fn dropdown_filters_cancels_and_commits_to_owner(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| DropdownExamples::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| DropdownExamples::new(window, cx))
     });
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();
@@ -93,13 +89,12 @@ fn dropdown_filters_cancels_and_commits_to_owner(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn dropdown_modes_preserve_focus_and_show_caret_only_when_editable(cx: &mut TestAppContext) {
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| DropdownExamples::new(window, cx))
-        })
-        .unwrap()
+    });
+    let (window, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| DropdownExamples::new(window, cx))
     });
     let click_field = |cx: &mut TestAppContext, id: &'static str| {
         cx.update_window(window.into(), |_, window, cx| {
@@ -232,14 +227,13 @@ fn dropdown_keyboard_choice_scrolls_into_the_visible_list(cx: &mut TestAppContex
             ))
         }
     }
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let state = cx.new(|cx| ExposedDropdownState::new("Option 0", false, window, cx));
-            cx.new(|_| Example(state))
-        })
-        .unwrap()
+    });
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let state = cx.new(|cx| ExposedDropdownState::new("Option 0", false, window, cx));
+        cx.new(|_| Example(state))
     });
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
@@ -313,23 +307,19 @@ fn dropdown_virtualizes_full_model_navigation_and_preserves_identity(cx: &mut Te
             )
         }
     }
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let state = cx.new(|cx| ExposedDropdownState::new("Option 0", false, window, cx));
-            let entity = cx.new(|_| Example {
-                state,
-                reversed: false,
-                empty: false,
-                selected: vec![],
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let state = cx.new(|cx| ExposedDropdownState::new("Option 0", false, window, cx));
+
+        cx.new(|_| Example {
+            state,
+            reversed: false,
+            empty: false,
+            selected: vec![],
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
@@ -461,14 +451,13 @@ fn dropdown_keeps_multiline_row_measurements(cx: &mut TestAppContext) {
             ))
         }
     }
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let state = cx.new(|cx| ExposedDropdownState::new("Short", false, window, cx));
-            cx.new(|_| Example(state))
-        })
-        .unwrap()
+    });
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let state = cx.new(|cx| ExposedDropdownState::new("Short", false, window, cx));
+        cx.new(|_| Example(state))
     });
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {

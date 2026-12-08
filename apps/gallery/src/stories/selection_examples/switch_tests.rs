@@ -5,8 +5,9 @@ use gpui::{
     TestAppContext, Window, WindowOptions, div, px, rgb, size,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    InteractionSource, InteractionUpdate, MaterialRoot, Switch, SwitchColors, SwitchStateColors,
+    InteractionSource, InteractionUpdate, Switch, SwitchColors, SwitchStateColors,
     foundation::{set_window_material_theme, window_material_theme},
     theme::Direction,
 };
@@ -134,10 +135,12 @@ fn mouse(handle: AnyWindowHandle, pressed: bool, cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn switch_custom_thumb_inherits_state_palette_and_stays_centered(cx: &mut TestAppContext) {
-    let (handle, model) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let model = cx.new(|cx: &mut Context<Fixture>| {
+    });
+    let (handle, model) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx: &mut Context<Fixture>| {
             let source = cx.new(|_| InteractionSource::new());
             cx.subscribe(&source, |model, _, update, _| {
                 model.interactions.push(update.clone())
@@ -150,11 +153,9 @@ fn switch_custom_thumb_inherits_state_palette_and_stays_centered(cx: &mut TestAp
                 requests: Vec::new(),
                 interactions: Vec::new(),
             }
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| model.clone()).unwrap();
-        (AnyWindowHandle::from(handle), model)
+        })
     });
+    let handle = AnyWindowHandle::from(handle);
     cx.simulate_window_scale_factor_change(handle, 1.);
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
@@ -328,17 +329,12 @@ fn keyboard_switch_press_uses_the_same_thumb_feedback_as_pointer(cx: &mut TestAp
     use super::SelectionExamples;
     use crate::story::Story;
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let selection = cx.new(|cx| SelectionExamples::for_story(Story::Switch, cx));
-            view = Some(selection.clone());
-            selection
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| SelectionExamples::for_story(Story::Switch, cx))
     });
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();
@@ -419,16 +415,11 @@ fn switch_interpolates_size_and_position_and_respects_reduced_motion(cx: &mut Te
     use super::SelectionExamples;
     use std::time::Duration;
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let selection = cx.new(SelectionExamples::new);
-            view = Some(selection.clone());
-            selection
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(SelectionExamples::new)
     });
     let sample = |cx: &mut TestAppContext| {
         cx.update_window(window.into(), |_, window, cx| {
@@ -511,21 +502,17 @@ fn switch_show_label_and_label_content_keep_accessibility_and_interactivity(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let v = cx.new(|_| SwitchVariants {
-                compact_requests: Vec::new(),
-                rich_requests: Vec::new(),
-            });
-            entity = Some(v.clone());
-            v
-        })
-        .unwrap();
-        (window.into(), entity.unwrap())
     });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| SwitchVariants {
+            compact_requests: Vec::new(),
+            rich_requests: Vec::new(),
+        })
+    });
+    let handle: AnyWindowHandle = handle.into();
 
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();

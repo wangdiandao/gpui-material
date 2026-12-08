@@ -9,8 +9,8 @@ use gpui::{
     px, size,
 };
 use gpui_material::{
-    Button, Dialog, DialogCloseReason, DialogState, DialogVariant, LogicalEdges, MaterialRoot,
-    MaterialTheme, Sheet, SheetEdge, SheetMode, SheetPlacement,
+    Button, Dialog, DialogCloseReason, DialogState, DialogVariant, LogicalEdges, MaterialTheme,
+    Sheet, SheetEdge, SheetMode, SheetPlacement,
     foundation::{set_window_material_theme, window_material_theme},
     test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _},
     theme::Direction,
@@ -88,42 +88,38 @@ fn modal_sheet_scrim_top_inset_keeps_chrome_interactive_and_exposes_dialog_role(
 
     let titlebar_clicks = Rc::new(Cell::new(0));
     let underlay_clicks = Rc::new(Cell::new(0));
-    let (handle, view, state) = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    let state = cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
-        let state = cx.new(DialogState::new);
-        let mut view_entity = None;
-        let bounds = gpui::Bounds {
-            origin: gpui::Point::default(),
-            size: size(px(800.), px(600.)),
-        };
-        let handle = MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| {
-                let s = state.clone();
-                let tc = titlebar_clicks.clone();
-                let uc = underlay_clicks.clone();
-                let view = cx.new(|cx| {
-                    cx.observe(&s, |_, _, cx| cx.notify()).detach();
-                    SheetInsetHost {
-                        state: s,
-                        edge: Cell::new(SheetEdge::End),
-                        placement: Cell::new(SheetPlacement::Docked),
-                        titlebar_clicks: tc,
-                        underlay_clicks: uc,
-                    }
-                });
-                view_entity = Some(view.clone());
-                view
-            },
-        )
-        .unwrap();
-        (handle, view_entity.unwrap(), state)
+        cx.new(DialogState::new)
     });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(800.), px(600.)),
+    };
+    let s = state.clone();
+    let tc = titlebar_clicks.clone();
+    let uc = underlay_clicks.clone();
+    let (handle, view) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        move |_, cx| {
+            cx.new(|cx| {
+                cx.observe(&s, |_, _, cx| cx.notify()).detach();
+                SheetInsetHost {
+                    state: s,
+                    edge: Cell::new(SheetEdge::End),
+                    placement: Cell::new(SheetPlacement::Docked),
+                    titlebar_clicks: tc,
+                    underlay_clicks: uc,
+                }
+            })
+        },
+    );
 
     let cases = [
         (SheetEdge::End, SheetPlacement::Docked),
@@ -300,50 +296,46 @@ fn dialog_viewport_insets_keeps_excluded_regions_interactive_and_mirrors_rtl(
     let titlebar_clicks = Rc::new(Cell::new(0));
     let left_clicks = Rc::new(Cell::new(0));
     let right_clicks = Rc::new(Cell::new(0));
-    let (handle, view, state) = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    let state = cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
-        let state = cx.new(DialogState::new);
-        let mut view_entity = None;
-        let bounds = gpui::Bounds {
-            origin: gpui::Point::default(),
-            size: size(px(800.), px(600.)),
-        };
-        let handle = MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| {
-                let s = state.clone();
-                let tc = titlebar_clicks.clone();
-                let lc = left_clicks.clone();
-                let rc = right_clicks.clone();
-                let view = cx.new(|cx| {
-                    cx.observe(&s, |_, _, cx| cx.notify()).detach();
-                    DialogInsetHost {
-                        state: s,
-                        insets: Cell::new(LogicalEdges {
-                            start: 80.,
-                            top: 48.,
-                            end: 0.,
-                            bottom: 0.,
-                        }),
-                        use_top_convenience: Cell::new(true),
-                        variant: Cell::new(DialogVariant::Basic),
-                        titlebar_clicks: tc,
-                        left_clicks: lc,
-                        right_clicks: rc,
-                    }
-                });
-                view_entity = Some(view.clone());
-                view
-            },
-        )
-        .unwrap();
-        (handle, view_entity.unwrap(), state)
+        cx.new(DialogState::new)
     });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(800.), px(600.)),
+    };
+    let s = state.clone();
+    let tc = titlebar_clicks.clone();
+    let lc = left_clicks.clone();
+    let rc = right_clicks.clone();
+    let (handle, view) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        move |_, cx| {
+            cx.new(|cx| {
+                cx.observe(&s, |_, _, cx| cx.notify()).detach();
+                DialogInsetHost {
+                    state: s,
+                    insets: Cell::new(LogicalEdges {
+                        start: 80.,
+                        top: 48.,
+                        end: 0.,
+                        bottom: 0.,
+                    }),
+                    use_top_convenience: Cell::new(true),
+                    variant: Cell::new(DialogVariant::Basic),
+                    titlebar_clicks: tc,
+                    left_clicks: lc,
+                    right_clicks: rc,
+                }
+            })
+        },
+    );
 
     // 1. scrim_top_inset(48px): top bar remains clickable; rail below 48px is occluded by scrim.
     cx.update_window(handle.into(), |_, window, cx| {
@@ -554,39 +546,37 @@ fn exiting_modal_host_preserves_viewport_insets_during_exit_animation(cx: &mut T
     }
 
     let titlebar_clicks = Rc::new(Cell::new(0));
-    let (handle, dialog_state, sheet_state) = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    let (dialog_state, sheet_state) = cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(false);
-        let dialog_state = cx.new(DialogState::new);
-        let sheet_state = cx.new(DialogState::new);
-        let bounds = gpui::Bounds {
-            origin: gpui::Point::default(),
-            size: size(px(800.), px(600.)),
-        };
-        let handle = MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| {
-                let ds = dialog_state.clone();
-                let ss = sheet_state.clone();
-                let tc = titlebar_clicks.clone();
-                cx.new(|cx| {
-                    cx.observe(&ds, |_, _, cx| cx.notify()).detach();
-                    cx.observe(&ss, |_, _, cx| cx.notify()).detach();
-                    ExitHost {
-                        dialog_state: ds,
-                        sheet_state: ss,
-                        titlebar_clicks: tc,
-                    }
-                })
-            },
-        )
-        .unwrap();
-        (handle, dialog_state, sheet_state)
+        (cx.new(DialogState::new), cx.new(DialogState::new))
     });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(800.), px(600.)),
+    };
+    let ds = dialog_state.clone();
+    let ss = sheet_state.clone();
+    let tc = titlebar_clicks.clone();
+    let (handle, _) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        move |_, cx| {
+            cx.new(|cx| {
+                cx.observe(&ds, |_, _, cx| cx.notify()).detach();
+                cx.observe(&ss, |_, _, cx| cx.notify()).detach();
+                ExitHost {
+                    dialog_state: ds,
+                    sheet_state: ss,
+                    titlebar_clicks: tc,
+                }
+            })
+        },
+    );
 
     // Open dialog, settle entrance, close, and inspect mid-exit bounds.
     cx.update_window(handle.into(), |_, window, cx| {

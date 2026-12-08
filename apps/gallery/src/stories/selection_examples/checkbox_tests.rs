@@ -2,8 +2,9 @@ use gpui::{
     AppContext, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
     Role, StrokeOptions, Styled, TestAppContext, Window, div, px, rgb, size,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    Checkbox, CheckboxState, InteractionSource, InteractionUpdate, MaterialRoot,
+    Checkbox, CheckboxState, InteractionSource, InteractionUpdate,
     foundation::{color, window_material_theme},
     test::{TestSupportExt as _, TestWindowExt as _},
     theme::ColorRole,
@@ -75,10 +76,11 @@ impl Render for Checkboxes {
 
 #[gpui::test]
 fn checkbox_facade_paints_states_and_observes_controlled_input(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|cx: &mut Context<Checkboxes>| {
+
+        cx.new(|cx: &mut Context<Checkboxes>| {
             let source = cx.new(|_| InteractionSource::new());
             cx.subscribe(&source, |view, _, event, _| view.events.push(event.clone()))
                 .detach();
@@ -89,11 +91,13 @@ fn checkbox_facade_paints_states_and_observes_controlled_input(cx: &mut TestAppC
                 events: Vec::new(),
                 requests: Vec::new(),
             }
-        });
-        let window =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (window.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let window = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_scale_factor_change(window, 1.);
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
@@ -272,21 +276,17 @@ fn checkbox_show_label_and_label_content_keep_accessibility_and_interactivity(
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let window = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let v = cx.new(|_| LabelVariants {
-                compact_requests: Vec::new(),
-                rich_requests: Vec::new(),
-            });
-            entity = Some(v.clone());
-            v
-        })
-        .unwrap();
-        (window.into(), entity.unwrap())
     });
+    let (window, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| LabelVariants {
+            compact_requests: Vec::new(),
+            rich_requests: Vec::new(),
+        })
+    });
+    let window: gpui::AnyWindowHandle = window.into();
 
     cx.update_window(window, |_, window, cx| {
         window.activate_window();

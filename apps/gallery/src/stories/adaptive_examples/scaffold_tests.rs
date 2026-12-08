@@ -10,7 +10,7 @@ use gpui_base::{
     test_support::{find, find_all},
 };
 use gpui_material::{
-    Button, Fab, Icon, IconName, LogicalEdges, MaterialRoot, Scaffold, ScaffoldContentLayout,
+    Button, Fab, Icon, IconName, LogicalEdges, Scaffold, ScaffoldContentLayout,
     ScaffoldFabPosition,
     foundation::{resolve_edges, set_window_material_theme, window_material_theme},
     theme::Direction,
@@ -122,14 +122,15 @@ fn open(
     cx: &mut TestAppContext,
     example: Example,
 ) -> (gpui::AnyWindowHandle, gpui::Entity<Example>) {
+    use gpui_material::test::TestAppContextExt as _;
+
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| example);
-        let window =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (window.into(), view)
-    })
+    });
+    let (window, view) =
+        cx.open_material_window(Default::default(), move |_, cx| cx.new(|_| example));
+    (window.into(), view)
 }
 
 #[gpui::test]

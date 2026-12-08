@@ -14,10 +14,10 @@ use gpui_base::{
     TestSupportExt,
     test_support::{ElementSnapshot, find},
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     BottomSheetState, BottomSheetThresholds, BottomSheetValue as Value, Button, DialogCloseReason,
-    DialogProperties, LogicalEdges, MaterialRoot, Scaffold, ScaffoldContentLayout, Sheet,
-    SheetMode,
+    DialogProperties, LogicalEdges, Scaffold, ScaffoldContentLayout, Sheet, SheetMode,
 };
 
 #[derive(Clone, Copy)]
@@ -140,7 +140,7 @@ impl Harness {
         reduce_motion: bool,
         cx: &mut TestAppContext,
     ) -> Self {
-        let this = cx.update(|cx| {
+        let (view, state, config, opener) = cx.update(|cx| {
             crate::init_gallery(cx);
             cx.set_reduce_motion(reduce_motion);
             let config = Rc::new(Configuration::default());
@@ -176,18 +176,20 @@ impl Harness {
                     config: config.clone(),
                 }
             });
-            let window =
-                MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
-                    .unwrap()
-                    .into();
-            Self {
-                window,
-                view,
-                state,
-                config,
-                opener,
-            }
+            (view, state, config, opener)
         });
+        let view_for_window = view.clone();
+        let window = cx
+            .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+            .0
+            .into();
+        let this = Self {
+            window,
+            view,
+            state,
+            config,
+            opener,
+        };
         cx.simulate_window_resize(this.window, size(px(800.), px(480.)));
         this.frame(cx);
         this
@@ -481,16 +483,11 @@ fn bottom_sheet_cancels_drag_and_accepts_next_gesture(cx: &mut TestAppContext) {
     use super::ModalExamples;
     use crate::story::Story;
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx))
     });
     let drag = |cx: &mut TestAppContext| {
         cx.update_window(window.into(), |_, window, cx| {
@@ -604,17 +601,12 @@ fn bottom_sheets_center_with_the_compose_width_limit(cx: &mut TestAppContext) {
     use super::ModalExamples;
     use crate::story::Story;
 
-    let (handle, examples) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut examples = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let view = cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx));
-            examples = Some(view.clone());
-            view
-        })
-        .unwrap();
-        (handle, examples.unwrap())
+    });
+    let (handle, examples) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx))
     });
     cx.simulate_window_resize(handle.into(), size(px(1024.), px(720.)));
     cx.update_window(handle.into(), |_, window, cx| {

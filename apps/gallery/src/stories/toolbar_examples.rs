@@ -309,7 +309,7 @@ mod tests {
     use super::*;
     use gpui::{AppContext, ElementId, Role, TestAppContext, WindowOptions};
     use gpui_base::test_support::find;
-    use gpui_material::{MaterialRoot, foundation::set_window_material_theme, theme::Direction};
+    use gpui_material::{foundation::set_window_material_theme, theme::Direction};
 
     fn open(
         cx: &mut TestAppContext,
@@ -318,16 +318,11 @@ mod tests {
         gpui::WindowHandle<gpui_base::Root>,
         gpui::Entity<ToolbarExamples>,
     ) {
-        cx.update(|cx| {
-            crate::init_gallery(cx);
-            let mut view = None;
-            let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                let entity = cx.new(|cx| ToolbarExamples::new(story, cx));
-                view = Some(entity.clone());
-                entity
-            })
-            .unwrap();
-            (window, view.unwrap())
+        use gpui_material::test::TestAppContextExt as _;
+
+        cx.update(crate::init_gallery);
+        cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|cx| ToolbarExamples::new(story, cx))
         })
     }
 

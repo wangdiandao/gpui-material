@@ -90,6 +90,7 @@ impl Render for ChromePreview {
 
 #[cfg(all(test, feature = "test-support"))]
 mod tests {
+    use gpui_material::test::TestAppContextExt as _;
     use std::cell::Cell;
     use std::rc::Rc;
 
@@ -100,7 +101,7 @@ mod tests {
     };
     use gpui_base::{Root, test_support::find};
     use gpui_material::{
-        Button, MaterialRoot, MaterialTheme,
+        Button, MaterialTheme,
         foundation::set_window_material_theme,
         theme::{Appearance, Direction, TypeRole},
         window_chrome::{ChromePlatform, TitleBar, title_bar_window_options_with_height},
@@ -188,22 +189,24 @@ mod tests {
         let closed = Rc::new(Cell::new(0));
         let leading = Rc::new(Cell::new(0));
         let trailing = Rc::new(Cell::new(0));
-        let handle = cx.update(|cx| {
+        let closed_init = closed.clone();
+        let leading_init = leading.clone();
+        let trailing_init = trailing.clone();
+        cx.update(|cx| {
             init_gallery(cx);
             cx.set_reduce_motion(true);
-            let options = title_bar_window_options_with_height(WindowOptions::default(), px(56.));
-            MaterialRoot::open_window(options, cx, |_, cx| {
-                cx.new(|_| TitleBarHarness {
-                    platform: ChromePlatform::Windows,
-                    height: px(56.),
-                    traffic_light_padding: px(84.),
-                    show_caption_buttons: None,
-                    closed_count: closed.clone(),
-                    leading_count: leading.clone(),
-                    trailing_count: trailing.clone(),
-                })
+        });
+        let options = title_bar_window_options_with_height(WindowOptions::default(), px(56.));
+        let (handle, _) = cx.open_material_window(options, move |_, cx| {
+            cx.new(|_| TitleBarHarness {
+                platform: ChromePlatform::Windows,
+                height: px(56.),
+                traffic_light_padding: px(84.),
+                show_caption_buttons: None,
+                closed_count: closed_init,
+                leading_count: leading_init,
+                trailing_count: trailing_init,
             })
-            .unwrap()
         });
         cx.simulate_window_resize(handle.into(), size(px(900.), px(600.)));
 
@@ -247,21 +250,23 @@ mod tests {
         let closed = Rc::new(Cell::new(0));
         let leading = Rc::new(Cell::new(0));
         let trailing = Rc::new(Cell::new(0));
-        let handle = cx.update(|cx| {
+        let closed_init = closed.clone();
+        let leading_init = leading.clone();
+        let trailing_init = trailing.clone();
+        cx.update(|cx| {
             init_gallery(cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| TitleBarHarness {
-                    platform: ChromePlatform::MacOs,
-                    height: px(40.),
-                    traffic_light_padding: px(84.),
-                    show_caption_buttons: None,
-                    closed_count: closed.clone(),
-                    leading_count: leading.clone(),
-                    trailing_count: trailing.clone(),
-                })
+        });
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| TitleBarHarness {
+                platform: ChromePlatform::MacOs,
+                height: px(40.),
+                traffic_light_padding: px(84.),
+                show_caption_buttons: None,
+                closed_count: closed_init,
+                leading_count: leading_init,
+                trailing_count: trailing_init,
             })
-            .unwrap()
         });
         cx.simulate_window_resize(handle.into(), size(px(900.), px(600.)));
 
@@ -289,21 +294,23 @@ mod tests {
         let trailing = Rc::new(Cell::new(0));
 
         // Under headless TestWindow, default window_decorations is Server -> caption buttons hidden.
-        let server_handle = cx.update(|cx| {
+        cx.update(|cx| {
             init_gallery(cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| TitleBarHarness {
-                    platform: ChromePlatform::Linux,
-                    height: px(44.),
-                    traffic_light_padding: px(78.),
-                    show_caption_buttons: None,
-                    closed_count: closed.clone(),
-                    leading_count: leading.clone(),
-                    trailing_count: trailing.clone(),
-                })
+        });
+        let closed_s = closed.clone();
+        let leading_s = leading.clone();
+        let trailing_s = trailing.clone();
+        let (server_handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| TitleBarHarness {
+                platform: ChromePlatform::Linux,
+                height: px(44.),
+                traffic_light_padding: px(78.),
+                show_caption_buttons: None,
+                closed_count: closed_s,
+                leading_count: leading_s,
+                trailing_count: trailing_s,
             })
-            .unwrap()
         });
         cx.simulate_window_resize(server_handle.into(), size(px(800.), px(500.)));
         cx.update_window(server_handle.into(), |_, window, cx| {
@@ -314,8 +321,11 @@ mod tests {
         .unwrap();
 
         // Explicit CSD caption buttons in RTL reverse caption order and handle pointer clicks.
-        let csd_handle = cx.update(|cx| {
-            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+        let closed_c = closed.clone();
+        let leading_c = leading.clone();
+        let trailing_c = trailing.clone();
+        let (csd_handle, _) =
+            cx.open_material_window(WindowOptions::default(), move |window, cx| {
                 let mut theme = MaterialTheme::baseline(Appearance::Light);
                 theme.layout.direction = Direction::Rtl;
                 set_window_material_theme(Some(theme), window, cx);
@@ -324,13 +334,11 @@ mod tests {
                     height: px(44.),
                     traffic_light_padding: px(78.),
                     show_caption_buttons: Some(true),
-                    closed_count: closed.clone(),
-                    leading_count: leading.clone(),
-                    trailing_count: trailing.clone(),
+                    closed_count: closed_c,
+                    leading_count: leading_c,
+                    trailing_count: trailing_c,
                 })
-            })
-            .unwrap()
-        });
+            });
         cx.simulate_window_resize(csd_handle.into(), size(px(800.), px(500.)));
         cx.update_window(csd_handle.into(), |_, window, cx| {
             window.refresh();
@@ -380,13 +388,12 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
+        cx.update(|cx| {
             init_gallery(cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| LocalizedChrome)
-            })
-            .unwrap()
+        });
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| LocalizedChrome)
         });
         cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
         cx.update_window(handle.into(), |_, window, cx| {

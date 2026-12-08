@@ -9,8 +9,9 @@ use gpui_base::{
     TestSupportExt,
     test_support::{ElementSnapshot, find},
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    Button, DialogCloseReason, DialogProperties, MaterialRoot, Text,
+    Button, DialogCloseReason, DialogProperties, Text,
     date_time::{
         DatePicker, DatePickerColors, DatePickerDisplayMode as Mode, DatePickerDraft as Draft,
         DatePickerLocale, DatePickerState, DatePickerVariant as Variant, DateSelection, Weekday,
@@ -119,45 +120,49 @@ struct Harness {
 
 impl Harness {
     fn new(example: Example, value: DateSelection, cx: &mut TestAppContext) -> Self {
-        cx.update(|cx| {
+        let (events, target, opener) = cx.update(|cx| {
             crate::init_gallery(cx);
             cx.set_reduce_motion(true);
-            let events = Rc::new(Events::default());
-            let target = cx.focus_handle();
-            let opener = cx.focus_handle();
-            const MONTHS: [&str; 12] = [
-                "January",
-                "February",
-                "March",
-                "April",
-                "May",
-                "June",
-                "July",
-                "August",
-                "September",
-                "October",
-                "November",
-                "December",
-            ];
-            let locale = DatePickerLocale::default()
-                .first_day(Weekday::Monday)
-                .input_format(
-                    |date| {
-                        format!("{:02}/{:02}/{:04}", date.day(), date.month(), date.year()).into()
-                    },
-                    super::parse_dmy,
+            (
+                Rc::new(Events::default()),
+                cx.focus_handle(),
+                cx.focus_handle(),
+            )
+        });
+        const MONTHS: [&str; 12] = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        let locale = DatePickerLocale::default()
+            .first_day(Weekday::Monday)
+            .input_format(
+                |date| format!("{:02}/{:02}/{:04}", date.day(), date.month(), date.year()).into(),
+                super::parse_dmy,
+            )
+            .accessible_date_format(|date| {
+                format!(
+                    "Date {:02} {} {:04}",
+                    date.day(),
+                    MONTHS[(date.month() - 1) as usize],
+                    date.year(),
                 )
-                .accessible_date_format(|date| {
-                    format!(
-                        "Date {:02} {} {:04}",
-                        date.day(),
-                        MONTHS[(date.month() - 1) as usize],
-                        date.year(),
-                    )
-                    .into()
-                });
-            let mut retained = None;
-            let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+                .into()
+            });
+        let target_init = target.clone();
+        let opener_init = opener.clone();
+        let events_init = events.clone();
+        let (handle, probe) =
+            cx.open_material_window(WindowOptions::default(), move |window, cx| {
                 let state = cx.new(|cx| {
                     DatePickerState::new(window, cx)
                         .date_bounds(super::date(2024, 5, 4)..=super::date(2028, 12, 29))
@@ -165,7 +170,6 @@ impl Harness {
                         .disabled_years(|year| year == 2025)
                         .disabled_dates(|date| date == super::date(2026, 6, 15))
                 });
-                retained = Some(state.clone());
                 cx.new(|cx| {
                     cx.observe(&state, |_, _, cx| cx.notify()).detach();
                     Probe {
@@ -173,22 +177,20 @@ impl Harness {
                         value,
                         state,
                         locale,
-                        target: target.clone(),
-                        opener: opener.clone(),
-                        events: events.clone(),
+                        target: target_init,
+                        opener: opener_init,
+                        events: events_init,
                     }
                 })
-            })
-            .unwrap()
-            .into();
-            Self {
-                window,
-                state: retained.unwrap(),
-                target,
-                opener,
-                events,
-            }
-        })
+            });
+        let state = cx.read_entity(&probe, |p, _| p.state.clone());
+        Self {
+            window: handle.into(),
+            state,
+            target,
+            opener,
+            events,
+        }
     }
 
     fn frame(&self, cx: &mut TestAppContext) {
@@ -568,29 +570,22 @@ fn date_picker_disabled_blocks_trigger_and_docked_enter_and_exposes_trigger_focu
         }
     }
 
-    let (mut modal_state, mut docked_state) = (None, None);
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let ms = cx.new(|cx| DatePickerState::new(window, cx));
-            let ds = cx.new(|cx| DatePickerState::new(window, cx));
-            modal_state = Some(ms.clone());
-            docked_state = Some(ds.clone());
-            let e = cx.new(|_| DisabledDates {
-                modal_state: ms,
-                docked_state: ds,
-                committed: Vec::new(),
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
-    let modal_state = modal_state.unwrap();
-    let docked_state = docked_state.unwrap();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let ms = cx.new(|cx| DatePickerState::new(window, cx));
+        let ds = cx.new(|cx| DatePickerState::new(window, cx));
+        cx.new(|_| DisabledDates {
+            modal_state: ms,
+            docked_state: ds,
+            committed: Vec::new(),
+        })
+    });
+    let (modal_state, docked_state) = cx.read_entity(&view, |v, _| {
+        (v.modal_state.clone(), v.docked_state.clone())
+    });
     let window = handle.into();
     cx.simulate_window_resize(window, size(px(500.), px(420.)));
 

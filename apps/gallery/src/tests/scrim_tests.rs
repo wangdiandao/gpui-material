@@ -24,8 +24,8 @@ fn scrim_uses_the_window_role_and_fills_its_parent(cx: &mut TestAppContext) {
 
     let cases = [(None, app_scrim), (Some(window_theme), window_scrim)];
     let windows = cases.map(|(theme, role)| {
-        let handle = cx.update(|cx| {
-            cx.open_window(WindowOptions::default(), move |window, cx| {
+        let (foreground, open) = cx.update(|cx| {
+            let task = cx.open_window(WindowOptions::default(), move |window, cx| {
                 if theme.is_some() {
                     set_window_material_theme(theme, window, cx);
                 }
@@ -33,9 +33,10 @@ fn scrim_uses_the_window_role_and_fills_its_parent(cx: &mut TestAppContext) {
                     tint: None,
                     opacity: None,
                 })
-            })
-            .unwrap()
+            });
+            (cx.foreground_executor().clone(), task)
         });
+        let handle = foreground.block_test(open).unwrap();
         (handle, role)
     });
 

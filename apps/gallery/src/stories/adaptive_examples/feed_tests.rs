@@ -4,9 +4,10 @@ use gpui::{
     px, size,
 };
 use gpui_base::{TestSupportExt as _, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Card, Feed, MaterialTheme, SupportingPane,
-    foundation::{MaterialRoot, set_window_material_theme},
+    foundation::set_window_material_theme,
     theme::{Appearance, Direction},
 };
 
@@ -41,19 +42,14 @@ fn feed_responsive_columns_rtl_role_and_scroll_anchor(cx: &mut TestAppContext) {
     assert_eq!(Feed::columns(px(1200.)), 4);
     assert_eq!(Feed::columns(px(1600.)), 4);
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|_| FeedPreview {
-                width: px(600.),
-                scroll: ScrollHandle::new(),
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| FeedPreview {
+            width: px(600.),
+            scroll: ScrollHandle::new(),
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
 
     cx.simulate_window_resize(handle.into(), size(px(1700.), px(400.)));
@@ -198,19 +194,14 @@ fn supporting_pane_narrow_toggle_and_rtl(cx: &mut TestAppContext) {
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|_| Preview {
-                width: px(599.),
-                show_support: false,
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| Preview {
+            width: px(599.),
+            show_support: false,
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
     cx.simulate_window_resize(handle.into(), size(px(1200.), px(500.)));
 

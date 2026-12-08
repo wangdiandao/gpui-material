@@ -8,8 +8,9 @@ use gpui_base::{Theme, ThemeAppearance, test_support::find};
 use gpui_material::foundation::{
     color, current_material_theme, material_theme, set_material_theme, set_window_material_theme,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::theme::{Appearance, ColorRole, MaterialTheme};
-use gpui_material::{Dialog, DialogState, MaterialRoot, TextField, TextFieldState, ThemeScope};
+use gpui_material::{Dialog, DialogState, TextField, TextFieldState, ThemeScope};
 
 struct ThemePreview {
     field: Entity<TextFieldState>,
@@ -41,9 +42,8 @@ fn window_themes_keep_base_editors_and_dialogs_local(cx: &mut TestAppContext) {
     });
     let mut windows = Vec::new();
     for appearance in [Appearance::Light, Appearance::Dark] {
-        windows.push(cx.update(|cx| {
-            let mut view = None;
-            let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+        windows.push(
+            cx.open_material_window(WindowOptions::default(), move |window, cx| {
                 if appearance == Appearance::Dark {
                     set_window_material_theme(
                         Some(MaterialTheme::baseline(appearance)),
@@ -51,18 +51,14 @@ fn window_themes_keep_base_editors_and_dialogs_local(cx: &mut TestAppContext) {
                         cx,
                     );
                 }
-                let entity = cx.new(|cx| ThemePreview {
+                cx.new(|cx| ThemePreview {
                     field: cx.new(|cx| TextFieldState::new(window, cx).default_value("Initial")),
                     dialog_field: cx
                         .new(|cx| TextFieldState::new(window, cx).default_value("Draft")),
                     dialog: cx.new(DialogState::new),
-                });
-                view = Some(entity.clone());
-                entity
-            })
-            .unwrap();
-            (handle, view.unwrap())
-        }));
+                })
+            }),
+        );
     }
 
     // An application commit must update the non-overridden window while the
@@ -165,15 +161,13 @@ fn application_theme_transition_retargets_from_the_displayed_palette(cx: &mut Te
     let light = MaterialTheme::baseline(Appearance::Light);
     let mut dark = MaterialTheme::baseline(Appearance::Dark);
     dark.typography = dark.typography.with_text_scale(2.);
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         set_material_theme(light.clone(), cx);
         cx.set_reduce_motion(false);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| EmptyThemeView)
-        })
-        .unwrap()
     });
+    let (window, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyThemeView));
     cx.update(|cx| set_material_theme(dark.clone(), cx));
     cx.update(|cx| {
         assert_eq!(material_theme(cx).colors, light.colors);
@@ -238,20 +232,15 @@ impl Render for EmptyThemeView {
 fn application_theme_transition_handles_driver_window_close(cx: &mut TestAppContext) {
     let light = MaterialTheme::baseline(Appearance::Light);
     let dark = MaterialTheme::baseline(Appearance::Dark);
-    let (first, second) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         set_material_theme(light.clone(), cx);
         cx.set_reduce_motion(false);
-        let first = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| EmptyThemeView)
-        })
-        .unwrap();
-        let second = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| EmptyThemeView)
-        })
-        .unwrap();
-        (first, second)
     });
+    let (first, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyThemeView));
+    let (second, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyThemeView));
 
     cx.update_window(first.into(), |_, window, _| window.activate_window())
         .unwrap();
@@ -296,20 +285,17 @@ fn application_theme_transition_handles_driver_window_close(cx: &mut TestAppCont
 fn window_override_bind_action_preserves_originating_window_theme(cx: &mut TestAppContext) {
     let light = MaterialTheme::baseline(Appearance::Light);
     let dark = MaterialTheme::baseline(Appearance::Dark);
-    let (light_window, dark_window) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         set_material_theme(light.clone(), cx);
-        let light_window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| EmptyThemeView)
-        })
-        .unwrap();
-        let dark_window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            set_window_material_theme(Some(dark.clone()), window, cx);
-            cx.new(|_| EmptyThemeView)
-        })
-        .unwrap();
-        (light_window, dark_window)
+    });
+    let (light_window, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyThemeView));
+    let dark_for_window = dark.clone();
+    let (dark_window, _) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        set_window_material_theme(Some(dark_for_window), window, cx);
+        cx.new(|_| EmptyThemeView)
     });
 
     let observed = Rc::new(RefCell::new(None));
@@ -349,14 +335,15 @@ fn redundant_theme_updates_skip_window_redraws(cx: &mut TestAppContext) {
     }
 
     let renders = Rc::new(std::cell::Cell::new(0usize));
-    let handle = cx.update(|cx| {
+    let renders_for_view = renders.clone();
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let renders = renders.clone();
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| CountingView { renders })
+    });
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| CountingView {
+            renders: renders_for_view,
         })
-        .unwrap()
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.draw(cx).clear(cx);

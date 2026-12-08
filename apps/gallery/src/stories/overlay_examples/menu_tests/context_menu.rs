@@ -6,7 +6,7 @@ use gpui::{
     WindowOptions, div, point, px,
 };
 use gpui_base::{TestSupportExt as _, test_support::find};
-use gpui_material::{MaterialRoot, MenuItem};
+use gpui_material::{MenuItem, test::TestAppContextExt as _};
 
 #[gpui::test]
 fn context_menu_positions_at_cursor_repositions_preserves_enter_supports_keyboard_lazy_and_disabled(
@@ -55,24 +55,19 @@ fn context_menu_positions_at_cursor_repositions_preserves_enter_supports_keyboar
 
     let primary_clicks = Rc::new(Cell::new(0));
     let lazy_builds = Rc::new(Cell::new(0));
-    let (window, view) = cx.update(|cx| {
+    let p = primary_clicks.clone();
+    let l = lazy_builds.clone();
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let p = primary_clicks.clone();
-        let l = lazy_builds.clone();
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| SurfaceContextView {
-                focus: cx.focus_handle(),
-                primary_clicks: p,
-                lazy_builds: l,
-                disabled: false,
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|cx| SurfaceContextView {
+            focus: cx.focus_handle(),
+            primary_clicks: p,
+            lazy_builds: l,
+            disabled: false,
         })
-        .unwrap();
-        (window, view.unwrap())
     });
     let window = window.into();
     let frame = |cx: &mut TestAppContext| {

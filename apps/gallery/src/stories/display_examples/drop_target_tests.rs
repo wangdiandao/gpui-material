@@ -7,7 +7,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, TestAppContext, Window, div, px, rgb,
 };
 use gpui_base::test_support::find;
-use gpui_material::{DropTarget, DropTargetColors, foundation::MaterialRoot};
+use gpui_material::test::TestAppContextExt as _;
+use gpui_material::{DropTarget, DropTargetColors};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct TagPayload {
@@ -121,22 +122,17 @@ fn drop_target_handles_files_typed_payloads_validation_activation_and_disabled(
         }
     }
 
-    let mut view_entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|_| Example {
-                dropped_files: Vec::new(),
-                dropped_tags: Vec::new(),
-                activations: 0,
-                disabled: false,
-            });
-            view_entity = Some(entity.clone());
-            entity
-        })
-        .unwrap()
     });
-    let view = view_entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| Example {
+            dropped_files: Vec::new(),
+            dropped_tags: Vec::new(),
+            activations: 0,
+            disabled: false,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
@@ -442,19 +438,15 @@ fn disabled_drop_target_with_activation_keeps_disabled_button_role_and_tracks_fo
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let source = cx.new(|_| InteractionSource::default());
-            let focus = cx.focus_handle();
-            let e = cx.new(|_| Example { focus, source });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        let source = cx.new(|_| InteractionSource::default());
+        let focus = cx.focus_handle();
+
+        cx.new(|_| Example { focus, source })
+    });
     cx.simulate_window_resize(handle.into(), size(px(400.), px(320.)));
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();

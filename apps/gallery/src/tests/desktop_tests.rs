@@ -3,6 +3,7 @@ use gpui_base::{Root, Theme, ThemeAppearance, test_support::find};
 use gpui_material::foundation::{
     MaterialRoot, color, material_theme, set_material_theme, shape_text, window_material_theme,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::test::TestWindowExt as _;
 use gpui_material::theme::{Appearance, ColorRole, MaterialTheme, TypeRole, TypographyEmphasis};
 
@@ -19,15 +20,16 @@ fn click(cx: &mut TestAppContext, handle: WindowHandle<Root>, id: ElementId) {
 #[gpui::test]
 fn standalone_story_opens_a_dialog_in_its_host_window(cx: &mut TestAppContext) {
     let story = Story::find("dialog").unwrap();
-    let handle = cx.update(|cx| {
+    let (foreground, open) = cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        cx.open_window(WindowOptions::default(), |window, cx| {
+        let task = cx.open_window(WindowOptions::default(), move |window, cx| {
             let view = story.new_view(window, cx).unwrap();
             cx.new(|cx| Root::new(view, window, cx))
-        })
-        .unwrap()
+        });
+        (cx.foreground_executor().clone(), task)
     });
+    let handle = foreground.block_test(open).unwrap();
     click(cx, handle, "rename".into());
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
@@ -41,12 +43,23 @@ fn standalone_story_opens_a_dialog_in_its_host_window(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+fn open_gallery_sync(
+    cx: &mut TestAppContext,
+    local_dark: bool,
+    story: Story,
+    window_chrome: bool,
+) -> WindowHandle<Root> {
+    let (foreground, open) = cx.update(|cx| {
+        let task = open_gallery(cx, local_dark, story, window_chrome);
+        (cx.foreground_executor().clone(), task)
+    });
+    foreground.block_test(open).unwrap()
+}
+
 #[gpui::test]
 fn repository_button_opens_github_and_sits_before_motion_toggle(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
-        init_gallery(cx);
-        open_gallery(cx, false, Story::Introduction, false).unwrap()
-    });
+    cx.update(init_gallery);
+    let handle = open_gallery_sync(cx, false, Story::Introduction, false);
     let repository = ElementId::from("open-repository");
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
@@ -67,10 +80,8 @@ fn repository_button_opens_github_and_sits_before_motion_toggle(cx: &mut TestApp
 
 #[gpui::test]
 fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
-        init_gallery(cx);
-        open_gallery(cx, false, Story::default(), false).unwrap()
-    });
+    cx.update(init_gallery);
+    let handle = open_gallery_sync(cx, false, Story::default(), false);
     cx.simulate_window_resize(handle.into(), size(px(340.), px(560.)));
     let select_all = if cfg!(target_os = "macos") {
         "cmd-a"
@@ -206,10 +217,8 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
 
 #[gpui::test]
 fn theme_control_stays_clear_of_adaptive_navigation(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
-        init_gallery(cx);
-        open_gallery(cx, false, Story::AdaptiveLayout, false).unwrap()
-    });
+    cx.update(init_gallery);
+    let handle = open_gallery_sync(cx, false, Story::AdaptiveLayout, false);
     cx.simulate_window_resize(handle.into(), size(px(340.), px(560.)));
     let feed = ElementId::from((ElementId::from("adaptive-destinations"), "adaptive-feed"));
     cx.update_window(handle.into(), |_, window, cx| {
@@ -232,14 +241,12 @@ fn theme_control_stays_clear_of_adaptive_navigation(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn projects_theme_and_paints_status_in_two_windows(cx: &mut TestAppContext) {
-    let (first, second) = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        (
-            open_gallery(cx, false, Story::default(), false).unwrap(),
-            open_gallery(cx, true, Story::default(), false).unwrap(),
-        )
     });
+    let first = open_gallery_sync(cx, false, Story::default(), false);
+    let second = open_gallery_sync(cx, true, Story::default(), false);
     let label = |cx: &mut TestAppContext, handle: WindowHandle<Root>, id: &str| {
         let id = gpui::ElementId::from(gpui::SharedString::from(id.to_owned()));
         cx.update_window(handle.into(), |_, window, cx| {
@@ -309,10 +316,8 @@ fn projects_theme_and_paints_status_in_two_windows(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn mixed_script_uses_one_layout_for_metrics_and_paint(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
-        MaterialRoot::init(MaterialTheme::default(), cx);
-        open_gallery(cx, false, Story::default(), false).unwrap()
-    });
+    cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+    let handle = open_gallery_sync(cx, false, Story::default(), false);
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
@@ -344,17 +349,12 @@ fn mixed_script_uses_one_layout_for_metrics_and_paint(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn gallery_lazy_loads_stories_and_preserves_visited_views(cx: &mut TestAppContext) {
-    let (handle, gallery) = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut gallery = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let view = cx.new(|cx| Gallery::new(Story::Introduction, window, cx));
-            gallery = Some(view.clone());
-            view
-        })
-        .unwrap();
-        (handle, gallery.unwrap())
+    });
+    let (handle, gallery) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| Gallery::new(Story::Introduction, window, cx))
     });
     cx.simulate_window_resize(handle.into(), size(px(1040.), px(960.)));
 
@@ -416,16 +416,10 @@ fn gallery_lazy_loads_stories_and_preserves_visited_views(cx: &mut TestAppContex
     })
     .unwrap();
 
-    let initial_button_gallery = cx.update(|cx| {
-        let mut gallery = None;
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let view = cx.new(|cx| Gallery::new(Story::Button, window, cx));
-            gallery = Some(view.clone());
-            view
-        })
-        .unwrap();
-        gallery.unwrap()
-    });
+    let (_, initial_button_gallery) = cx
+        .open_material_window(WindowOptions::default(), |window, cx| {
+            cx.new(|cx| Gallery::new(Story::Button, window, cx))
+        });
     cx.update(|cx| {
         let g = initial_button_gallery.read(cx);
         assert_eq!(g.loaded_story_count(), 1);
@@ -439,22 +433,18 @@ fn gallery_virtualizes_catalog_and_skips_noop_navigation_notifications(cx: &mut 
     use std::{cell::Cell, rc::Rc};
 
     let notifications = Rc::new(Cell::new(0usize));
-    let (handle, gallery) = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut gallery = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let view = cx.new(|cx| Gallery::new(Story::Button, window, cx));
-            let counter = notifications.clone();
-            cx.observe(&view, move |_, _| {
-                counter.set(counter.get() + 1);
-            })
-            .detach();
-            gallery = Some(view.clone());
-            view
+    });
+    let notifications_for_view = notifications.clone();
+    let (handle, gallery) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let view = cx.new(|cx| Gallery::new(Story::Button, window, cx));
+        cx.observe(&view, move |_, _| {
+            notifications_for_view.set(notifications_for_view.get() + 1);
         })
-        .unwrap();
-        (handle, gallery.unwrap())
+        .detach();
+        view
     });
     cx.simulate_window_resize(handle.into(), size(px(1040.), px(744.)));
     cx.run_until_parked();
@@ -527,48 +517,49 @@ fn noop_state_updates_skip_redundant_notifications(cx: &mut TestAppContext) {
         date_time::{DatePickerState, ScrollFieldState, TimePickerState},
     };
 
-    let (handle, counts) = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        let counts = Rc::new(std::cell::RefCell::new(Vec::<&'static str>::new()));
-        let mut states = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let ptr = cx.new(|_| PullToRefreshState::new());
-            let app_bar = cx.new(|_| AppBarScrollState::new());
-            let search = cx.new(|_| SearchScrollState::new());
-            let toolbar = cx.new(|_| ToolbarScrollState::new());
-            let wheel = cx.new(|cx| ScrollFieldState::new(12, 0, cx));
-            let swipe = cx.new(|_| SwipeToDismissState::new());
-            let sheet = cx.new(|cx| BottomSheetState::new(BottomSheetValue::Hidden, cx));
-            let date = cx.new(|cx| DatePickerState::new(window, cx));
-            let time = cx.new(|cx| TimePickerState::new(window, cx));
-
-            macro_rules! track {
-                ($name:literal, $entity:expr) => {{
-                    let c = counts.clone();
-                    cx.observe(&$entity, move |_, _| c.borrow_mut().push($name))
-                        .detach();
-                }};
-            }
-            track!("ptr", ptr);
-            track!("app_bar", app_bar);
-            track!("search", search);
-            track!("toolbar", toolbar);
-            track!("wheel", wheel);
-            track!("swipe", swipe);
-            track!("sheet", sheet);
-            track!("date", date);
-            track!("time", time);
-
-            states = Some((
-                ptr, app_bar, search, toolbar, wheel, swipe, sheet, date, time,
-            ));
-            cx.new(|_| EmptyView)
-        })
-        .unwrap();
-        (handle, (counts, states.unwrap()))
     });
-    let (counts, (ptr, app_bar, search, toolbar, wheel, swipe, sheet, date, time)) = counts;
+    let counts = Rc::new(std::cell::RefCell::new(Vec::<&'static str>::new()));
+    let counts_for_window = counts.clone();
+    let states = Rc::new(std::cell::RefCell::new(None));
+    let states_slot = states.clone();
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let ptr = cx.new(|_| PullToRefreshState::new());
+        let app_bar = cx.new(|_| AppBarScrollState::new());
+        let search = cx.new(|_| SearchScrollState::new());
+        let toolbar = cx.new(|_| ToolbarScrollState::new());
+        let wheel = cx.new(|cx| ScrollFieldState::new(12, 0, cx));
+        let swipe = cx.new(|_| SwipeToDismissState::new());
+        let sheet = cx.new(|cx| BottomSheetState::new(BottomSheetValue::Hidden, cx));
+        let date = cx.new(|cx| DatePickerState::new(window, cx));
+        let time = cx.new(|cx| TimePickerState::new(window, cx));
+
+        macro_rules! track {
+            ($name:literal, $entity:expr) => {{
+                let c = counts_for_window.clone();
+                cx.observe(&$entity, move |_, _| c.borrow_mut().push($name))
+                    .detach();
+            }};
+        }
+        track!("ptr", ptr);
+        track!("app_bar", app_bar);
+        track!("search", search);
+        track!("toolbar", toolbar);
+        track!("wheel", wheel);
+        track!("swipe", swipe);
+        track!("sheet", sheet);
+        track!("date", date);
+        track!("time", time);
+
+        *states_slot.borrow_mut() = Some((
+            ptr, app_bar, search, toolbar, wheel, swipe, sheet, date, time,
+        ));
+        cx.new(|_| EmptyView)
+    });
+    let (ptr, app_bar, search, toolbar, wheel, swipe, sheet, date, time) =
+        states.borrow_mut().take().unwrap();
     cx.run_until_parked();
     counts.borrow_mut().clear();
 
@@ -694,11 +685,11 @@ impl gpui::Render for EmptyView {
 
 #[gpui::test]
 fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        open_gallery(cx, false, Story::Introduction, false).unwrap()
     });
+    let handle = open_gallery_sync(cx, false, Story::Introduction, false);
     cx.simulate_window_resize(handle.into(), size(px(1400.), px(1600.)));
 
     // Overview home renders by default with interactive theme swatches.
@@ -806,17 +797,12 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
 
 #[gpui::test]
 fn all_component_playgrounds_render_without_panicking(cx: &mut TestAppContext) {
-    let (handle, gallery) = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut gallery = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let view = cx.new(|cx| Gallery::new(Story::Button, window, cx));
-            gallery = Some(view.clone());
-            view
-        })
-        .unwrap();
-        (handle, gallery.unwrap())
+    });
+    let (handle, gallery) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| Gallery::new(Story::Button, window, cx))
     });
     cx.simulate_window_resize(handle.into(), size(px(1280.), px(860.)));
 
@@ -839,11 +825,11 @@ fn all_component_playgrounds_render_without_panicking(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn playground_responsive_layout_tabs_and_overview_grid_invariants(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(true);
-        open_gallery(cx, false, Story::Button, false).unwrap()
     });
+    let handle = open_gallery_sync(cx, false, Story::Button, false);
 
     // At 1280x820 with sidebar open, preview and config cards render side-by-side.
     cx.simulate_window_resize(handle.into(), size(px(1280.), px(820.)));

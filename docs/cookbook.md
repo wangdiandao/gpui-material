@@ -107,7 +107,7 @@ fn main() {
             MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
                 cx.new(|cx| SettingsApp::new(window, cx))
             })
-            .expect("open Material window");
+            .detach_and_log_err(cx);
         });
 }
 ```
@@ -413,7 +413,7 @@ fn main() {
                     _appearance_sub: appearance_sub,
                 })
             })
-            .expect("open Material window");
+            .detach_and_log_err(cx);
         });
 }
 ```
@@ -829,8 +829,8 @@ By default, `gpui-material` enables `full`, which compiles all six core componen
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.15" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = { package = "gpui-pre", version = "=0.3.16" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = { version = "0.5.1", default-features = false, features = [
     "actions",
     "inputs",

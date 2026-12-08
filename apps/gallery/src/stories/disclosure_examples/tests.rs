@@ -4,10 +4,11 @@ use gpui::{
     AppContext, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, Styled, Window, WindowOptions, div,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Accordion, AccordionItem, AccordionMode, AccordionVariant, Collapsible, Icon, IconName,
-    MaterialRoot, MaterialTheme, Pagination, ReduceMotionPreference, Text,
-    set_reduce_motion_preference, set_window_material_theme,
+    MaterialTheme, Pagination, ReduceMotionPreference, Text, set_reduce_motion_preference,
+    set_window_material_theme,
     test::TestWindowExt,
     theme::{Density, Direction},
 };
@@ -57,22 +58,17 @@ impl Render for CollapsibleHarness {
 
 #[gpui::test]
 fn collapsible_pointer_keyboard_disabled_and_reduced_motion(cx: &mut gpui::TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| CollapsibleHarness {
-                open: false,
-                disabled_open: false,
-                focus: cx.focus_handle(),
-                toggles: 0,
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| CollapsibleHarness {
+            open: false,
+            disabled_open: false,
+            focus: cx.focus_handle(),
+            toggles: 0,
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -127,17 +123,16 @@ fn collapsible_rtl_mirrors_header_layout(cx: &mut gpui::TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            set_window_material_theme(
-                Some(MaterialTheme::default().direction(Direction::Rtl)),
-                window,
-                cx,
-            );
-            cx.new(|_| RtlHarness)
-        })
-        .unwrap()
+    });
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        set_window_material_theme(
+            Some(MaterialTheme::default().direction(Direction::Rtl)),
+            window,
+            cx,
+        );
+        cx.new(|_| RtlHarness)
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -194,23 +189,18 @@ impl Render for AccordionHarness {
 
 #[gpui::test]
 fn accordion_single_multiple_and_roving_focus(cx: &mut gpui::TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| AccordionHarness {
-                mode: AccordionMode::Single,
-                variant: AccordionVariant::Standard,
-                expanded: vec!["a".into()],
-                focus_a: cx.focus_handle(),
-                focus_c: cx.focus_handle(),
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| AccordionHarness {
+            mode: AccordionMode::Single,
+            variant: AccordionVariant::Standard,
+            expanded: vec!["a".into()],
+            focus_a: cx.focus_handle(),
+            focus_c: cx.focus_handle(),
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -306,26 +296,22 @@ impl Render for PaginationHarness {
 
 #[gpui::test]
 fn pagination_pointer_keyboard_boundaries_ellipsis_and_rtl(cx: &mut gpui::TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            set_window_material_theme(
-                Some(MaterialTheme::default().density(Density::Compact)),
-                window,
-                cx,
-            );
-            let entity = cx.new(|_| PaginationHarness {
-                current: 1,
-                total: 12,
-                disabled: false,
-                changes: Vec::new(),
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        set_window_material_theme(
+            Some(MaterialTheme::default().density(Density::Compact)),
+            window,
+            cx,
+        );
+
+        cx.new(|_| PaginationHarness {
+            current: 1,
+            total: 12,
+            disabled: false,
+            changes: Vec::new(),
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
 
     cx.update_window(handle.into(), |_, window, cx| {

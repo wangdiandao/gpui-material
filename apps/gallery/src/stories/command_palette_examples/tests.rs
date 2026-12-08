@@ -4,9 +4,10 @@ use gpui::{
     AppContext, Context, ElementId, Entity, FocusHandle, IntoElement, ParentElement, Render,
     SharedString, Styled, Subscription, Window, WindowOptions, div,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, CommandGroup, CommandItem, CommandPalette, CommandPaletteEvent, CommandPaletteState,
-    IconName, MaterialRoot, MaterialStrings, MaterialTheme, ReduceMotionPreference, ThemeScope,
+    IconName, MaterialStrings, MaterialTheme, ReduceMotionPreference, ThemeScope,
     set_reduce_motion_preference, set_window_material_theme, test::TestWindowExt, theme::Direction,
 };
 
@@ -110,17 +111,12 @@ impl Render for PaletteHarness {
 fn command_palette_open_filter_keyboard_nav_execute_and_focus_restoration(
     cx: &mut gpui::TestAppContext,
 ) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| PaletteHarness::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| PaletteHarness::new(window, cx))
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -185,17 +181,12 @@ fn command_palette_open_filter_keyboard_nav_execute_and_focus_restoration(
 
 #[gpui::test]
 fn command_palette_escape_empty_state_strings_and_custom_filter(cx: &mut gpui::TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| PaletteHarness::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| PaletteHarness::new(window, cx))
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -256,22 +247,18 @@ fn command_palette_escape_empty_state_strings_and_custom_filter(cx: &mut gpui::T
 
 #[gpui::test]
 fn command_palette_pointer_click_disabled_and_rtl(cx: &mut gpui::TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            set_window_material_theme(
-                Some(MaterialTheme::default().direction(Direction::Rtl)),
-                window,
-                cx,
-            );
-            let entity = cx.new(|cx| PaletteHarness::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        set_window_material_theme(
+            Some(MaterialTheme::default().direction(Direction::Rtl)),
+            window,
+            cx,
+        );
+
+        cx.new(|cx| PaletteHarness::new(window, cx))
     });
 
     cx.update_window(handle.into(), |_, window, cx| {

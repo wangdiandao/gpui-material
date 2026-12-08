@@ -9,8 +9,8 @@ use gpui::{
 };
 use gpui_material::{
     Banner, Dialog, DialogState, DropdownOption, ExposedDropdown, ExposedDropdownState,
-    MaterialRoot, MaterialStrings, MaterialTheme, Scrim, Sheet, SheetEdge, SheetMode, TextField,
-    TextFieldState, ThemeScope, current_material_strings, material_strings, set_material_strings,
+    MaterialStrings, MaterialTheme, Scrim, Sheet, SheetEdge, SheetMode, TextField, TextFieldState,
+    ThemeScope, current_material_strings, material_strings, set_material_strings,
     test::TestWindowExt as _, theme::Density,
 };
 
@@ -121,18 +121,15 @@ fn global_material_strings_update_default_component_labels(cx: &mut TestAppConte
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
         assert_eq!(material_strings(cx), &MaterialStrings::default());
-        let mut entity = None;
-        let handle = MaterialRoot::open_window(test_window_options(), cx, |window, cx| {
-            let v = cx.new(|cx| ComponentsView::new(window, cx));
-            entity = Some(v.clone());
-            v
-        })
-        .unwrap();
-        (handle, entity.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(test_window_options(), |window, cx| {
+        cx.new(|cx| ComponentsView::new(window, cx))
     });
 
     // Baseline English defaults before any override.
@@ -327,30 +324,30 @@ fn theme_scope_strings_override_subtree_and_deferred_overlays_without_mutating_g
         }
     }
 
+    use gpui_material::test::TestAppContextExt as _;
+
     let bound_action_observed = Rc::new(RefCell::new(None));
     let bound_action = Rc::new(RefCell::new(None));
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
-        let observed = bound_action_observed.clone();
-        let slot = bound_action.clone();
-        MaterialRoot::open_window(test_window_options(), cx, |window, cx| {
-            let scoped_field =
-                cx.new(|cx| TextFieldState::new(window, cx).default_value("bonjour"));
-            let scoped_dialog = cx.new(|cx| {
-                let mut state = DialogState::new(cx);
-                state.open(window, cx);
-                state
-            });
-            cx.new(|_| ScopedView {
-                scoped_field,
-                scoped_dialog,
-                bound_action_observed: observed,
-                bound_action: slot,
-            })
+    });
+    let observed = bound_action_observed.clone();
+    let slot = bound_action.clone();
+    let (handle, _) = cx.open_material_window(test_window_options(), move |window, cx| {
+        let scoped_field = cx.new(|cx| TextFieldState::new(window, cx).default_value("bonjour"));
+        let scoped_dialog = cx.new(|cx| {
+            let mut state = DialogState::new(cx);
+            state.open(window, cx);
+            state
+        });
+        cx.new(|_| ScopedView {
+            scoped_field,
+            scoped_dialog,
+            bound_action_observed: observed,
+            bound_action: slot,
         })
-        .unwrap()
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -454,7 +451,9 @@ fn explicit_component_label_setters_override_material_strings(cx: &mut TestAppCo
         }
     }
 
-    let handle = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
         set_material_strings(
@@ -468,31 +467,30 @@ fn explicit_component_label_setters_override_material_strings(cx: &mut TestAppCo
                 .dismiss_overlay("Global scrim"),
             cx,
         );
-        MaterialRoot::open_window(test_window_options(), cx, |window, cx| {
-            let clearable = cx.new(|cx| TextFieldState::new(window, cx).default_value("abc"));
-            let password = cx.new(|cx| {
-                TextFieldState::new(window, cx)
-                    .masked(true)
-                    .default_value("xyz")
-            });
-            let dialog = cx.new(|cx| {
-                let mut state = DialogState::new(cx);
-                state.open(window, cx);
-                state
-            });
-            let sheet = cx.new(|cx| {
-                let mut state = DialogState::new(cx);
-                state.open(window, cx);
-                state
-            });
-            cx.new(|_| ExplicitLabelsView {
-                clearable,
-                password,
-                dialog,
-                sheet,
-            })
+    });
+    let (handle, _) = cx.open_material_window(test_window_options(), |window, cx| {
+        let clearable = cx.new(|cx| TextFieldState::new(window, cx).default_value("abc"));
+        let password = cx.new(|cx| {
+            TextFieldState::new(window, cx)
+                .masked(true)
+                .default_value("xyz")
+        });
+        let dialog = cx.new(|cx| {
+            let mut state = DialogState::new(cx);
+            state.open(window, cx);
+            state
+        });
+        let sheet = cx.new(|cx| {
+            let mut state = DialogState::new(cx);
+            state.open(window, cx);
+            state
+        });
+        cx.new(|_| ExplicitLabelsView {
+            clearable,
+            password,
+            dialog,
+            sheet,
         })
-        .unwrap()
     });
 
     cx.update_window(handle.into(), |_, window, cx| {

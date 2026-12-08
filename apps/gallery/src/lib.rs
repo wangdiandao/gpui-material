@@ -68,7 +68,7 @@ pub fn open_gallery(
     local_dark: bool,
     initial_story: Story,
     window_chrome: bool,
-) -> gpui::Result<WindowHandle<Root>> {
+) -> gpui::Task<gpui::Result<WindowHandle<Root>>> {
     open_gallery_page(
         cx,
         local_dark,
@@ -84,7 +84,7 @@ pub fn open_gallery_page(
     local_dark: bool,
     initial_page: GalleryPage,
     window_chrome: bool,
-) -> gpui::Result<WindowHandle<Root>> {
+) -> gpui::Task<gpui::Result<WindowHandle<Root>>> {
     let options = WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(if local_dark {
@@ -110,7 +110,7 @@ pub fn open_gallery_page(
     };
     if window_chrome {
         let options = gpui_material::window_chrome::title_bar_window_options(options);
-        return MaterialRoot::open_window(options, cx, |window, cx| {
+        return MaterialRoot::open_window(options, cx, move |window, cx| {
             let gallery = build_gallery(window, cx);
             cx.new(|cx| shell::window_chrome::ChromePreview::new(gallery, window, cx))
         });

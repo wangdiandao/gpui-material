@@ -528,22 +528,20 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            let bounds = gpui::Bounds {
-                origin: gpui::Point::default(),
-                size: size(px(640.), px(320.)),
-            };
-            MaterialRoot::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| BannerHost),
-            )
-            .unwrap()
-        });
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let bounds = gpui::Bounds {
+            origin: gpui::Point::default(),
+            size: size(px(640.), px(320.)),
+        };
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| BannerHost),
+        );
 
         cx.update_window(handle.into(), |_, window, cx| {
             window.activate_window();
@@ -603,22 +601,20 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            let bounds = gpui::Bounds {
-                origin: gpui::Point::default(),
-                size: size(px(640.), px(640.)),
-            };
-            MaterialRoot::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| EmptySlotBanners),
-            )
-            .unwrap()
-        });
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let bounds = gpui::Bounds {
+            origin: gpui::Point::default(),
+            size: size(px(640.), px(640.)),
+        };
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| EmptySlotBanners),
+        );
 
         cx.update_window(handle.into(), |_, window, cx| {
             window.activate_window();

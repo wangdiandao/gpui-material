@@ -229,18 +229,13 @@ impl Render for GroupExamples {
 fn split_button_keeps_primary_activation_and_menu_focus_separate(cx: &mut gpui::TestAppContext) {
     use gpui::{AppContext, InputEvent as _};
     use gpui_base::test_support::find;
-    use gpui_material::MaterialRoot;
+    use gpui_material::test::TestAppContextExt as _;
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| GroupExamples::new(Story::SplitButton, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|cx| GroupExamples::new(Story::SplitButton, cx))
     });
     let frame = |cx: &mut gpui::TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {

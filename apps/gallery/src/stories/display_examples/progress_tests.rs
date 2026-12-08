@@ -5,9 +5,9 @@ use gpui::{
     TestAppContext, Window, div, point, px, rgb, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    CircularProgress, LinearProgress, MaterialRoot, ProgressCap, ProgressShape, ProgressStop,
-    ProgressStroke,
+    CircularProgress, LinearProgress, ProgressCap, ProgressShape, ProgressStop, ProgressStroke,
     foundation::{set_window_material_theme, window_material_theme},
     theme::Direction,
 };
@@ -164,20 +164,23 @@ fn example(
     cx: &mut TestAppContext,
     reduced: bool,
 ) -> (gpui::AnyWindowHandle, gpui::Entity<Example>) {
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(reduced);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             value: Some(0.5),
             speed: 0.,
             stop_size: 6.,
             stop: Rc::new(Cell::new(None)),
             wave_input: Rc::new(Cell::new(0.)),
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
@@ -387,12 +390,12 @@ fn progress_semantic_tone_applies_stroke_roles_and_yields_to_explicit_overrides(
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(Default::default(), cx, |_, cx| cx.new(|_| TonedProgress))
-            .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(Default::default(), |_, cx| cx.new(|_| TonedProgress));
 
     cx.update_window(handle.into(), |_, window, cx| {
         let theme = MaterialTheme::baseline(Appearance::Light);
@@ -482,18 +485,21 @@ fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let view = cx.new(|_| WavyMotionExample {
+
+        cx.new(|_| WavyMotionExample {
             value: Some(0.37),
             wave_speed: None,
             animate_determinate_wave: None,
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();

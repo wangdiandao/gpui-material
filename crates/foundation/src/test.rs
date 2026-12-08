@@ -10,16 +10,15 @@
 //! after external state changes, or use [`TestAppContextExt::wait_for`] outside
 //! `update_window` for asynchronous and deferred updates.
 
-use std::future::Future;
-use std::time::Duration;
+use std::{cell::RefCell, future::Future, rc::Rc, time::Duration};
 
 use gpui::{
-    AnyWindowHandle, App, AppContext, Corners, Edges, ElementId, InputEvent, KeyDownEvent,
+    AnyWindowHandle, App, AppContext, Corners, Edges, ElementId, Entity, InputEvent, KeyDownEvent,
     KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Quad, ScrollDelta, ScrollEvent, TestAppContext,
-    Window, point, px,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Quad, Render, ScrollDelta, ScrollEvent,
+    TestAppContext, Window, WindowHandle, WindowOptions, point, px,
 };
-use gpui_base::test_support as observation;
+use gpui_base::{Root, test_support as observation};
 
 mod events;
 mod input;
@@ -674,9 +673,19 @@ fn input_text(window: &mut Window, text: &str, scope: Option<&[ElementId]>, cx: 
     }
 }
 
-/// Executor-aware asynchronous helpers on [`TestAppContext`] that run outside
+/// Executor-aware helpers on [`TestAppContext`] that run outside
 /// a borrowed window update.
 pub trait TestAppContextExt {
+    /// Opens a headless Material window wrapped in [`gpui_base::Root`] and
+    /// resolves the asynchronous [`crate::MaterialRoot::open_window`] task on
+    /// the test executor, returning both the root window handle and the built
+    /// view entity.
+    fn open_material_window<V: Render>(
+        &mut self,
+        options: WindowOptions,
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> (WindowHandle<Root>, Entity<V>);
+
     /// Repeatedly refreshes frames on the GPUI test clock (every 10 ms) until
     /// `predicate` returns `true`, or panics with all registered element paths
     /// once `timeout` elapses.
@@ -689,6 +698,46 @@ pub trait TestAppContextExt {
 }
 
 impl TestAppContextExt for TestAppContext {
+    fn open_material_window<V: Render>(
+        &mut self,
+        options: WindowOptions,
+        build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> (WindowHandle<Root>, Entity<V>) {
+        let view = Rc::new(RefCell::new(None));
+        let slot = view.clone();
+        let (foreground, task) = self.update(|cx| {
+            let task = crate::MaterialRoot::open_window(options, cx, move |window, cx| {
+                let entity = build(window, cx);
+                *slot.borrow_mut() = Some(entity.clone());
+                entity
+            });
+            (cx.foreground_executor().clone(), task)
+        });
+        #[cfg(not(target_family = "wasm"))]
+        let handle = foreground
+            .block_test(task)
+            .expect("open Material test window");
+        #[cfg(target_family = "wasm")]
+        let handle = {
+            let _ = foreground;
+            self.run_until_parked();
+            let waker = std::task::Waker::noop();
+            let mut poll_cx = std::task::Context::from_waker(waker);
+            let mut task = std::pin::pin!(task);
+            match Future::poll(task.as_mut(), &mut poll_cx) {
+                std::task::Poll::Ready(result) => result.expect("open Material test window"),
+                std::task::Poll::Pending => {
+                    panic!("MaterialRoot::open_window did not resolve after run_until_parked")
+                }
+            }
+        };
+        let entity = view
+            .borrow_mut()
+            .take()
+            .expect("MaterialRoot::open_window ran its build closure");
+        (handle, entity)
+    }
+
     async fn wait_for(
         &mut self,
         handle: AnyWindowHandle,

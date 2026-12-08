@@ -4,26 +4,22 @@ use gpui::{
     Role, Styled, TestAppContext, Window, WindowOptions, div, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    MaterialRoot, TextField, TextFieldMaskPattern, TextFieldState, TextFieldVariant,
-    material_theme, set_material_theme, theme::Direction,
+    TextField, TextFieldMaskPattern, TextFieldState, TextFieldVariant, material_theme,
+    set_material_theme, theme::Direction,
 };
 
 use super::super::TextFieldExamples;
 
 #[gpui::test]
 fn decorated_field_keeps_its_editor_value_and_accessible_metadata(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let examples = cx.new(|cx| TextFieldExamples::new(window, cx));
-            view = Some(examples.clone());
-            examples
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(560.), px(1000.)));
     let verify = |cx: &mut TestAppContext, direction, value, description| {
@@ -113,16 +109,11 @@ fn decorated_field_keeps_its_editor_value_and_accessible_metadata(cx: &mut TestA
 
 #[gpui::test]
 fn fields_preserve_native_editing_and_secure_copy(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| TextFieldExamples::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     let (name, password, account) = cx.update(|cx| {
         let view = view.read(cx);
@@ -177,17 +168,12 @@ fn fields_preserve_native_editing_and_secure_copy(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| TextFieldExamples::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(560.), px(1200.)));
     let password = cx.update(|cx| view.read(cx).password.clone());
@@ -325,17 +311,12 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
 
 #[gpui::test]
 fn masked_pattern_and_validator_enforce_formatting_and_undo(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| TextFieldExamples::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(560.), px(1400.)));
     let (phone, code) = cx.update(|cx| {
@@ -443,40 +424,33 @@ fn text_field_visibility_toggle_syncs_obfuscation_and_toggles_labels(cx: &mut Te
         }
     }
 
-    let mut view_handle = None;
-    let mut secret_entity = None;
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let secret = cx.new(|cx| {
-                TextFieldState::new(window, cx)
-                    .masked(true)
-                    .default_value("hunter2")
-            });
-            let disabled_secret = cx.new(|cx| {
-                let mut state = TextFieldState::new(window, cx)
-                    .masked(true)
-                    .default_value("locked");
-                state.set_disabled(true, cx);
-                state
-            });
-            let plain = cx.new(|cx| TextFieldState::new(window, cx).default_value("abc"));
-            secret_entity = Some(secret.clone());
-            let entity = cx.new(|_| SecretView {
-                secret,
-                disabled_secret,
-                plain,
-                visible: false,
-                disabled_clicks: 0,
-            });
-            view_handle = Some(entity.clone());
-            entity
-        })
-        .unwrap()
     });
-    let view = view_handle.unwrap();
-    let secret = secret_entity.unwrap();
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let secret = cx.new(|cx| {
+            TextFieldState::new(window, cx)
+                .masked(true)
+                .default_value("hunter2")
+        });
+        let disabled_secret = cx.new(|cx| {
+            let mut state = TextFieldState::new(window, cx)
+                .masked(true)
+                .default_value("locked");
+            state.set_disabled(true, cx);
+            state
+        });
+        let plain = cx.new(|cx| TextFieldState::new(window, cx).default_value("abc"));
+        cx.new(|_| SecretView {
+            secret,
+            disabled_secret,
+            plain,
+            visible: false,
+            disabled_clicks: 0,
+        })
+    });
+    let secret = cx.read_entity(&view, |v, _| v.secret.clone());
 
     let toggle_id = |id: &'static str| ElementId::from((ElementId::from(id), "visibility-toggle"));
     cx.update_window(window.into(), |_, window, cx| {

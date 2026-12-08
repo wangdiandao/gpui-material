@@ -1,6 +1,6 @@
 # Development practices
 
-Practical patterns for wiring controls, writing custom elements, optimizing rendering and frame pacing, and testing `gpui-material` applications on GPUI 0.3.15 and GPUI Base 0.12.0.
+Practical patterns for wiring controls, writing custom elements, optimizing rendering and frame pacing, and testing `gpui-material` applications on GPUI 0.3.16 and GPUI Base 0.13.0.
 
 ## Handling controls and state
 
@@ -34,8 +34,9 @@ Practical patterns for wiring controls, writing custom elements, optimizing rend
 - Wrap callbacks launched from a `ThemeScope` (such as opening a dialog or running an async action) with `ThemeScope::bind_action` so the scoped theme stays intact.
 - Prefer `Icon::new(IconName::...)` for Material Symbols—they are embedded unchanged, inherit slot font size and foreground color, and need no runtime font loading. For multi-color custom SVGs (like a brand logo), wrap `Image::from_bytes(ImageFormat::Svg, bytes)` in a `static LazyLock<Arc<Image>>` and render with `gpui::img(...)` instead of re-allocating bytes in `render`.
 
-## Custom elements and GPUI 0.3.15 patterns
+## Custom elements and GPUI 0.3.16 patterns
 
+- **Asynchronous `open_window`**: GPUI 0.3.16 makes `App::open_window` (and `MaterialRoot::open_window` / `Dialog::open_window`) asynchronous, returning `Task<Result<...>>` with a `'static` builder. `.await` the task or call `.detach_and_log_err(cx)` (dropping a pending task cancels the window). In headless UI tests, use `TestAppContextExt::open_material_window`.
 - **Blanket `IntoElement`**: GPUI 0.3.14+ provides a blanket `impl<E: Element> IntoElement for E`. Do not write a manual `impl IntoElement` for custom `Element` types.
 - **Opaque curve `Path` and `Shape`**: `gpui::Path` is now an opaque curve-based primitive (`PathBuilder::fill()` / `PathBuilder::stroke(width)`), and `StrokeOptions` is configured via struct literal (`StrokeOptions { line_width: 2., ..StrokeOptions::default() }`). Use `gpui_material::foundation::Shape` when you need both smooth curve painting (`paint`, `paint_stroke`) and geometric queries or clipping (`contains`, `hit_test`, `intersects_bounds`, `clip_rect`, `clip_disc`, `clip_convex_polygon`, `clip_shape`, `exterior_mask`).
 - **`WindowBounds::centered`**: takes an explicit `Option<DisplayId>` as its first argument (`WindowBounds::centered(None, size, cx)`).
@@ -55,6 +56,7 @@ debug = 0
 [profile.dev.package]
 gpui-base = { opt-level = 3 }
 gpui-pre = { opt-level = 3 }
+gpui-pre-d3d11 = { opt-level = 3 }
 gpui-pre-linux = { opt-level = 3 }
 gpui-pre-macos = { opt-level = 3 }
 gpui-pre-platform = { opt-level = 3 }
@@ -102,7 +104,7 @@ cargo test --locked --release -p gpui-material-gallery --features test-support -
 ## Testing and verification
 
 - **Layered test placement**: place tests at the lowest effective layer—pure Rust `#[test]` in `crates/`, single-binary public-facade UI integration tests in `crates/material/tests/integration/` (`cargo test --locked -p gpui-material --features test-support --test integration`), and Gallery headless `#[gpui::test]` suites in `apps/gallery/src/` (`cargo test --locked -p gpui-material-gallery --features test-support`). Cover keyboard, pointer, focus, disabled/error, cancellation, RTL, and reduced motion.
-- **Use `gpui_material::test` (`test-support` feature)**: enable `test-support` under `[dev-dependencies]` and drive UI tests with `TestWindowExt` (`find`, `try_find`, `find_all`, `within`, `render_frame`, `click`, `click_at`, `click_with_options`, `hover`, `scroll`, `drag_to`, `press`, `input`), `TestQueryExt` (`elements`, `texts`, `find_by_label`, `find_all_by_role`), `TestEventExt` (stepwise pointer/key/modifier gestures), `TestInput` (UTF-16 composition bridge), and `TestAppContextExt::wait_for` (bounded test-clock polling outside `update_window`). Register `.test_support()` before `.track_focus(&handle)` so `focused()` diagnoses missed bindings, re-query immutable `ElementSnapshot` values after interactions, and never treat `disabled() == None` as proof a control is enabled.
+- **Use `gpui_material::test` (`test-support` feature)**: enable `test-support` under `[dev-dependencies]` and drive UI tests with `TestWindowExt` (`find`, `try_find`, `find_all`, `within`, `render_frame`, `click`, `click_at`, `click_with_options`, `hover`, `scroll`, `drag_to`, `press`, `input`), `TestQueryExt` (`elements`, `texts`, `find_by_label`, `find_all_by_role`), `TestEventExt` (stepwise pointer/key/modifier gestures), `TestInput` (UTF-16 composition bridge), and `TestAppContextExt` (`open_material_window` for synchronous headless window setup, `wait_for` for bounded test-clock polling outside `update_window`). Register `.test_support()` before `.track_focus(&handle)` so `focused()` diagnoses missed bindings, re-query immutable `ElementSnapshot` values after interactions, and never treat `disabled() == None` as proof a control is enabled.
 - **GPUI 0.3.14 quad splitting**: `Window::insert_quad` splits rounded quads into an interior rectangle (`corner_radii = 0`) plus 4 border/corner strips. Use `gpui_material::test::painted_quads(window)` (re-exported in Gallery tests as `crate::painted_quads(window)`) to coalesce split quads when asserting `corner_radii` or quad counts.
 - **Flushing `window.defer` in tests**: controlled popovers and deferred focus moves execute at the end of `cx.update_window(...)`. Split open → interact → assert into separate `cx.update_window` calls (or wait with `cx.wait_for(...)` outside `update_window`) rather than chaining them inside one closure.
 - **Offscreen pixel rendering (`--test rendering`)**: `painted_quads()` cannot verify embedded Material Symbols SVGs, GPUI `Path` shapes/checkmarks/progress arcs, Expressive polygon `Surface` clipping, light/dark/high-contrast tonal surfaces, text visibility, focus-ring contrast, or RTL layout/icon mirroring. Run `cargo test --locked -p gpui-material-gallery --features desktop,test-support --test rendering` (`test = false`, `harness = false`), which runs real DirectX hidden-window readback (Windows, with WARP fallback), Metal (macOS), and WGPU/Mesa lavapipe (Linux) offscreen checks.

@@ -447,11 +447,11 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Probe))
-                .unwrap()
-        });
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Probe));
         cx.update_window(handle.into(), |_, window, cx| {
             window.draw(cx).clear(cx);
             let r1 = find(window, &[], &"r1".into()).expect("r1 snapshot");

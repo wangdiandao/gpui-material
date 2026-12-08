@@ -526,19 +526,21 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
+            let mut theme = MaterialTheme::default();
+            theme.layout.direction = Direction::Rtl;
+            MaterialRoot::init(theme, cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(true);
+        });
         let window: gpui::AnyWindowHandle = cx
-            .update(|cx| {
-                let mut theme = MaterialTheme::default();
-                theme.layout.direction = Direction::Rtl;
-                MaterialRoot::init(theme, cx);
-                gpui_material_components::init_components(cx);
-                cx.set_reduce_motion(true);
-                MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                    let picker = cx.new(|cx| TimePickerState::new(window, cx));
-                    cx.new(|_| Fixture { state: picker })
-                })
-                .unwrap()
+            .open_material_window(WindowOptions::default(), |window, cx| {
+                let picker = cx.new(|cx| TimePickerState::new(window, cx));
+                cx.new(|_| Fixture { state: picker })
             })
+            .0
             .into();
 
         cx.update_window(window, |_, window, cx| {

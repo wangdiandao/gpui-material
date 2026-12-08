@@ -6,8 +6,9 @@ use gpui::{
     Window, WindowOptions, div, px, size,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    MaterialRoot, MaterialTheme, TextField, TextFieldState,
+    MaterialTheme, TextField, TextFieldState,
     foundation::set_window_material_theme,
     theme::{Appearance, Direction},
 };
@@ -40,32 +41,29 @@ fn text_field_clearable_shows_when_editable_nonempty_clears_and_keeps_focus(
         }
     }
 
-    let mut states = None;
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let editable = cx.new(|cx| TextFieldState::new(window, cx));
-            let readonly = cx.new(|cx| {
-                let mut state = TextFieldState::new(window, cx).default_value("Fixed");
-                state.set_readonly(true, cx);
-                state
-            });
-            let disabled = cx.new(|cx| {
-                let mut state = TextFieldState::new(window, cx).default_value("Locked");
-                state.set_disabled(true, cx);
-                state
-            });
-            states = Some(editable.clone());
-            cx.new(|_| ClearableView {
-                editable,
-                readonly,
-                disabled,
-            })
-        })
-        .unwrap()
     });
-    let editable = states.unwrap();
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let editable = cx.new(|cx| TextFieldState::new(window, cx));
+        let readonly = cx.new(|cx| {
+            let mut state = TextFieldState::new(window, cx).default_value("Fixed");
+            state.set_readonly(true, cx);
+            state
+        });
+        let disabled = cx.new(|cx| {
+            let mut state = TextFieldState::new(window, cx).default_value("Locked");
+            state.set_disabled(true, cx);
+            state
+        });
+        cx.new(|_| ClearableView {
+            editable,
+            readonly,
+            disabled,
+        })
+    });
+    let editable = cx.read_entity(&view, |v, _| v.editable.clone());
 
     let clear_id = |id: &'static str| ElementId::from((ElementId::from(id), "clear-button"));
     cx.update_window(window.into(), |_, window, cx| {
@@ -242,17 +240,12 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let harness = cx.new(|cx| FocusHarness::new(window, cx));
-            view = Some(harness.clone());
-            harness
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| FocusHarness::new(window, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(560.), px(760.)));
 

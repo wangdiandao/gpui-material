@@ -4,9 +4,8 @@ use gpui::{
     TestAppContext, Window, WindowOptions, div,
 };
 use gpui_base::{TestSupportExt, test_support::find};
-use gpui_material::{
-    Button, Icon, IconButton, IconName, InteractionSource, foundation::MaterialRoot,
-};
+use gpui_material::test::TestAppContextExt as _;
+use gpui_material::{Button, Icon, IconButton, IconName, InteractionSource};
 
 use super::super::row;
 
@@ -68,19 +67,20 @@ fn button_and_icon_button_on_accessible_activate_keeps_feedback_without_pointer_
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|cx| View {
+
+        cx.new(|cx| View {
             source: cx.new(|_| InteractionSource::new()),
             acc_focus: cx.focus_handle(),
             accessible_hits: 0,
             full_hits: 0,
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view)
+        })
     });
+    let view_for_window = view.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
     let window = handle.into();
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
@@ -264,14 +264,15 @@ fn accessible_activate_triggers_do_not_conflict_with_popover_or_menu_mouse_up(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| View::default());
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view)
+
+        cx.new(|_| View::default())
     });
+    let view_for_window = view.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
     let window = handle.into();
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();

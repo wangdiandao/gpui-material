@@ -391,24 +391,39 @@ pub fn shape_text_with_family(
                         Some(first) => glyph.index != first,
                     });
             let tracked = if has_multiple_clusters {
-                let mut layout = gpui::LineLayout {
-                    font_size: line.font_size,
-                    width: line.width,
-                    ascent: line.ascent,
-                    descent: line.descent,
-                    runs: line.runs.clone(),
-                    len: line.len(),
-                };
                 let mut previous_cluster = None;
                 let mut offset = px(0.);
-                for glyph in layout.runs.iter_mut().flat_map(|run| &mut run.glyphs) {
-                    if previous_cluster.is_some_and(|index| index != glyph.index) {
-                        offset += px(style.tracking);
-                    }
-                    glyph.position.x += offset;
-                    previous_cluster = Some(glyph.index);
-                }
-                layout.width = (layout.width + offset).max(px(0.));
+                let runs = line
+                    .runs
+                    .iter()
+                    .map(|run| {
+                        let glyphs = run
+                            .glyphs
+                            .iter()
+                            .map(|glyph| {
+                                if previous_cluster.is_some_and(|index| index != glyph.index) {
+                                    offset += px(style.tracking);
+                                }
+                                let mut glyph = glyph.clone();
+                                glyph.position.x += offset;
+                                previous_cluster = Some(glyph.index);
+                                glyph
+                            })
+                            .collect();
+                        gpui::ShapedRun {
+                            font_id: run.font_id,
+                            glyphs,
+                        }
+                    })
+                    .collect();
+                let layout = gpui::LineLayout {
+                    font_size: line.font_size,
+                    width: (line.width + offset).max(px(0.)),
+                    ascent: line.ascent,
+                    descent: line.descent,
+                    runs,
+                    len: line.len(),
+                };
                 Arc::new(layout)
             } else {
                 (*line).clone()
@@ -486,13 +501,11 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            crate::MaterialRoot::init(MaterialTheme::default(), cx);
-            crate::MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| Empty)
-            })
-            .unwrap()
-        });
+        use crate::test::TestAppContextExt as _;
+
+        cx.update(|cx| crate::MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty));
 
         cx.update_window(handle.into(), |_, window, cx| {
             let resolved_mono = monospace_font_family(cx);

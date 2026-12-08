@@ -257,9 +257,7 @@ mod tests {
         size,
     };
     use gpui_base::test_support::find;
-    use gpui_material::{
-        MaterialRoot, MaterialTheme, foundation::set_window_material_theme, theme::Direction,
-    };
+    use gpui_material::{MaterialTheme, foundation::set_window_material_theme, theme::Direction};
     use std::time::Duration;
 
     struct Fixture {
@@ -300,37 +298,33 @@ mod tests {
         rtl: bool,
         reduced_motion: bool,
     ) -> (gpui::WindowHandle<gpui_base::Root>, gpui::Entity<Fixture>) {
+        use gpui_material::test::TestAppContextExt as _;
+
         cx.update(|cx| {
             crate::init_gallery(cx);
             cx.set_reduce_motion(reduced_motion);
-            let mut theme = MaterialTheme::default();
-            if rtl {
-                theme.layout.direction = Direction::Rtl;
-            }
-            let mut view = None;
-            let window = MaterialRoot::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(gpui::Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(600.), px(400.)),
-                    ))),
-                    ..WindowOptions::default()
-                },
-                cx,
-                |window, cx| {
-                    set_window_material_theme(Some(theme), window, cx);
-                    let entity = cx.new(|_| Fixture {
-                        variant,
-                        active: None,
-                        count: 0,
-                    });
-                    view = Some(entity.clone());
-                    entity
-                },
-            )
-            .unwrap();
-            (window, view.unwrap())
-        })
+        });
+        let mut theme = MaterialTheme::default();
+        if rtl {
+            theme.layout.direction = Direction::Rtl;
+        }
+        cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(gpui::Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(600.), px(400.)),
+                ))),
+                ..WindowOptions::default()
+            },
+            move |window, cx| {
+                set_window_material_theme(Some(theme), window, cx);
+                cx.new(|_| Fixture {
+                    variant,
+                    active: None,
+                    count: 0,
+                })
+            },
+        )
     }
 
     fn draw(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {

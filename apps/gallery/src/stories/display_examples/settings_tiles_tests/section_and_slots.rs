@@ -3,9 +3,10 @@ use gpui::{
     Render, Role, SharedString, Styled, TestAppContext, Window, div, px,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     CheckboxState, CheckboxTile, ChoiceOption, ChoiceTile, DialogState, ListItem, ListSection,
-    RadioTile, SliderState, SliderTile, SwitchTile, foundation::MaterialRoot,
+    RadioTile, SliderState, SliderTile, SwitchTile,
 };
 
 use super::press_key;
@@ -91,26 +92,22 @@ fn list_section_segmented_applies_grouped_corners_and_unified_roving_focus(
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let slider = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(70.));
-            let choice_menu = cx.new(DialogState::new);
-            let e = cx.new(|_| Example {
-                switch_on: false,
-                checkbox: CheckboxState::Unchecked,
-                slider,
-                choice: "light".into(),
-                choice_menu,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        let slider = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(70.));
+        let choice_menu = cx.new(DialogState::new);
+
+        cx.new(|_| Example {
+            switch_on: false,
+            checkbox: CheckboxState::Unchecked,
+            slider,
+            choice: "light".into(),
+            choice_menu,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();
@@ -321,24 +318,20 @@ fn settings_tiles_preserve_track_focus_interaction_source_trailing_slot_and_choi
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let source = cx.new(|_| InteractionSource::default());
-            let slider = cx.new(|_| SliderState::new());
-            let e = cx.new(|cx| Example {
-                handles: std::array::from_fn(|_| cx.focus_handle()),
-                source,
-                slider,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        let source = cx.new(|_| InteractionSource::default());
+        let slider = cx.new(|_| SliderState::new());
+
+        cx.new(|cx| Example {
+            handles: std::array::from_fn(|_| cx.focus_handle()),
+            source,
+            slider,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();

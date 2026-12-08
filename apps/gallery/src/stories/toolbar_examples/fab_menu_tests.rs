@@ -11,8 +11,7 @@ use gpui_base::{
 };
 use gpui_material::{
     FabAlignment, FabMenu, FabMenuAlignment, FabMenuItem, FabMenuItemColors,
-    FabMenuTriggerAppearance, FabMenuTriggerStyle, FabVisibilityAnimation, IconName, MaterialRoot,
-    MaterialTheme,
+    FabMenuTriggerAppearance, FabMenuTriggerStyle, FabVisibilityAnimation, IconName, MaterialTheme,
     foundation::set_window_material_theme,
     theme::{Appearance, CornerShape, Direction, Elevation},
 };
@@ -109,11 +108,15 @@ impl Render for Example {
 type TestWindow = WindowHandle<Root>;
 
 fn open(cx: &mut TestAppContext, reduced: bool) -> (TestWindow, Entity<Example>) {
+    use gpui_material::test::TestAppContextExt as _;
+
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(reduced);
+    });
+    cx.open_material_window(Default::default(), |_, cx| {
         let focus = cx.focus_handle();
-        let model = cx.new(|_| Example {
+        cx.new(|_| Example {
             focus,
             expanded: false,
             accepts_requests: false,
@@ -140,10 +143,7 @@ fn open(cx: &mut TestAppContext, reduced: bool) -> (TestWindow, Entity<Example>)
             },
             requests: Vec::new(),
             commands: 0,
-        });
-        let window =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| model.clone()).unwrap();
-        (window, model)
+        })
     })
 }
 

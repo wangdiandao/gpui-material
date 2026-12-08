@@ -5,20 +5,20 @@ use gpui::{
     MouseUpEvent, Render, TestAppContext, Window, WindowOptions, point, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    MaterialRoot, TextField, TextFieldState, material_theme, set_material_theme, theme::Direction,
+    TextField, TextFieldState, material_theme, set_material_theme, theme::Direction,
 };
 
 use super::super::TextFieldExamples;
 
 #[gpui::test]
 fn scaled_text_field_wraps_long_label_without_clipping(cx: &mut TestAppContext) {
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| TextFieldExamples::new(window, cx))
-        })
-        .unwrap()
+    });
+    let (window, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(290.), px(800.)));
     cx.simulate_window_scale_factor_change(window.into(), 1.5);
@@ -40,12 +40,11 @@ fn scaled_text_field_wraps_long_label_without_clipping(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn outlined_floating_label_cuts_the_top_border(cx: &mut TestAppContext) {
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| TextFieldExamples::new(window, cx))
-        })
-        .unwrap()
+    });
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
@@ -86,16 +85,11 @@ fn outlined_floating_label_cuts_the_top_border(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn outlined_label_avoids_the_stroke_through_focus_transitions(cx: &mut TestAppContext) {
-    let (handle, examples) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut examples = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| TextFieldExamples::new(window, cx));
-            examples = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle, examples.unwrap())
+    });
+    let (handle, examples) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     let sample = |cx: &mut TestAppContext, id: &'static str| {
         cx.update_window(handle.into(), |_, window, cx| {
@@ -218,16 +212,11 @@ fn outlined_label_avoids_the_stroke_through_focus_transitions(cx: &mut TestAppCo
 
 #[gpui::test]
 fn empty_text_field_floats_its_label_on_focus(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let examples = cx.new(|cx| TextFieldExamples::new(window, cx));
-            view = Some(examples.clone());
-            examples
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     let sample = |cx: &mut TestAppContext| {
         cx.update_window(window.into(), |_, window, cx| {
@@ -280,18 +269,15 @@ fn resting_label_reserves_trailing_inset_in_ltr_and_rtl(cx: &mut TestAppContext)
         }
     }
 
-    let (window, state) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut state = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let input = cx.new(|cx| TextFieldState::new(window, cx));
-            state = Some(input.clone());
-            cx.new(|_| TrailingLabelField(input))
-        })
-        .unwrap();
-        (window, state.unwrap())
     });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let input = cx.new(|cx| TextFieldState::new(window, cx));
+        cx.new(|_| TrailingLabelField(input))
+    });
+    let state = cx.read_entity(&view, |v, _| v.0.clone());
 
     cx.update_window(window.into(), |_, window, cx| {
         window.refresh();

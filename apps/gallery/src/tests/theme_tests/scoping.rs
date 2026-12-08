@@ -8,9 +8,10 @@ use gpui_base::{Theme, ThemeAppearance, test_support::find};
 use gpui_material::foundation::{
     color, current_base_theme, current_material_theme, set_material_theme,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::theme::{Appearance, Argb, ColorRole, Direction, MaterialTheme};
 use gpui_material::{
-    Button, Dialog, DialogState, MaterialRoot, TextAreaState, TextField, TextFieldState, ThemeScope,
+    Button, Dialog, DialogState, TextAreaState, TextField, TextFieldState, ThemeScope,
 };
 
 type ThemeSamples = Rc<RefCell<Vec<(&'static str, Argb, Direction, f32)>>>;
@@ -67,20 +68,21 @@ fn subtree_theme_reaches_the_dialog_and_restores_the_parent(cx: &mut TestAppCont
     let application = MaterialTheme::baseline(Appearance::Light);
     let mut scope = MaterialTheme::baseline(Appearance::Dark);
     scope.typography = scope.typography.with_text_scale(1.75);
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         set_material_theme(application.clone(), cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let dialog = cx.new(DialogState::new);
-            dialog.update(cx, |state, cx| state.open(window, cx));
-            cx.new(|_| ScopedThemeView {
-                theme: scope.clone(),
-                dialog,
-                samples: samples.clone(),
-            })
+    });
+    let scope_init = scope.clone();
+    let samples_init = samples.clone();
+    let (window, _) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let dialog = cx.new(DialogState::new);
+        dialog.update(cx, |state, cx| state.open(window, cx));
+        cx.new(|_| ScopedThemeView {
+            theme: scope_init,
+            dialog,
+            samples: samples_init,
         })
-        .unwrap()
     });
     samples.borrow_mut().clear();
     cx.update_window(window.into(), |_, window, cx| {
@@ -151,23 +153,22 @@ fn subtree_theme_keeps_base_editor_and_bound_action_local(cx: &mut TestAppContex
     let application = MaterialTheme::baseline(Appearance::Light);
     let mut scope = MaterialTheme::baseline(Appearance::Dark);
     scope.typography = scope.typography.with_text_scale(1.5);
-    let (window, field) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         set_material_theme(application.clone(), cx);
-        let mut editor = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let field = cx.new(|cx| TextFieldState::new(window, cx).default_value("Scoped"));
-            editor = Some(field.clone());
-            cx.new(|_| ScopedControlView {
-                theme: scope.clone(),
-                field,
-                activated: activated.clone(),
-            })
-        })
-        .unwrap();
-        (handle, editor.unwrap())
     });
+    let scope_init = scope.clone();
+    let activated_init = activated.clone();
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let field = cx.new(|cx| TextFieldState::new(window, cx).default_value("Scoped"));
+        cx.new(|_| ScopedControlView {
+            theme: scope_init,
+            field,
+            activated: activated_init,
+        })
+    });
+    let field = cx.read_entity(&view, |v, _| v.field.clone());
 
     cx.update_window(window.into(), |_, window, _| window.activate_window())
         .unwrap();
@@ -275,23 +276,25 @@ fn subtree_theme_isolates_multiline_editor_scrollbar_and_current_base_theme(
         .collect::<Vec<_>>()
         .join("\n");
 
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         set_material_theme(light.clone(), cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let area = cx.new(|cx| {
-                TextAreaState::new(window, cx)
-                    .rows(3)
-                    .default_value(long_text.clone())
-            });
-            cx.new(|_| ScopedMultilineView {
-                scope_theme: dark.clone(),
-                area,
-                sampled_base: sampled_base.clone(),
-            })
+    });
+    let long_text_init = long_text.clone();
+    let dark_init = dark.clone();
+    let sampled_base_init = sampled_base.clone();
+    let (window, _) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let area = cx.new(|cx| {
+            TextAreaState::new(window, cx)
+                .rows(3)
+                .default_value(long_text_init)
+        });
+        cx.new(|_| ScopedMultilineView {
+            scope_theme: dark_init,
+            area,
+            sampled_base: sampled_base_init,
         })
-        .unwrap()
     });
 
     cx.update_window(window.into(), |_, window, cx| {
@@ -389,15 +392,12 @@ fn theme_scope_density_and_roving_focus_home_end(cx: &mut TestAppContext) {
         }
     }
 
-    let window = cx.update(|cx| {
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            *handles_for_view.borrow_mut() = (0..4).map(|_| cx.focus_handle()).collect();
-            cx.new(|_| DensityProbe {
-                observed: observed_for_view,
-                handles: handles_for_view,
-            })
+    let (window, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        *handles_for_view.borrow_mut() = (0..4).map(|_| cx.focus_handle()).collect();
+        cx.new(|_| DensityProbe {
+            observed: observed_for_view,
+            handles: handles_for_view,
         })
-        .unwrap()
     });
     cx.run_until_parked();
     cx.update_window(window.into(), |_, window, cx| {

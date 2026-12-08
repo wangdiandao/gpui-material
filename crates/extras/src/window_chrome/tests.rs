@@ -200,21 +200,24 @@ mod gpui_tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let leading = Rc::new(Cell::new(None));
         let trailing = Rc::new(Cell::new(None));
-        let handle = cx.update(|cx| {
+        let leading_init = leading.clone();
+        let trailing_init = trailing.clone();
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                let mut theme = MaterialTheme::baseline(Appearance::Light);
-                theme.layout.direction = Direction::Rtl;
-                set_window_material_theme(Some(theme), window, cx);
-                cx.new(|_| RtlMacChrome {
-                    leading: leading.clone(),
-                    trailing: trailing.clone(),
-                })
+        });
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+            let mut theme = MaterialTheme::baseline(Appearance::Light);
+            theme.layout.direction = Direction::Rtl;
+            set_window_material_theme(Some(theme), window, cx);
+            cx.new(|_| RtlMacChrome {
+                leading: leading_init,
+                trailing: trailing_init,
             })
-            .unwrap()
         });
         cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
 
@@ -260,19 +263,22 @@ mod gpui_tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let leading = Rc::new(Cell::new(None));
         let below = Rc::new(Cell::new(None));
+        let leading_init = leading.clone();
+        let below_init = below.clone();
         // Headless TestWindow defaults to Decorations::Server.
-        let handle = cx.update(|cx| {
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| LinuxServerChrome {
-                    leading: leading.clone(),
-                    below: below.clone(),
-                })
+        });
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| LinuxServerChrome {
+                leading: leading_init,
+                below: below_init,
             })
-            .unwrap()
         });
         cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
 
@@ -308,13 +314,14 @@ mod gpui_tests {
             }
         }
 
-        let handle = cx.update(|cx| {
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| CaptionFocusChrome)
-            })
-            .unwrap()
+        });
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| CaptionFocusChrome)
         });
         cx.simulate_window_resize(handle.into(), size(px(600.), px(300.)));
 
@@ -390,20 +397,17 @@ mod gpui_tests {
             }
         }
 
-        let (handle, view) = cx.update(|cx| {
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            let mut entity = None;
-            let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                let created = cx.new(|_| CenteredChrome {
-                    show_title: false,
-                    with_side_slots: false,
-                });
-                entity = Some(created.clone());
-                created
+        });
+        let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| CenteredChrome {
+                show_title: false,
+                with_side_slots: false,
             })
-            .unwrap();
-            (handle, entity.unwrap())
         });
         cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
 
@@ -511,28 +515,25 @@ mod gpui_tests {
             }
         }
 
-        let (handle, view) = cx.update(|cx| {
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            let mut entity = None;
-            let options = WindowOptions {
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Live Window Title".into()),
-                    ..Default::default()
-                }),
+        });
+        let options = WindowOptions {
+            titlebar: Some(TitlebarOptions {
+                title: Some("Live Window Title".into()),
                 ..Default::default()
-            };
-            let handle = MaterialRoot::open_window(options, cx, |window, cx| {
-                window.set_window_title("Live Window Title");
-                let created = cx.new(|_| ToggleTitleChrome {
-                    show_title: true,
-                    explicit_title: Some("App Window Title"),
-                });
-                entity = Some(created.clone());
-                created
+            }),
+            ..Default::default()
+        };
+        let (handle, view) = cx.open_material_window(options, |window, cx| {
+            window.set_window_title("Live Window Title");
+            cx.new(|_| ToggleTitleChrome {
+                show_title: true,
+                explicit_title: Some("App Window Title"),
             })
-            .unwrap();
-            (handle, entity.unwrap())
         });
         cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
 
@@ -619,19 +620,16 @@ mod gpui_tests {
             }
         }
 
-        let (handle, view) = cx.update(|cx| {
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            let mut entity = None;
-            let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                let created = cx.new(|_| TitleA11yChrome {
-                    title: "Workspace Overview",
-                });
-                entity = Some(created.clone());
-                created
+        });
+        let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| TitleA11yChrome {
+                title: "Workspace Overview",
             })
-            .unwrap();
-            (handle, entity.unwrap())
         });
         cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
 
@@ -699,20 +697,17 @@ mod gpui_tests {
             }
         }
 
-        let (handle, view) = cx.update(|cx| {
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            let mut entity = None;
-            let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                let created = cx.new(|_| AsymmetricCenteredChrome {
-                    platform: ChromePlatform::Windows,
-                    show_title: false,
-                });
-                entity = Some(created.clone());
-                created
+        });
+        let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| AsymmetricCenteredChrome {
+                platform: ChromePlatform::Windows,
+                show_title: false,
             })
-            .unwrap();
-            (handle, entity.unwrap())
         });
         cx.simulate_window_resize(handle.into(), size(px(900.), px(400.)));
 

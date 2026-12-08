@@ -42,19 +42,28 @@ fn main() {
             if reduced_motion {
                 cx.set_reduce_motion(true);
             }
-            let result = open_gallery_page(cx, false, initial_page, window_chrome).and_then(|_| {
-                if two_windows {
-                    open_gallery_page(cx, true, initial_page, window_chrome)?;
+            let first = open_gallery_page(cx, false, initial_page, window_chrome);
+            let second =
+                two_windows.then(|| open_gallery_page(cx, true, initial_page, window_chrome));
+            cx.spawn(async move |cx| {
+                let result = match first.await {
+                    Ok(_) => match second {
+                        Some(second) => second.await.map(|_| ()),
+                        None => Ok(()),
+                    },
+                    Err(error) => Err(error),
+                };
+                if let Err(error) = result {
+                    eprintln!("Could not open {GALLERY_TITLE}: {error:#}");
+                    std::process::exit(1);
                 }
-                Ok(())
-            });
-            if let Err(error) = result {
-                eprintln!("Could not open {GALLERY_TITLE}: {error:#}");
-                std::process::exit(1);
-            }
-            #[cfg(feature = "frame-profile")]
-            if frame_profile {
-                frame_profile::capture(cx);
-            }
+                #[cfg(feature = "frame-profile")]
+                if frame_profile {
+                    cx.update(|cx| frame_profile::capture(cx));
+                }
+                #[cfg(not(feature = "frame-profile"))]
+                let _ = (cx, frame_profile);
+            })
+            .detach();
         });
 }

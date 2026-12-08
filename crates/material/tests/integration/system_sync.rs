@@ -57,47 +57,38 @@ fn appearance_from_window_and_system_appearance_map_gpui_variants(cx: &mut TestA
 fn observe_system_appearance_applies_initial_mode_skips_redundant_callbacks_and_preserves_window_overrides(
     cx: &mut TestAppContext,
 ) {
+    use gpui_material::test::TestAppContextExt as _;
+
     let build_calls = Rc::new(Cell::new(0usize));
 
-    let (override_window, synced_window) = cx.update(|cx| {
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::baseline(Appearance::Dark), cx);
         cx.set_reduce_motion(true);
-
-        let override_window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                set_window_material_theme(
-                    Some(MaterialTheme::baseline(Appearance::Dark).density(Density::Comfortable)),
-                    window,
-                    cx,
-                );
-                cx.new(|_| SyncHost {
-                    _subscriptions: Vec::new(),
-                })
-            })
-            .unwrap();
-
-        let calls = build_calls.clone();
-        let synced_window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                let sub = observe_system_appearance(
-                    window,
-                    cx,
-                    AppearanceMode::System,
-                    move |appearance| {
-                        calls.set(calls.get() + 1);
-                        MaterialTheme::baseline(appearance)
-                            .motion(MotionScheme::Expressive)
-                            .density(Density::Compact)
-                    },
-                );
-                cx.new(|_| SyncHost {
-                    _subscriptions: vec![sub],
-                })
-            })
-            .unwrap();
-
-        (override_window, synced_window)
     });
+    let (override_window, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        set_window_material_theme(
+            Some(MaterialTheme::baseline(Appearance::Dark).density(Density::Comfortable)),
+            window,
+            cx,
+        );
+        cx.new(|_| SyncHost {
+            _subscriptions: Vec::new(),
+        })
+    });
+    let calls = build_calls.clone();
+    let (synced_window, _) =
+        cx.open_material_window(WindowOptions::default(), move |window, cx| {
+            let sub =
+                observe_system_appearance(window, cx, AppearanceMode::System, move |appearance| {
+                    calls.set(calls.get() + 1);
+                    MaterialTheme::baseline(appearance)
+                        .motion(MotionScheme::Expressive)
+                        .density(Density::Compact)
+                });
+            cx.new(|_| SyncHost {
+                _subscriptions: vec![sub],
+            })
+        });
 
     // Immediate sync matched the window's Light appearance and preserved builder settings.
     cx.read(|cx| {
@@ -149,31 +140,27 @@ fn observe_system_appearance_applies_initial_mode_skips_redundant_callbacks_and_
 fn observe_window_system_appearance_scopes_updates_without_mutating_app_theme(
     cx: &mut TestAppContext,
 ) {
+    use gpui_material::test::TestAppContextExt as _;
+
     let build_calls = Rc::new(Cell::new(0usize));
 
-    let (window_a, window_b) = cx.update(|cx| {
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::baseline(Appearance::Light), cx);
         cx.set_reduce_motion(true);
-
-        let window_a = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let sub =
-                observe_window_system_appearance(window, cx, AppearanceMode::Dark, |appearance| {
-                    MaterialTheme::baseline(appearance).density(Density::Compact)
-                });
-            cx.new(|_| SyncHost {
-                _subscriptions: vec![sub],
-            })
+    });
+    let (window_a, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let sub =
+            observe_window_system_appearance(window, cx, AppearanceMode::Dark, |appearance| {
+                MaterialTheme::baseline(appearance).density(Density::Compact)
+            });
+        cx.new(|_| SyncHost {
+            _subscriptions: vec![sub],
         })
-        .unwrap();
-
-        let window_b = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| SyncHost {
-                _subscriptions: Vec::new(),
-            })
+    });
+    let (window_b, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| SyncHost {
+            _subscriptions: Vec::new(),
         })
-        .unwrap();
-
-        (window_a, window_b)
     });
 
     cx.read(|cx| {
@@ -232,15 +219,16 @@ fn observe_window_system_appearance_scopes_updates_without_mutating_app_theme(
 
 #[gpui::test]
 fn observe_system_appearance_honors_reduced_motion_and_smooth_transitions(cx: &mut TestAppContext) {
-    let window = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::baseline(Appearance::Light), cx);
         set_reduce_motion_preference(ReduceMotionPreference::Allow, cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| SyncHost {
-                _subscriptions: Vec::new(),
-            })
+    });
+    let (window, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| SyncHost {
+            _subscriptions: Vec::new(),
         })
-        .unwrap()
     });
 
     // With motion allowed and a window open, switching to Dark starts a smooth palette transition

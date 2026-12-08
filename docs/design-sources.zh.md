@@ -58,15 +58,15 @@
 
 ## GPUI 与 Base
 
-上游正式版为 [GPUI Kit v0.12.0][kit-release]，其 tag 和 crates.io 中 `gpui-base` 的包元数据均指向 [`7fa360ad951364126c9d76b4842e2765b054c19f`][kit]。下表版本与[固定工作区清单][kit-manifest]及发布包元数据一致。
+上游正式版为 [GPUI Kit v0.13.0][kit-release]，其 tag 和 crates.io 中 `gpui-base` 的包元数据均指向 [`24bbe05a8345e463355792e6d070f2269aec2e7a`][kit]。下表版本与[固定工作区清单][kit-manifest]及发布包元数据一致。
 
 | Cargo 包 | 精确版本 | crates.io SHA-256 |
 | --- | --- | --- |
-| `gpui-base` | `=0.12.0` | `0296d93e971b951da67b429d718f38aee2779e14d0dd400fe40ee52e69475d90` |
-| `gpui-pre`（Rust 导入名 `gpui`） | `=0.3.15` | `933811cd383807da1024c6804f7edc070075d2459c36b2f6981e159f11407086` |
-| `gpui-pre-platform`（Rust 导入名 `gpui_platform`） | `=0.3.15` | `93bfbabea713b3ff803d9e924f7d681533ba81624aab8b45046aefca5bc8af41` |
+| `gpui-base` | `=0.13.0` | `32a77e3d0a9fd6527d9616a1ede22460a8e7f94b5ce3b4873aa2c7aa2c823856` |
+| `gpui-pre`（Rust 导入名 `gpui`） | `=0.3.16` | `1187be100b89c72fde97a3cff45523ea097e8bce74e798d9395f96fdda0ff01c` |
+| `gpui-pre-platform`（Rust 导入名 `gpui_platform`） | `=0.3.16` | `8e0c044806b0e1237ef734a5d173290c9460373799c1c4fc2d8f2490eb3138c3` |
 
-两个 `gpui-pre` 发布包的 `package.metadata.gpui-pre.zed-rev` 均为 [`a36d4850f3c087bfef8a3552e2e15d72d97efdf4`][zed]，发布记录见 [GPUI Kit Actions][gpui-publish]。使用同一上游来源的精确版本，确保 Cargo 解析出单一的 GPUI 核心和平台包身份。Base `Theme` 在该版本实现 App `Global`（见 [theme.rs][base-theme]）。
+两个 `gpui-pre` 发布包的 `package.metadata.gpui-pre.zed-rev` 均为 [`344bcda06a42124147911e689684d48a8853ef6b`][zed]，发布记录见 [GPUI Kit 发布 PR][gpui-publish]。使用同一上游来源的精确版本，确保 Cargo 解析出单一的 GPUI 核心和平台包身份。Base `Theme` 在该版本实现 App `Global`（见 [theme.rs][base-theme]）。
 
 [compose]: https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3/1.5.0-rc01/material3-1.5.0-rc01-sources.jar
 [android]: https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0-rc01/material3-android-1.5.0-rc01-sources.jar
@@ -82,9 +82,9 @@
 [compose-tree]: https://github.com/androidx/androidx/tree/1f549b6f5ba84cb3553be9c79110c4c5f6413039/compose/material3
 [adaptive-release]: https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive#1.3.0
 [shapes-release]: https://developer.android.com/jetpack/androidx/releases/graphics#graphics-shapes-1.1.0
-[kit-release]: https://github.com/longbridge/gpui-kit/releases/tag/v0.12.0
-[kit]: https://github.com/longbridge/gpui-kit/tree/7fa360ad951364126c9d76b4842e2765b054c19f
-[kit-manifest]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/Cargo.toml
-[zed]: https://github.com/zed-industries/zed/commit/a36d4850f3c087bfef8a3552e2e15d72d97efdf4
-[gpui-publish]: https://github.com/longbridge/gpui-kit/actions/runs/46433521916
-[base-theme]: https://github.com/longbridge/gpui-kit/blob/7fa360ad951364126c9d76b4842e2765b054c19f/crates/base/src/theme.rs
+[kit-release]: https://github.com/longbridge/gpui-kit/releases/tag/v0.13.0
+[kit]: https://github.com/longbridge/gpui-kit/tree/24bbe05a8345e463355792e6d070f2269aec2e7a
+[kit-manifest]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/Cargo.toml
+[zed]: https://github.com/zed-industries/zed/commit/344bcda06a42124147911e689684d48a8853ef6b
+[gpui-publish]: https://github.com/longbridge/gpui-kit/pull/4409
+[base-theme]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/crates/base/src/theme.rs

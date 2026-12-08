@@ -3,7 +3,8 @@ use gpui::{
     div, px, size,
 };
 use gpui_base::test_support::find;
-use gpui_material::{Icon, IconName, foundation::MaterialRoot};
+use gpui_material::test::TestAppContextExt as _;
+use gpui_material::{Icon, IconName};
 
 #[gpui::test]
 fn symbols_inherit_slot_size_and_keep_image_semantics(cx: &mut TestAppContext) {
@@ -34,13 +35,11 @@ fn symbols_inherit_slot_size_and_keep_image_semantics(cx: &mut TestAppContext) {
                 )
         }
     }
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example)
-        })
-        .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
@@ -84,13 +83,11 @@ fn icon_supports_color_override_and_inherit_color(cx: &mut TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example)
-        })
-        .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);

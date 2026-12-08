@@ -4,9 +4,10 @@ use gpui::{
     size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Badge, Button, Icon, IconName,
-    foundation::{MaterialRoot, color, set_window_material_theme},
+    foundation::{color, set_window_material_theme},
     theme::{Appearance, ColorRole, Direction, MaterialTheme},
 };
 
@@ -65,13 +66,11 @@ fn badge_content_color_geometry_and_host_focus(cx: &mut TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example)
-        })
-        .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
     for direction in [Direction::Ltr, Direction::Rtl] {
         cx.update_window(handle.into(), |_, window, cx| {
@@ -174,12 +173,11 @@ fn badge_tones_standalone_shorthands_and_element_ext_precedence(cx: &mut TestApp
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| ToneBadges)
-        })
-        .unwrap()
+    });
+    let (handle, _) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| ToneBadges)
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -248,13 +246,11 @@ fn badge_supports_visible_and_offset(cx: &mut TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example)
-        })
-        .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();

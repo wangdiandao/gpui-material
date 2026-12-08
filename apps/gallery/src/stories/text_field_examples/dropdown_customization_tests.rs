@@ -9,7 +9,7 @@ use gpui_base::{
     TestSupportExt,
     test_support::{ElementSnapshot, find},
 };
-use gpui_material::MaterialRoot;
+use gpui_material::test::TestAppContextExt as _;
 
 use super::*;
 
@@ -114,37 +114,31 @@ fn open(
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut fixture = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let editor = cx.new(|cx| TextFieldState::new(window, cx).default_value("Original"));
-            let state =
-                cx.new(|cx| ExposedDropdownState::with_editor(&editor, editable, window, cx));
-            let scroll = ListState::new(0, ListAlignment::Top, px(120.));
-            state.update(cx, |state, cx| state.set_scroll_state(&scroll, cx));
-            let view = cx.new(|cx| Fixture {
-                state,
-                editor,
-                scroll,
-                options: (0..count)
-                    .map(|index| DropdownOption::new(index, format!("Option {index}")))
-                    .collect(),
-                editable,
-                open: false,
-                accepts: true,
-                primary_enabled: true,
-                secondary_enabled: true,
-                width: px(300.),
-                match_width: false,
-                renders: Rc::new(Cell::new(0)),
-                changes: Vec::new(),
-                dismissals: 0,
-                outside: cx.focus_handle(),
-            });
-            fixture = Some(view.clone());
-            view
+    });
+    cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let editor = cx.new(|cx| TextFieldState::new(window, cx).default_value("Original"));
+        let state = cx.new(|cx| ExposedDropdownState::with_editor(&editor, editable, window, cx));
+        let scroll = ListState::new(0, ListAlignment::Top, px(120.));
+        state.update(cx, |state, cx| state.set_scroll_state(&scroll, cx));
+        cx.new(|cx| Fixture {
+            state,
+            editor,
+            scroll,
+            options: (0..count)
+                .map(|index| DropdownOption::new(index, format!("Option {index}")))
+                .collect(),
+            editable,
+            open: false,
+            accepts: true,
+            primary_enabled: true,
+            secondary_enabled: true,
+            width: px(300.),
+            match_width: false,
+            renders: Rc::new(Cell::new(0)),
+            changes: Vec::new(),
+            dismissals: 0,
+            outside: cx.focus_handle(),
         })
-        .unwrap();
-        (window, fixture.unwrap())
     })
 }
 
@@ -454,21 +448,17 @@ fn dropdown_with_shared_options_filters_case_insensitively_and_tracks_active_cho
         DropdownOption::new("gamma", "Gamma Ridge"),
     ]
     .into();
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let state = cx.new(|cx| ExposedDropdownState::new("", true, window, cx));
-            let entity = cx.new(|_| SharedExample {
-                state,
-                options: options.clone(),
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let options_init = options.clone();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let state = cx.new(|cx| ExposedDropdownState::new("", true, window, cx));
+        cx.new(|_| SharedExample {
+            state,
+            options: options_init,
         })
-        .unwrap();
-        (window, view.unwrap())
     });
     draw(cx, handle);
     cx.update_window(handle.into(), |_, window, cx| window.focus_next(cx))

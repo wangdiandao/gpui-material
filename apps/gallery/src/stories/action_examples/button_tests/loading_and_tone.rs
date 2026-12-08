@@ -4,10 +4,11 @@ use gpui::{
     TestAppContext, Window, WindowOptions, div, px, rgb, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ButtonLoadingStyle, ButtonVariant, ControlSize, Icon, IconButton,
     IconButtonVariant, IconName, IconToggleButton, SemanticTone, ToggleButton, ToggleButtonVariant,
-    foundation::{MaterialRoot, color, set_window_material_theme, window_material_theme},
+    foundation::{color, set_window_material_theme, window_material_theme},
     theme::{ColorRole, MotionScheme},
 };
 
@@ -65,11 +66,11 @@ fn button_tone_applies_semantic_palettes_and_yields_to_explicit_colors(cx: &mut 
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| ToneView))
-            .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| ToneView));
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();
         window.refresh();
@@ -150,24 +151,19 @@ fn button_loading_suppresses_activation_preserves_width_and_respects_motion_and_
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| LoadingView {
-                loading: false,
-                disabled: false,
-                offscreen: false,
-                button_clicks: 0,
-                icon_clicks: 0,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| LoadingView {
+            loading: false,
+            disabled: false,
+            offscreen: false,
+            button_clicks: 0,
+            icon_clicks: 0,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();
@@ -401,25 +397,20 @@ fn toggle_buttons_support_variant_shorthands_and_loading_state(cx: &mut TestAppC
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| ToggleLoadingView {
-                loading: false,
-                disabled: false,
-                offscreen: false,
-                selected: true,
-                toggle_requests: Vec::new(),
-                icon_requests: Vec::new(),
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| ToggleLoadingView {
+            loading: false,
+            disabled: false,
+            offscreen: false,
+            selected: true,
+            toggle_requests: Vec::new(),
+            icon_requests: Vec::new(),
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();
@@ -607,23 +598,18 @@ fn button_loading_style_supports_auto_circular_and_expressive_modes(cx: &mut Tes
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| LoadingStyleView {
-                loading: false,
-                style: ButtonLoadingStyle::Auto,
-                offscreen: false,
-                clicks: 0,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| LoadingStyleView {
+            loading: false,
+            style: ButtonLoadingStyle::Auto,
+            offscreen: false,
+            clicks: 0,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();

@@ -21,25 +21,33 @@ use gpui_material_theme::MaterialTheme;
 fn open_test_window<V: Render + 'static>(
     cx: &mut TestAppContext,
     reduce_motion: bool,
-    build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V>,
+    build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
 ) -> AnyWindowHandle {
+    open_test_window_with_view(cx, reduce_motion, build).0
+}
+
+fn open_test_window_with_view<V: Render + 'static>(
+    cx: &mut TestAppContext,
+    reduce_motion: bool,
+    build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
+) -> (AnyWindowHandle, Entity<V>) {
+    use gpui_material_foundation::test::TestAppContextExt as _;
+
     cx.update(|cx| {
         MaterialRoot::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(reduce_motion);
-        MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(gpui::Bounds {
-                    origin: gpui::Point::default(),
-                    size: size(px(800.), px(600.)),
-                })),
-                ..Default::default()
-            },
-            cx,
-            build,
-        )
-        .unwrap()
-        .into()
-    })
+    });
+    let (handle, view) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(gpui::Bounds {
+                origin: gpui::Point::default(),
+                size: size(px(800.), px(600.)),
+            })),
+            ..Default::default()
+        },
+        build,
+    );
+    (handle.into(), view)
 }
 
 fn assert_all_labels_have_non_blank_value(window: &Window) {
@@ -255,11 +263,9 @@ fn dialog_menu_dropdown_and_tooltip_expose_label_values(cx: &mut TestAppContext)
     let bds = blank_dialog_state.clone();
     let ts = tooltip_state.clone();
     let bts = blank_tooltip_state.clone();
-    let mut host_entity = None;
-
-    let handle = open_test_window(cx, true, |window, cx| {
+    let (handle, host_entity) = open_test_window_with_view(cx, true, move |window, cx| {
         let dropdown_state = cx.new(|cx| ExposedDropdownState::new("", false, window, cx));
-        let view = cx.new(|cx| {
+        cx.new(|cx| {
             cx.observe(&ds, |_, _, cx| cx.notify()).detach();
             cx.observe(&bds, |_, _, cx| cx.notify()).detach();
             cx.observe(&dropdown_state, |_, _, cx| cx.notify()).detach();
@@ -274,11 +280,8 @@ fn dialog_menu_dropdown_and_tooltip_expose_label_values(cx: &mut TestAppContext)
                 tooltip_state: ts,
                 blank_tooltip_state: bts,
             }
-        });
-        host_entity = Some(view.clone());
-        view
+        })
     });
-    let host_entity = host_entity.unwrap();
 
     // Dialog non-blank description
     cx.update_window(handle, |_, window, cx| {
@@ -470,9 +473,8 @@ fn sheet_handle_and_app_bar_custom_item_expose_focus_roles(cx: &mut TestAppConte
     let ms = modal_state.clone();
     let ss = standard_state.clone();
     let es = expandable_state.clone();
-    let mut host_entity = None;
-    let handle = open_test_window(cx, false, |_, cx| {
-        let view = cx.new(|cx| {
+    let (handle, host_entity) = open_test_window_with_view(cx, false, move |_, cx| {
+        cx.new(|cx| {
             cx.observe(&ms, |_, _, cx| cx.notify()).detach();
             FocusRolesHost {
                 modal_state: ms,
@@ -480,11 +482,8 @@ fn sheet_handle_and_app_bar_custom_item_expose_focus_roles(cx: &mut TestAppConte
                 expandable_state: es,
                 standard_open: true,
             }
-        });
-        host_entity = Some(view.clone());
-        view
+        })
     });
-    let host_entity = host_entity.unwrap();
 
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();

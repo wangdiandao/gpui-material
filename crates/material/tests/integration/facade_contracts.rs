@@ -6,7 +6,7 @@ use gpui::{
     size,
 };
 use gpui_material::{
-    Button, MaterialRoot, MaterialTheme, TextField, TextFieldState, ThemeScope,
+    Button, MaterialTheme, TextField, TextFieldState, ThemeScope,
     foundation::color,
     material_theme,
     test::{TestInput, TestWindowExt as _, painted_quads},
@@ -28,18 +28,15 @@ fn test_input_bridges_utf16_composition_on_text_field_state(cx: &mut TestAppCont
         }
     }
 
-    let (handle, host) = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let field = cx.new(|cx| TextFieldState::new(window, cx));
-            let view = cx.new(|_| EditorHost { field });
-            entity = Some(view.clone());
-            view
-        })
-        .unwrap();
-        (handle, entity.unwrap())
+    });
+    let (handle, host) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let field = cx.new(|cx| TextFieldState::new(window, cx));
+        cx.new(|_| EditorHost { field })
     });
 
     let (bounds, field) = cx
@@ -117,26 +114,26 @@ fn theme_scope_isolates_dark_rtl_subtree_without_mutating_global_theme(cx: &mut 
         }
     }
 
-    let handle = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::baseline(Appearance::Light), cx);
         cx.set_reduce_motion(true);
-        let bounds = gpui::Bounds {
-            origin: gpui::Point::default(),
-            size: size(px(480.), px(280.)),
-        };
-        MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| {
-                let field = cx.new(|cx| TextFieldState::new(window, cx).default_value("42"));
-                cx.new(|_| ScopedView { field })
-            },
-        )
-        .unwrap()
     });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(480.), px(280.)),
+    };
+    let (handle, _) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |window, cx| {
+            let field = cx.new(|cx| TextFieldState::new(window, cx).default_value("42"));
+            cx.new(|_| ScopedView { field })
+        },
+    );
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.render_frame(cx);

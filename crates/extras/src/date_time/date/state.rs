@@ -741,32 +741,32 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let closed = Rc::new(RefCell::new(Vec::new()));
-        let mut state = None;
-        let window: gpui::AnyWindowHandle = cx
-            .update(|cx| {
-                MaterialRoot::init(MaterialTheme::default(), cx);
-                gpui_material_components::init_components(cx);
-                cx.set_reduce_motion(true);
-                MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                    let picker = cx.new(|cx| {
-                        DatePickerState::new(window, cx)
-                            .date_bounds(Date::constant(2024, 1, 1)..=Date::constant(2028, 12, 31))
-                            .initial_month(Date::constant(2026, 6, 1))
-                    });
-                    state = Some(picker.clone());
-                    cx.new(|cx| {
-                        cx.observe(&picker, |_, _, cx| cx.notify()).detach();
-                        Fixture {
-                            state: picker,
-                            closed: closed.clone(),
-                        }
-                    })
+        let closed_for_fixture = closed.clone();
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (handle, fixture) =
+            cx.open_material_window(WindowOptions::default(), move |window, cx| {
+                let picker = cx.new(|cx| {
+                    DatePickerState::new(window, cx)
+                        .date_bounds(Date::constant(2024, 1, 1)..=Date::constant(2028, 12, 31))
+                        .initial_month(Date::constant(2026, 6, 1))
+                });
+                cx.new(|cx| {
+                    cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+                    Fixture {
+                        state: picker,
+                        closed: closed_for_fixture,
+                    }
                 })
-                .unwrap()
-            })
-            .into();
-        let state = state.unwrap();
+            });
+        let window: gpui::AnyWindowHandle = handle.into();
+        let state = cx.read_entity(&fixture, |f, _| f.state.clone());
 
         cx.update_window(window, |_, window, cx| {
             state.update(cx, |picker, cx| {
@@ -828,31 +828,26 @@ mod tests {
             }
         }
 
-        let mut state = None;
-        let mut today = None;
-        let window: gpui::AnyWindowHandle = cx
-            .update(|cx| {
-                MaterialRoot::init(MaterialTheme::default(), cx);
-                gpui_material_components::init_components(cx);
-                cx.set_reduce_motion(true);
-                MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                    let picker = cx.new(|cx| DatePickerState::new(window, cx));
-                    let current_today = picker.read(cx).calendar.read(cx).today();
-                    state = Some(picker.clone());
-                    today = Some(current_today);
-                    cx.new(|cx| {
-                        cx.observe(&picker, |_, _, cx| cx.notify()).detach();
-                        Fixture {
-                            state: picker,
-                            today: current_today,
-                        }
-                    })
-                })
-                .unwrap()
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (handle, fixture) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+            let picker = cx.new(|cx| DatePickerState::new(window, cx));
+            let current_today = picker.read(cx).calendar.read(cx).today();
+            cx.new(|cx| {
+                cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+                Fixture {
+                    state: picker,
+                    today: current_today,
+                }
             })
-            .into();
-        let state = state.unwrap();
-        let today = today.unwrap();
+        });
+        let window: gpui::AnyWindowHandle = handle.into();
+        let (state, today) = cx.read_entity(&fixture, |f, _| (f.state.clone(), f.today));
         cx.simulate_window_resize(window, size(px(640.), px(640.)));
 
         cx.update_window(window, |_, window, cx| {

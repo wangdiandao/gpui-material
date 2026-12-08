@@ -5,10 +5,11 @@ use gpui::{
     WindowOptions, div, px,
 };
 use gpui_material::foundation::{MotionStatus, animate_with_status};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::theme::{CubicBezier, MotionSpec};
 use gpui_material::{
     AdaptiveNavigationState, AdaptiveNavigationVisibility, LinearProgress, LoadingIndicator,
-    MaterialRoot, NavigationRailState, RailMode,
+    NavigationRailState, RailMode,
 };
 
 struct ClippedAnimationView {
@@ -35,17 +36,12 @@ impl Render for ClippedAnimationView {
 
 #[gpui::test]
 fn offscreen_clipped_loading_and_progress_pause_without_scheduling_frames(cx: &mut TestAppContext) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let mut handle_view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|_| ClippedAnimationView { offscreen: true });
-            handle_view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, handle_view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| ClippedAnimationView { offscreen: true })
     });
 
     cx.update_window(window.into(), |_, window, _| window.activate_window())
@@ -106,7 +102,8 @@ fn unified_animation_reverses_proportionally_and_settles_on_reduced_motion(
         },
     };
     let last = Rc::new(RefCell::new((0.0, MotionStatus::Idle)));
-    let (window, view, nav, rail) = cx.update(|cx| {
+    let last_for_view = last.clone();
+    let (nav, rail) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
         let nav = cx.new(|_| {
@@ -117,18 +114,14 @@ fn unified_animation_reverses_proportionally_and_settles_on_reduced_motion(
             NavigationRailState::new(RailMode::Collapsed)
                 .transition_duration(Duration::from_millis(200))
         });
-        let mut handle_view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|_| AnimatedChannelView {
-                target: 0.0,
-                spec: linear,
-                last: last.clone(),
-            });
-            handle_view = Some(entity.clone());
-            entity
+        (nav, rail)
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| AnimatedChannelView {
+            target: 0.0,
+            spec: linear,
+            last: last_for_view,
         })
-        .unwrap();
-        (window, handle_view.unwrap(), nav, rail)
     });
 
     // Establish initial resting value at 0.0.

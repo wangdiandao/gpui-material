@@ -6,8 +6,9 @@ use gpui::{
     TestAppContext, Window, WindowOptions, div, point, px,
 };
 use gpui_base::{TestSupportExt as _, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    MaterialRoot, Menu, MenuColor, MenuItem, MenuItemStyle, MenuSurfaceStyle,
+    Menu, MenuColor, MenuItem, MenuItemStyle, MenuSurfaceStyle,
     foundation::{color, window_material_theme},
     theme::{ColorRole, CornerRole, Elevation},
 };
@@ -83,18 +84,19 @@ fn expressive_menu_paints_group_row_and_position_overrides(cx: &mut TestAppConte
     }
 
     let scroll = ScrollHandle::new();
-    let (window, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             scroll: scroll.clone(),
             position: point(px(180.), px(100.)),
             activations: 0,
-        });
-        let window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (window, view)
+        })
     });
+    let view_for_window = view.clone();
+    let (window, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
     let window = window.into();
     for _ in 0..2 {
         cx.update_window(window, |_, window, cx| {
@@ -265,20 +267,15 @@ fn menu_item_divider_shortcut_destructive_and_context_menu_ext(cx: &mut TestAppC
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|_| ContextMenuView {
-                danger_ink: Rc::new(Cell::new(None)),
-                disabled_danger_ink: Rc::new(Cell::new(None)),
-            });
-            view = Some(entity.clone());
-            entity
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| ContextMenuView {
+            danger_ink: Rc::new(Cell::new(None)),
+            disabled_danger_ink: Rc::new(Cell::new(None)),
         })
-        .unwrap();
-        (window, view.unwrap())
     });
     let window = window.into();
     let frame = |cx: &mut TestAppContext| {

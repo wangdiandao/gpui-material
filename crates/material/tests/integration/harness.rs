@@ -8,7 +8,7 @@ use gpui::{
     WindowBounds, WindowOptions, div, point, px, size,
 };
 use gpui_material::{
-    MaterialRoot, MaterialTheme,
+    MaterialTheme,
     test::{
         ClickOptions, TestAppContextExt as _, TestEventExt as _, TestQueryExt as _,
         TestSupportExt as _, TestWindowExt as _,
@@ -83,35 +83,27 @@ fn scoped_queries_accessibility_queries_and_step_events_work(cx: &mut TestAppCon
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
-        gpui_material::init(MaterialTheme::default(), cx);
-        let mut entity = None;
-        let bounds = gpui::Bounds {
-            origin: gpui::Point::default(),
-            size: size(px(480.), px(320.)),
-        };
-        let handle = MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| {
-                let v = cx.new(|cx| TwoPanels {
-                    toolbar_clicks: 0,
-                    dialog_clicks: 0,
-                    shift_clicks: 0,
-                    pointer_down_count: 0,
-                    pointer_up_inside: 0,
-                    focus: cx.focus_handle(),
-                });
-                entity = Some(v.clone());
-                v
-            },
-        )
-        .unwrap();
-        (handle, entity.unwrap())
-    });
+    cx.update(|cx| gpui_material::init(MaterialTheme::default(), cx));
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(480.), px(320.)),
+    };
+    let (handle, view) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |_, cx| {
+            cx.new(|cx| TwoPanels {
+                toolbar_clicks: 0,
+                dialog_clicks: 0,
+                shift_clicks: 0,
+                pointer_down_count: 0,
+                pointer_up_inside: 0,
+                focus: cx.focus_handle(),
+            })
+        },
+    );
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();
@@ -173,16 +165,9 @@ async fn wait_for_polls_test_clock_until_deferred_ui_appears(cx: &mut TestAppCon
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
-        gpui_material::init(MaterialTheme::default(), cx);
-        let mut entity = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let v = cx.new(|_| DeferredView { ready: false });
-            entity = Some(v.clone());
-            v
-        })
-        .unwrap();
-        (handle, entity.unwrap())
+    cx.update(|cx| gpui_material::init(MaterialTheme::default(), cx));
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| DeferredView { ready: false })
     });
 
     cx.update_window(handle.into(), |_, window, cx| {
@@ -231,12 +216,9 @@ fn missed_focus_binding_order_is_diagnosed(cx: &mut TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
-        gpui_material::init(MaterialTheme::default(), cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|cx| MisorderedFocus(cx.focus_handle()))
-        })
-        .unwrap()
+    cx.update(|cx| gpui_material::init(MaterialTheme::default(), cx));
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| MisorderedFocus(cx.focus_handle()))
     });
 
     cx.update_window(handle.into(), |_, window, cx| {

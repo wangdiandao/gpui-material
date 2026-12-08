@@ -1045,12 +1045,14 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         for direction in [Direction::Ltr, Direction::Rtl] {
-            let handle = cx.update(|cx| {
+            cx.update(|cx| {
                 MaterialRoot::init(MaterialTheme::default().direction(direction), cx);
-                MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
-                    .unwrap()
             });
+            let (handle, _) =
+                cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
             cx.simulate_window_resize(handle.into(), size(px(400.), px(300.)));
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
@@ -1180,11 +1182,11 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
-                .unwrap()
-        });
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
         cx.simulate_window_resize(handle.into(), size(px(360.), px(480.)));
         cx.update_window(handle.into(), |_, window, cx| {
             window.refresh();
@@ -1265,18 +1267,14 @@ mod tests {
             }
         }
 
-        let handle_a = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| FrameCounterView { count: 1 })
-            })
-            .unwrap()
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle_a, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| FrameCounterView { count: 1 })
         });
-        let handle_b = cx.update(|cx| {
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| FrameCounterView { count: 10 })
-            })
-            .unwrap()
+        let (handle_b, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| FrameCounterView { count: 10 })
         });
 
         // 1. Direct render inspection: both single-line and wrapped anonymous Text emit

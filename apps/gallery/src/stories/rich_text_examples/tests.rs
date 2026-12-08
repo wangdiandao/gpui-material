@@ -5,8 +5,9 @@ use gpui::{
     size,
 };
 use gpui_base::TextSelection;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    MaterialRoot, RichText, RichTextState, material_theme, set_material_theme, test::TestWindowExt,
+    RichText, RichTextState, material_theme, set_material_theme, test::TestWindowExt,
     theme::Direction,
 };
 
@@ -20,17 +21,12 @@ fn open_story(
     gpui::WindowHandle<gpui_base::Root>,
     Entity<RichTextExamples>,
 ) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| RichTextExamples::new(story, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|cx| RichTextExamples::new(story, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(800.), px(1000.)));
     cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
@@ -137,34 +133,33 @@ fn rich_text_renders_markdown_streams_updates_and_supports_theme_scope(cx: &mut 
 fn rich_text_max_lines_clamps_long_markdown(cx: &mut TestAppContext) {
     let clamped_state: Rc<RefCell<Option<Entity<RichTextState>>>> = Rc::new(RefCell::new(None));
     let state_slot = clamped_state.clone();
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let state = cx.new(|cx| {
-                RichTextState::markdown(
-                    "Line one paragraph.\n\nLine two paragraph.\n\nLine three paragraph.\n\nLine four paragraph.",
-                    cx,
+    });
+    let (window, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        let state = cx.new(|cx| {
+            RichTextState::markdown(
+                "Line one paragraph.\n\nLine two paragraph.\n\nLine three paragraph.\n\nLine four paragraph.",
+                cx,
+            )
+        });
+        *state_slot.borrow_mut() = Some(state.clone());
+        struct ClampedView(Entity<RichTextState>);
+        impl gpui::Render for ClampedView {
+            fn render(
+                &mut self,
+                _: &mut gpui::Window,
+                _: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                div().w(px(300.)).child(
+                    RichText::from_state("clamped-doc", &self.0)
+                        .max_lines(2)
+                        .stream_fade(true),
                 )
-            });
-            *state_slot.borrow_mut() = Some(state.clone());
-            struct ClampedView(Entity<RichTextState>);
-            impl gpui::Render for ClampedView {
-                fn render(
-                    &mut self,
-                    _: &mut gpui::Window,
-                    _: &mut gpui::Context<Self>,
-                ) -> impl gpui::IntoElement {
-                    div().w(px(300.)).child(
-                        RichText::from_state("clamped-doc", &self.0)
-                            .max_lines(2)
-                            .stream_fade(true),
-                    )
-                }
             }
-            cx.new(|_| ClampedView(state))
-        })
-        .unwrap()
+        }
+        cx.new(|_| ClampedView(state))
     });
     cx.update_window(window.into(), |_, window, cx| {
         window.render_frame(cx);

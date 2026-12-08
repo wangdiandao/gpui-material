@@ -945,19 +945,24 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let changes = Rc::new(RefCell::new(Vec::new()));
         let completed = Rc::new(RefCell::new(Vec::new()));
-        let mut fixture_entity = None;
-        let handle = cx.update(|cx| {
+        let changes_init = changes.clone();
+        let completed_init = completed.clone();
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
             cx.set_reduce_motion(true);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+        });
+        let (handle, view) =
+            cx.open_material_window(WindowOptions::default(), move |window, cx| {
                 let plain = cx.new(|cx| OtpInputState::new(4, window, cx));
                 let masked =
                     cx.new(|cx| OtpInputState::new(4, window, cx).default_value("42", window, cx));
                 let disabled = cx
                     .new(|cx| OtpInputState::new(4, window, cx).default_value("9081", window, cx));
-                let view = cx.new(|cx| {
+                cx.new(|cx| {
                     cx.observe(&plain, |_, _, cx| cx.notify()).detach();
                     cx.observe(&masked, |_, _, cx| cx.notify()).detach();
                     cx.observe(&disabled, |_, _, cx| cx.notify()).detach();
@@ -965,16 +970,11 @@ mod tests {
                         plain,
                         masked,
                         disabled,
-                        changes: changes.clone(),
-                        completed: completed.clone(),
+                        changes: changes_init,
+                        completed: completed_init,
                     }
-                });
-                fixture_entity = Some(view.clone());
-                view
-            })
-            .unwrap()
-        });
-        let view = fixture_entity.unwrap();
+                })
+            });
         cx.simulate_window_resize(handle.into(), size(px(640.), px(480.)));
 
         let part = |parent: &'static str, suffix: &'static str| -> ElementId {

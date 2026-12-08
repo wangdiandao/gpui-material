@@ -2,7 +2,8 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{ElementId, Modifiers, MouseButton, Role, TestAppContext};
 use gpui_base::test_support::find;
-use gpui_material::{MaterialRoot, SnackbarResult};
+use gpui_material::SnackbarResult;
+use gpui_material::test::TestAppContextExt as _;
 
 use super::super::*;
 use super::{current, draw, enqueue, open};
@@ -163,12 +164,11 @@ fn snackbar_advances_after_timeout_and_accepts_undo(cx: &mut TestAppContext) {
     use super::SnackbarExamples;
     use gpui::{InputEvent as _, MouseDownEvent, MouseUpEvent, WindowOptions};
 
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(SnackbarExamples::new)
-        })
-        .unwrap()
+    });
+    let (window, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(SnackbarExamples::new)
     });
     let click = |cx: &mut TestAppContext, id: ElementId| {
         cx.update_window(window.into(), |_, window, cx| {

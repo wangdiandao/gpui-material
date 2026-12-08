@@ -46,7 +46,7 @@
 
 - **精简高信噪比**：把构建器与变体断言合并到聚焦的场景测试中，避免为单个 setter 拆分零碎测试；不需要 GPUI 上下文时优先使用普通 `#[test]`。
 - **单二进制聚合集成测试**：每个 crate 的集成测试收拢到 `tests/integration/main.rs` 子模块中，避免重复链接 GPUI 与全量组件；仅对必要场景保留独立目标（如 `catalog_snippets` 或需 `harness = false` 主线程执行的 `rendering`）。
-- **统一使用 `gpui_material::test` 驱动交互**：启用 `test-support`，使用 `TestWindowExt`（`find`、`try_find`、`find_all`、`within`、`render_frame`、`click`、`click_at`、`click_with_options`、`right_click`、`double_click`、`hover`、`scroll`、`drag`、`drag_to`、`press`、`input`）、`TestQueryExt`（`elements`、`find_by_label`、`find_all_by_role`）、`TestEventExt`（分步指针/按键/修饰键手势）、`TestInput`（显式 UTF-16 组合输入桥接）与 `TestAppContextExt::wait_for`（在 `update_window` 外部按测试时钟有界轮询），避免各测试文件重复手写底层事件派发。
+- **统一使用 `gpui_material::test` 驱动交互**：启用 `test-support`，使用 `TestWindowExt`（`find`、`try_find`、`find_all`、`within`、`render_frame`、`click`、`click_at`、`click_with_options`、`right_click`、`double_click`、`hover`、`scroll`、`drag`、`drag_to`、`press`、`input`）、`TestQueryExt`（`elements`、`find_by_label`、`find_all_by_role`）、`TestEventExt`（分步指针/按键/修饰键手势）、`TestInput`（显式 UTF-16 组合输入桥接）与 `TestAppContextExt`（`open_material_window` 同步打开无头测试窗口、`wait_for` 在 `update_window` 外部按测试时钟有界轮询），避免各测试文件重复手写底层事件派发。
 - **诚实观测原生语义**：在 `.track_focus(&handle)` 之前调用 `.test_support()`，确保 `focused()` 观测到真实焦点句柄并能诊断漏绑。不添加测试专用覆盖属性，也不把 `disabled() == None` 当作控件可交互的证明——应执行真实交互并断言业务结果。`ElementSnapshot` 不可变，交互完成后需重新查询。
 - **覆盖关键交互路径**：按适用场景覆盖键盘与指针输入、焦点遍历与恢复、禁用/错误状态、指针/Esc 取消路径、RTL 和减少动态效果（`cx.set_reduce_motion(true)`）。
 - 行为变更或覆盖被替代时，及时清理过时的测试与辅助代码。

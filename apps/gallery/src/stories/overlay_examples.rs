@@ -154,7 +154,7 @@ impl ModalExamples {
                     .child(
                         Button::new("open-native-dialog", "Open native dialog…").on_activate(
                             move |parent, cx| {
-                                let result =
+                                let open =
                                     Dialog::open_window(
                                         &native,
                                         parent,
@@ -198,9 +198,12 @@ impl ModalExamples {
                                             })
                                         },
                                     );
-                                if let Err(error) = result {
-                                    eprintln!("Could not open native project dialog: {error}");
-                                }
+                                cx.spawn(async move |_| {
+                                    if let Err(error) = open.await {
+                                        eprintln!("Could not open native project dialog: {error}");
+                                    }
+                                })
+                                .detach();
                             },
                         ),
                     ),

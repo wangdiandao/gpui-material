@@ -206,27 +206,32 @@ impl Dialog {
     /// Opens a separate GPUI modal window, with the active window as its native parent.
     /// Supply the invoking window and build a fresh dialog on each render. An already
     /// open state returns its native window handle, or None for an in-window dialog.
+    ///
+    /// Like [`MaterialRoot::open_window`], the window opens asynchronously: the
+    /// returned task resolves once the dialog window is created. Dropping a
+    /// pending task cancels the request, so `.await` it or call
+    /// `.detach_and_log_err(cx)` when the handle is not needed.
     pub fn open_window(
         state: &Entity<DialogState>,
         parent: &mut Window,
         mut options: WindowOptions,
         cx: &mut App,
         build: impl Fn(&Entity<DialogState>, &mut Window, &mut App) -> Self + 'static,
-    ) -> gpui::Result<Option<AnyWindowHandle>> {
+    ) -> gpui::Task<gpui::Result<Option<AnyWindowHandle>>> {
         let current = state.read(cx);
         if current.is_open() {
-            return Ok(current.native.as_ref().map(|native| native.child));
+            return gpui::Task::ready(Ok(current.native.as_ref().map(|native| native.child)));
         }
         let parent_handle = parent.window_handle();
         if cx
             .active_window()
             .is_none_or(|active| active.window_id() != parent_handle.window_id())
         {
-            return Err(std::io::Error::new(
+            return gpui::Task::ready(Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "the dialog's parent window must be active",
             )
-            .into());
+            .into()));
         }
         options.kind = WindowKind::Dialog;
         options.focus = true;
@@ -234,7 +239,7 @@ impl Dialog {
         let previous = parent.focused(cx);
         let theme = current_material_theme(parent, cx).clone();
         let state = state.clone();
-        let window = MaterialRoot::open_window(options, cx, move |window, cx| {
+        let task = MaterialRoot::open_window(options, cx, move |window, cx| {
             set_window_material_theme(Some(theme), window, cx);
             let child = window.window_handle();
             let weak = state.downgrade();
@@ -267,8 +272,8 @@ impl Dialog {
                     build: Box::new(build),
                 }
             })
-        })?;
-        Ok(Some(window.into()))
+        });
+        cx.spawn(async move |_| Ok(Some(task.await?.into())))
     }
 
     /// Sets the presentation variant (default [`DialogVariant::Basic`]).

@@ -17,12 +17,13 @@ use gpui::{
     point, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     AppBar, AppBarVariant, Button, ButtonVariant, CircularProgress, DisplayScrollbar, Icon,
-    IconName, LinearProgress, ListItem, LoadingIndicator, MaterialRoot, NavigationBar,
-    NavigationItem, NavigationItems, NavigationRail, NavigationRailState, ProgressShape, RailMode,
-    Scaffold, Switch, TabVariant, Tabs, Text, TextAreaState, TextField, TextFieldState,
-    TextFieldVariant, foundation::color, theme::ColorRole,
+    IconName, LinearProgress, ListItem, LoadingIndicator, NavigationBar, NavigationItem,
+    NavigationItems, NavigationRail, NavigationRailState, ProgressShape, RailMode, Scaffold,
+    Switch, TabVariant, Tabs, Text, TextAreaState, TextField, TextFieldState, TextFieldVariant,
+    foundation::color, theme::ColorRole,
 };
 
 use crate::{Gallery, Story, init_gallery};
@@ -86,18 +87,11 @@ fn measure_frames<V: Render + 'static>(
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
     mut step: impl FnMut(usize, &Entity<V>, &mut Window, &mut App),
 ) -> BenchStats {
-    let mut built: Option<Entity<V>> = None;
-    let window = cx.update(|cx| {
+    cx.update(|cx| {
         init_gallery(cx);
         cx.set_reduce_motion(reduce_motion);
-        MaterialRoot::open_window(bench_window_options(), cx, |window, cx| {
-            let entity = build(window, cx);
-            built = Some(entity.clone());
-            entity
-        })
-        .unwrap()
     });
-    let entity = built.expect("view entity");
+    let (window, entity) = cx.open_material_window(bench_window_options(), build);
 
     cx.update_window(window.into(), |_, window, _| window.activate_window())
         .unwrap();

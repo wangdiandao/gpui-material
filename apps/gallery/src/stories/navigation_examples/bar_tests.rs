@@ -4,8 +4,9 @@ use gpui::{
     Pixels, Point, Render, Role, SharedString, Styled, TestAppContext, Window, canvas, div, px,
 };
 use gpui_base::test_support::{ElementSnapshot, find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    Badge, Button, Icon, InteractionSource, MaterialRoot, NavigationBar, NavigationBarArrangement,
+    Badge, Button, Icon, InteractionSource, NavigationBar, NavigationBarArrangement,
     NavigationBarColors, NavigationBarLayout, NavigationItem, NavigationItemColors,
     NavigationItemIconPosition, NavigationItems,
     foundation::{set_window_material_theme, window_material_theme},
@@ -121,18 +122,21 @@ fn short_navigation_bar_places_and_colors_mixed_destinations(cx: &mut TestAppCon
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             arrangement: NavigationBarArrangement::EqualWeight,
             layout: NavigationBarLayout::Vertical,
             selected: "inbox",
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
 
     for arrangement in [
         NavigationBarArrangement::EqualWeight,
@@ -306,7 +310,7 @@ fn short_navigation_bar_roving_focus_and_observers_follow_item_ids(cx: &mut Test
         }
     }
 
-    let (handle, view, source) = cx.update(|cx| {
+    let (view, source) = cx.update(|cx| {
         crate::init_gallery(cx);
         let source = cx.new(|_| InteractionSource::new());
         let view = cx.new(|_| Example {
@@ -316,10 +320,13 @@ fn short_navigation_bar_roving_focus_and_observers_follow_item_ids(cx: &mut Test
             requested: Vec::new(),
             source: source.clone(),
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, source)
+        (view, source)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let snapshot = |id, cx: &mut TestAppContext| {
         cx.update_window(handle, |_, window, cx| {
             draw(window, cx);
@@ -493,13 +500,16 @@ fn navigation_bar_animates_pill_expand_color_interpolation_and_pill_ripple(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| Example { selected: "inbox" });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+
+        cx.new(|_| Example { selected: "inbox" })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
 
     let draw_and_count_frames = |window: &mut Window, cx: &mut App| {
         window.simulate_next_frame(cx);

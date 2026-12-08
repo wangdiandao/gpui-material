@@ -214,20 +214,15 @@ mod tests {
         TestAppContext, point, px, size,
     };
     use gpui_base::test_support::find;
-    use gpui_material::foundation::MaterialRoot;
+    use gpui_material::test::TestAppContextExt as _;
 
     #[gpui::test]
     fn material_range_uses_base_step_values(cx: &mut TestAppContext) {
-        let (handle, view) = cx.update(|cx| {
+        cx.update(|cx| {
             crate::init_gallery(cx);
-            let mut view = None;
-            let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-                let sliders = cx.new(SliderExamples::new);
-                view = Some(sliders.clone());
-                sliders
-            })
-            .unwrap();
-            (handle, view.unwrap())
+        });
+        let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+            cx.new(SliderExamples::new)
         });
         cx.simulate_window_resize(handle.into(), size(px(640.), px(440.)));
         cx.update_window(handle.into(), |_, window, cx| {

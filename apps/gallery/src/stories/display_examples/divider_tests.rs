@@ -3,9 +3,10 @@ use gpui::{
     Styled, TestAppContext, Window, div, px, rgb,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Divider,
-    foundation::{MaterialRoot, color, set_window_material_theme},
+    foundation::{color, set_window_material_theme},
     theme::{Appearance, ColorRole, Direction, MaterialTheme},
 };
 
@@ -69,19 +70,14 @@ fn divider_strokes_follow_axis_theme_direction_and_device_scale(cx: &mut TestApp
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let example = cx.new(|cx| Example {
-                before: cx.focus_handle().tab_index(0).tab_stop(true),
-                after: cx.focus_handle().tab_index(1).tab_stop(true),
-            });
-            view = Some(example.clone());
-            example
+    });
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|cx| Example {
+            before: cx.focus_handle().tab_index(0).tab_stop(true),
+            after: cx.focus_handle().tab_index(1).tab_stop(true),
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
     for appearance in [Appearance::Light, Appearance::Dark] {
         for direction in [Direction::Ltr, Direction::Rtl] {

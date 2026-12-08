@@ -348,38 +348,36 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let bounds = Rc::new(Cell::new(Bounds::default()));
-        let mut state = None;
-        let window: gpui::AnyWindowHandle = cx
-            .update(|cx| {
-                MaterialRoot::init(MaterialTheme::default(), cx);
-                gpui_material_components::init_components(cx);
-                cx.set_reduce_motion(true);
-                MaterialRoot::open_window(
-                    WindowOptions {
-                        window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::new(
-                            point(px(0.), px(0.)),
-                            size(px(600.), px(600.)),
-                        ))),
-                        ..Default::default()
-                    },
-                    cx,
-                    |window, cx| {
-                        let picker = cx.new(|cx| TimePickerState::new(window, cx));
-                        state = Some(picker.clone());
-                        cx.new(|cx| {
-                            cx.observe(&picker, |_, _, cx| cx.notify()).detach();
-                            Fixture {
-                                state: picker,
-                                bounds: bounds.clone(),
-                            }
-                        })
-                    },
-                )
-                .unwrap()
-            })
-            .into();
-        let state = state.unwrap();
+        let bounds_for_fixture = bounds.clone();
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(true);
+        });
+        let (handle, fixture) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(gpui::WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(600.), px(600.)),
+                ))),
+                ..Default::default()
+            },
+            move |window, cx| {
+                let picker = cx.new(|cx| TimePickerState::new(window, cx));
+                cx.new(|cx| {
+                    cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+                    Fixture {
+                        state: picker,
+                        bounds: bounds_for_fixture,
+                    }
+                })
+            },
+        );
+        let window: gpui::AnyWindowHandle = handle.into();
+        let state = cx.read_entity(&fixture, |f, _| f.state.clone());
 
         cx.update_window(window, |_, window, cx| {
             window.activate_window();

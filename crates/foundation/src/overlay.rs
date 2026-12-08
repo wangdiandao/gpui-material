@@ -461,22 +461,26 @@ mod tests {
         let inner_finished = Rc::new(Cell::new(false));
         let sibling_finished = Rc::new(Cell::new(false));
 
-        let (handle, view) = cx.update(|cx| {
-            crate::MaterialRoot::init(MaterialTheme::default(), cx);
-            let view = cx.new(|_| ScopeHost {
+        use crate::test::TestAppContextExt as _;
+
+        cx.update(|cx| crate::MaterialRoot::init(MaterialTheme::default(), cx));
+        let outer_flag_init = outer_flag.clone();
+        let inner_flag_init = inner_flag.clone();
+        let sibling_flag_init = sibling_flag.clone();
+        let outer_finished_init = outer_finished.clone();
+        let inner_finished_init = inner_finished.clone();
+        let sibling_finished_init = sibling_finished.clone();
+        let (handle, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| ScopeHost {
                 suppress_layout: false,
                 suppress_prepaint: false,
-                outer_flag: outer_flag.clone(),
-                inner_flag: inner_flag.clone(),
-                sibling_flag: sibling_flag.clone(),
-                outer_finished: outer_finished.clone(),
-                inner_finished: inner_finished.clone(),
-                sibling_finished: sibling_finished.clone(),
-            });
-            let handle =
-                crate::MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
-                    .unwrap();
-            (handle, view)
+                outer_flag: outer_flag_init,
+                inner_flag: inner_flag_init,
+                sibling_flag: sibling_flag_init,
+                outer_finished: outer_finished_init,
+                inner_finished: inner_finished_init,
+                sibling_finished: sibling_finished_init,
+            })
         });
 
         let draw = |cx: &mut gpui::TestAppContext| {
@@ -558,13 +562,11 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            crate::MaterialRoot::init(MaterialTheme::default(), cx);
-            crate::MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|_| EmptyView)
-            })
-            .unwrap()
-        });
+        use crate::test::TestAppContextExt as _;
+
+        cx.update(|cx| crate::MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyView));
 
         let flag = Rc::new(Cell::new(false));
         cx.update_window(handle.into(), |_, window, cx| {

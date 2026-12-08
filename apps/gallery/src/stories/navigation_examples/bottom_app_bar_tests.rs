@@ -3,10 +3,11 @@ use gpui::{
     MouseUpEvent, ParentElement, Render, Role, Styled, TestAppContext, Window, div, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     AppBarScrollBehavior, AppBarScrollState, BottomAppBar, Fab, Icon, IconButton, IconName,
     Scaffold,
-    foundation::{MaterialRoot, set_window_material_theme},
+    foundation::set_window_material_theme,
     theme::{Appearance, Direction, MaterialTheme},
 };
 
@@ -51,22 +52,18 @@ fn bottom_app_bar_renders_actions_fab_rtl_and_scroll_hide_in_scaffold(cx: &mut T
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let scroll_state = cx.new(|_| AppBarScrollState::new());
-            let e = cx.new(|_| Example {
-                scroll_state,
-                action_clicks: 0,
-                fab_clicks: 0,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        let scroll_state = cx.new(|_| AppBarScrollState::new());
+
+        cx.new(|_| Example {
+            scroll_state,
+            action_clicks: 0,
+            fab_clicks: 0,
+        })
+    });
     cx.simulate_window_resize(handle.into(), size(px(520.), px(420.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {

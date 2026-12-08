@@ -7,9 +7,10 @@ use gpui::{
     point, px, rgb, size,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    Button, MaterialRoot, Tooltip, TooltipCaret, TooltipColors, TooltipPlacement,
-    TooltipPositioner, TooltipState,
+    Button, Tooltip, TooltipCaret, TooltipColors, TooltipPlacement, TooltipPositioner,
+    TooltipState,
     foundation::{set_window_material_theme, window_material_theme},
     theme::{CornerShape, Direction, Elevation},
 };
@@ -103,15 +104,16 @@ fn move_pointer(handle: AnyWindowHandle, position: Point<Pixels>, cx: &mut TestA
 
 #[gpui::test]
 fn transient_tooltip_keeps_hover_delay_and_exit_grace(cx: &mut TestAppContext) {
-    let handle: AnyWindowHandle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+    });
+    let handle: AnyWindowHandle = cx
+        .open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|cx| MenuTooltipExamples::new(Story::Tooltip, cx))
         })
-        .unwrap()
-        .into()
-    });
+        .0
+        .into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);
@@ -224,7 +226,7 @@ impl Render for PersistentFixture {
 
 #[gpui::test]
 fn persistent_tooltip_uses_owner_visibility_input_and_focus_policy(cx: &mut TestAppContext) {
-    let (handle, model, state) = cx.update(|cx| {
+    let (model, state) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let state = cx.new(|_| TooltipState::new());
@@ -240,10 +242,13 @@ fn persistent_tooltip_uses_owner_visibility_input_and_focus_policy(cx: &mut Test
             link_activations: 0,
             outside_activations: 0,
         });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| model.clone()).unwrap();
-        (handle.into(), model, state)
+        (model, state)
     });
+    let model_for_window = model.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| model_for_window)
+        .0
+        .into();
     frame(handle, cx);
     let location = element(handle, "persistent-trigger", cx)
         .unwrap()
@@ -444,7 +449,7 @@ impl Render for PositionFixture {
 
 #[gpui::test]
 fn tooltip_placement_flips_mirrors_and_clamps_a_custom_positioner(cx: &mut TestAppContext) {
-    let (handle, view, caret) = cx.update(|cx| {
+    let (view, caret) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let state = cx.new(|cx| {
@@ -460,10 +465,13 @@ fn tooltip_placement_flips_mirrors_and_clamps_a_custom_positioner(cx: &mut TestA
             override_position: None,
             caret_side: caret.clone(),
         });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, caret)
+        (view, caret)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let viewport = size(px(360.), px(320.));
     cx.simulate_window_resize(handle, viewport);
     let bounds = |cx: &mut TestAppContext| -> Bounds<Pixels> {
@@ -535,16 +543,11 @@ fn rich_tooltip_keeps_its_action_available_while_focused(cx: &mut TestAppContext
     use crate::story::Story;
     use std::time::Duration;
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| MenuTooltipExamples::new(Story::Tooltip, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|cx| MenuTooltipExamples::new(Story::Tooltip, cx))
     });
     let frame = |cx: &mut TestAppContext| {
         cx.update_window(window.into(), |_, window, cx| {
@@ -630,16 +633,11 @@ fn tooltip_delays_entrance_motion_until_anchor_is_measured(cx: &mut TestAppConte
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|_| OffscreenLabel { offscreen: true });
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| OffscreenLabel { offscreen: true })
     });
 
     // While clipped outside the content mask, anchor is None and motion must not start.
@@ -722,25 +720,28 @@ fn tooltip_shortcut_and_element_ext_chaining(cx: &mut TestAppContext) {
         }
     }
 
-    let (handle, plain_state, rich_state, empty_state) = cx.update(|cx| {
+    let (plain_state, rich_state, empty_state) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let plain = cx.new(|_| TooltipState::new());
-        let rich = cx.new(|_| TooltipState::new());
-        let empty = cx.new(|_| TooltipState::new());
-        let p = plain.clone();
-        let r = rich.clone();
-        let e = empty.clone();
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, move |_, cx| {
+        (
+            cx.new(|_| TooltipState::new()),
+            cx.new(|_| TooltipState::new()),
+            cx.new(|_| TooltipState::new()),
+        )
+    });
+    let p = plain_state.clone();
+    let r = rich_state.clone();
+    let e = empty_state.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, cx| {
             cx.new(|_| ShortcutTooltips {
                 plain_state: p,
                 rich_state: r,
                 empty_state: e,
             })
         })
-        .unwrap();
-        (handle.into(), plain, rich, empty)
-    });
+        .0
+        .into();
     frame(handle, cx);
 
     // Show plain tooltip with shortcut created via MaterialElementExt::tooltip.
@@ -838,15 +839,16 @@ fn tooltip_custom_show_and_hide_delays(cx: &mut TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+    });
+    let handle = cx
+        .open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|_| DelayTooltipView)
         })
-        .unwrap()
-        .into()
-    });
+        .0
+        .into();
     frame(handle, cx);
 
     let trigger_center = cx
@@ -957,16 +959,19 @@ fn transient_tooltip_suppressed_by_descendant_menu_controlled_and_uncontrolled(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let view = cx.new(|_| MenuTooltipFixture {
+
+        cx.new(|_| MenuTooltipFixture {
             controlled_open: false,
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);
@@ -1184,22 +1189,18 @@ fn transient_tooltip_suppressed_by_descendant_split_button_and_exposed_dropdown(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let dropdown = cx.new(|cx| ExposedDropdownState::new("", false, window, cx));
-            let entity = cx.new(|_| PopupControlFixture {
-                dropdown,
-                dropdown_open: false,
-            });
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle.into(), view.unwrap())
     });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        let dropdown = cx.new(|cx| ExposedDropdownState::new("", false, window, cx));
+        cx.new(|_| PopupControlFixture {
+            dropdown,
+            dropdown_open: false,
+        })
+    });
+    let handle: AnyWindowHandle = handle.into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);
@@ -1384,7 +1385,7 @@ fn nested_and_sibling_tooltips_scope_suppression_to_transient_ancestors_only(
         }
     }
 
-    let (handle, view, persistent_tip) = cx.update(|cx| {
+    let (view, persistent_tip) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let persistent_tip = cx.new(|_| TooltipState::new());
@@ -1393,10 +1394,13 @@ fn nested_and_sibling_tooltips_scope_suppression_to_transient_ancestors_only(
             persistent_menu_open: false,
             persistent_tip: persistent_tip.clone(),
         });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, persistent_tip)
+        (view, persistent_tip)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);

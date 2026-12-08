@@ -200,24 +200,23 @@ mod tests {
 
     #[gpui::test]
     fn shape_activates_inside_the_mesh_and_motion_settles(cx: &mut TestAppContext) {
-        let (window, drawing) = cx.update(|cx| {
+        use gpui_material::test::TestAppContextExt as _;
+
+        let (drawing, options) = cx.update(|cx| {
             gpui_material::foundation::MaterialRoot::init(Default::default(), cx);
             let drawing = gpui::AppContext::new(cx, Drawing::new);
-            let window = gpui_material::foundation::MaterialRoot::open_window(
-                gpui::WindowOptions {
-                    window_bounds: Some(gpui::WindowBounds::centered(
-                        None,
-                        size(px(400.), px(150.)),
-                        cx,
-                    )),
-                    ..Default::default()
-                },
-                cx,
-                |_, _| drawing.clone(),
-            )
-            .unwrap();
-            (window, drawing)
+            let options = gpui::WindowOptions {
+                window_bounds: Some(gpui::WindowBounds::centered(
+                    None,
+                    size(px(400.), px(150.)),
+                    cx,
+                )),
+                ..Default::default()
+            };
+            (drawing, options)
         });
+        let drawing_for_window = drawing.clone();
+        let (window, _) = cx.open_material_window(options, move |_, _| drawing_for_window);
         cx.run_until_parked();
 
         cx.update_window(window.into(), |_, window, cx| {

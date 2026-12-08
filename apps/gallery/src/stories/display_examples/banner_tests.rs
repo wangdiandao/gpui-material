@@ -4,9 +4,10 @@ use gpui::{
     px, rgb, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Banner, BannerColors, Button, Icon, IconName, SemanticTone,
-    foundation::{MaterialRoot, color, set_window_material_theme},
+    foundation::{color, set_window_material_theme},
     theme::{Appearance, ColorRole, Direction, MaterialTheme},
 };
 
@@ -116,22 +117,17 @@ fn banner_supports_tones_overrides_actions_dismiss_roles_and_rtl(cx: &mut TestAp
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut entity = None;
-        let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let created = cx.new(|_| Example {
-                visible: true,
-                primary_clicks: 0,
-                secondary_clicks: 0,
-                custom_clicks: 0,
-                dismiss_clicks: 0,
-            });
-            entity = Some(created.clone());
-            created
+    });
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| Example {
+            visible: true,
+            primary_clicks: 0,
+            secondary_clicks: 0,
+            custom_clicks: 0,
+            dismiss_clicks: 0,
         })
-        .unwrap();
-        (handle, entity.unwrap())
     });
     cx.simulate_window_resize(handle.into(), size(px(720.), px(720.)));
 

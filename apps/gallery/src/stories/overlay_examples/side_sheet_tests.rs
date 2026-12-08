@@ -11,9 +11,10 @@ use gpui::{
     prelude::FluentBuilder, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    Button, DialogCloseReason as Reason, DialogProperties, DialogState, LogicalEdges, MaterialRoot,
-    Sheet, SheetEdge, SheetMode, SheetPlacement,
+    Button, DialogCloseReason as Reason, DialogProperties, DialogState, LogicalEdges, Sheet,
+    SheetEdge, SheetMode, SheetPlacement,
     foundation::{set_window_material_theme, window_material_theme},
     theme::Direction,
 };
@@ -131,7 +132,7 @@ struct Harness {
 
 impl Harness {
     fn new(cx: &mut TestAppContext) -> Self {
-        let this = cx.update(|cx| {
+        let (view, shared, state, opener, underlay) = cx.update(|cx| {
             crate::init_gallery(cx);
             cx.set_reduce_motion(true);
             let shared = Rc::new(ProbeState::default());
@@ -148,19 +149,21 @@ impl Harness {
                     underlay: underlay.clone(),
                 }
             });
-            let window =
-                MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
-                    .unwrap()
-                    .into();
-            Self {
-                window,
-                view,
-                shared,
-                state,
-                opener,
-                underlay,
-            }
+            (view, shared, state, opener, underlay)
         });
+        let view_for_window = view.clone();
+        let window = cx
+            .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+            .0
+            .into();
+        let this = Self {
+            window,
+            view,
+            shared,
+            state,
+            opener,
+            underlay,
+        };
         cx.simulate_window_resize(this.window, size(px(460.), px(382.)));
         this.frame(cx);
         this
@@ -444,10 +447,11 @@ fn nested_side_sheets_close_the_active_layer_and_restore_each_opener(cx: &mut Te
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|cx| {
+
+        cx.new(|cx| {
             let lower = cx.new(DialogState::new);
             let upper = cx.new(DialogState::new);
             for state in [&lower, &upper] {
@@ -459,11 +463,13 @@ fn nested_side_sheets_close_the_active_layer_and_restore_each_opener(cx: &mut Te
                 opener: cx.focus_handle(),
                 inner_opener: cx.focus_handle(),
             }
-        });
-        let window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (window.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let window = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let (lower, upper, opener, inner) = cx.update(|cx| {
         let view = view.read(cx);
         (
@@ -509,16 +515,11 @@ fn modal_side_sheet_mirrors_and_fits_a_compact_scaled_window(cx: &mut TestAppCon
     use crate::story::Story;
     use gpui_material::{material_theme, set_material_theme, theme::Direction};
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(408.), px(420.)));
     cx.simulate_window_scale_factor_change(window.into(), 1.5);
@@ -624,20 +625,17 @@ fn expandable_sheet_drag_handle_is_not_a_keyboard_tab_stop(cx: &mut TestAppConte
         }
     }
 
-    let (window, before) = cx.update(|cx| {
+    let (state, before) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let state = cx.new(DialogState::new);
-        let before = cx.focus_handle();
-        let handle = before.clone();
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| ExpandableProbe {
-                state,
-                before: handle,
-            })
+        (cx.new(DialogState::new), cx.focus_handle())
+    });
+    let handle = before.clone();
+    let (window, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| ExpandableProbe {
+            state,
+            before: handle,
         })
-        .unwrap();
-        (window, before)
     });
     cx.update_window(window.into(), |_, window, cx| {
         window.activate_window();
@@ -681,20 +679,21 @@ fn sheet_show_header_false_and_side_sheet_max_width_override(cx: &mut TestAppCon
         }
     }
 
-    let (window, state) = cx.update(|cx| {
+    let state = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let state = cx.new(DialogState::new);
-        let s = state.clone();
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+        cx.new(DialogState::new)
+    });
+    let s = state.clone();
+    let window: AnyWindowHandle = cx
+        .open_material_window(WindowOptions::default(), move |_, cx| {
             cx.new(|cx| {
                 cx.observe(&s, |_, _, cx| cx.notify()).detach();
                 WideHeaderlessSheet { state: s }
             })
         })
-        .unwrap();
-        (window.into(), state)
-    });
+        .0
+        .into();
     cx.simulate_window_resize(window, size(px(900.), px(600.)));
     cx.update_window(window, |_, window, cx| {
         state.update(cx, |s, cx| s.open(window, cx));
@@ -735,16 +734,17 @@ fn standard_sheet_without_open_preserves_always_open_rendering(cx: &mut TestAppC
         }
     }
 
-    let window: AnyWindowHandle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let state = cx.new(DialogState::new);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+    });
+    let window: AnyWindowHandle = cx
+        .open_material_window(WindowOptions::default(), |_, cx| {
+            let state = cx.new(DialogState::new);
             cx.new(|_| AlwaysOpenProbe { state })
         })
-        .unwrap()
-        .into()
-    });
+        .0
+        .into();
     cx.simulate_window_resize(window, size(px(640.), px(400.)));
     cx.update_window(window, |_, window, cx| {
         window.refresh();
@@ -813,7 +813,7 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
     }
 
     let closes = Rc::new(Cell::new(0usize));
-    let (window, view, inside_focus, outside_focus) = cx.update(|cx| {
+    let (view, inside_focus, outside_focus) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
         let state = cx.new(DialogState::new);
@@ -826,12 +826,13 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
             inside_focus: inside_focus.clone(),
             closes: closes.clone(),
         });
-        let window: AnyWindowHandle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap()
-                .into();
-        (window, view, inside_focus, outside_focus)
+        (view, inside_focus, outside_focus)
     });
+    let view_for_window = view.clone();
+    let window: AnyWindowHandle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(window, size(px(640.), px(400.)));
 
     let presence_id: gpui::ElementId =
@@ -1023,17 +1024,15 @@ fn standard_detached_side_sheet_animates_enter_and_exit_and_unmounts(cx: &mut Te
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let state = cx.new(DialogState::new);
-        let view = cx.new(|_| DetachedProbe { state, open: false });
-        let window: AnyWindowHandle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap()
-                .into();
-        (window, view)
     });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        let state = cx.new(DialogState::new);
+        cx.new(|_| DetachedProbe { state, open: false })
+    });
+    let window: AnyWindowHandle = window.into();
     cx.simulate_window_resize(window, size(px(640.), px(400.)));
 
     let presence_id: gpui::ElementId = (
@@ -1159,17 +1158,15 @@ fn standard_bottom_sheet_animates_height_and_unmounts(cx: &mut TestAppContext) {
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let state = cx.new(DialogState::new);
-        let view = cx.new(|_| BottomProbe { state, open: true });
-        let window: AnyWindowHandle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap()
-                .into();
-        (window, view)
     });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        let state = cx.new(DialogState::new);
+        cx.new(|_| BottomProbe { state, open: true })
+    });
+    let window: AnyWindowHandle = window.into();
     cx.simulate_window_resize(window, size(px(520.), px(460.)));
 
     let presence_id: gpui::ElementId =
@@ -1285,22 +1282,18 @@ fn standard_sheet_respects_reduced_motion_and_rtl_mirrored_slide_edges(cx: &mut 
         }
     }
 
-    let (window, view) = cx.update(|cx| {
-        crate::init_gallery(cx);
+    cx.update(crate::init_gallery);
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
         let state = cx.new(DialogState::new);
-        let view = cx.new(|_| DirectionalProbe {
+        cx.new(|_| DirectionalProbe {
             state,
             edge: SheetEdge::End,
             placement: SheetPlacement::Docked,
             direction: Direction::Ltr,
             open: true,
-        });
-        let window: AnyWindowHandle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap()
-                .into();
-        (window, view)
+        })
     });
+    let window: AnyWindowHandle = window.into();
     cx.simulate_window_resize(window, size(px(560.), px(400.)));
 
     let presence_id: gpui::ElementId =

@@ -4,9 +4,10 @@ use gpui::{
     SharedString, Styled, TestAppContext, Window, div,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     CheckboxState, CheckboxTile, ListVariant, RadioTile, SwitchTile,
-    foundation::{MaterialRoot, set_window_material_theme},
+    foundation::set_window_material_theme,
     theme::{Appearance, Direction, MaterialTheme},
 };
 
@@ -39,21 +40,16 @@ fn switch_tile_toggles_once_with_single_focus_stop_and_switch_role(cx: &mut Test
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| Example {
-                checked: false,
-                changes: Vec::new(),
-                disabled: false,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| Example {
+            checked: false,
+            changes: Vec::new(),
+            disabled: false,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
@@ -185,24 +181,19 @@ fn checkbox_tile_supports_tristate_error_disabled_single_focus_and_rtl(cx: &mut 
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| Example {
-                state: CheckboxState::Indeterminate,
-                changes: Vec::new(),
-                error: true,
-                disabled: false,
-                trailing: true,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| Example {
+            state: CheckboxState::Indeterminate,
+            changes: Vec::new(),
+            error: true,
+            disabled: false,
+            trailing: true,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();
@@ -330,21 +321,16 @@ fn radio_tile_selects_once_with_single_focus_stop_and_radio_role(cx: &mut TestAp
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| Example {
-                selected: "a".into(),
-                selections: Vec::new(),
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| Example {
+            selected: "a".into(),
+            selections: Vec::new(),
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();

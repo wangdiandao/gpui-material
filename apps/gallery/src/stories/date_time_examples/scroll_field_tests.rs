@@ -6,7 +6,7 @@ use gpui::{
 };
 use gpui_base::{TestSupportExt as _, test_support::find};
 use gpui_material::{
-    InteractionSource, MaterialRoot,
+    InteractionSource,
     date_time::{ScrollField, ScrollFieldColors, ScrollFieldState},
 };
 
@@ -80,20 +80,22 @@ fn wheel_fixture(
     cx: &mut TestAppContext,
     reduced: bool,
 ) -> (AnyWindowHandle, Entity<WheelFixture>) {
+    use gpui_material::test::TestAppContextExt as _;
+
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(reduced);
+    });
+    let (handle, model) = cx.open_material_window(WindowOptions::default(), |_, cx| {
         let state = cx.new(|cx| ScrollFieldState::new(9, 8, cx));
         let source = cx.new(|_| InteractionSource::new());
-        let model = cx.new(|_| WheelFixture {
+        cx.new(|_| WheelFixture {
             state,
             source,
             disabled: false,
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| model.clone()).unwrap();
-        (handle.into(), model)
-    })
+        })
+    });
+    (handle.into(), model)
 }
 
 fn wheel_selection(

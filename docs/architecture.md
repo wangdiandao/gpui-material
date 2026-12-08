@@ -50,7 +50,7 @@ Pin Base and GPUI as listed in [design sources](design-sources.md#gpui-and-base)
 
 | Dependency or candidate | Purpose and constraints | Replacement boundary |
 | --- | --- | --- |
-| `gpui-base =0.12.0` / `gpui-pre =0.3.15` / `gpui-pre-platform =0.3.15` | Pin crates.io sources and retain the upstream pairing of `font-kit`, `x11`, `wayland`, and `runtime_shaders`. `test-support` is for tests; `inspector` is optional. Apache-2.0. | Foundation wraps public Base APIs; keep a single resolved GPUI core and platform package identity. |
+| `gpui-base =0.13.0` / `gpui-pre =0.3.16` / `gpui-pre-platform =0.3.16` | Pin crates.io sources and retain the upstream pairing of `font-kit`, `x11`, `wayland`, and `runtime_shaders`. `test-support` is for tests; `inspector` is optional. Apache-2.0. | Foundation wraps public Base APIs; keep a single resolved GPUI core and platform package identity. |
 | [`material-color-utils 0.1.3`][mcu-rust] | HCT, tonal palettes, and dynamic semantic colors. Disable default features to avoid `image`, `serde`, and `rayon`. Direct dependencies are `bon`, `indexmap`, `papaya`, and `thiserror`. Bundled license is Apache-2.0. | Adapt library types inside `theme`. |
 | [`polymorpher 0.1.4`][polymorpher] | Rounded polygons and morphing. Retain the empty default feature set and use basic geometry. Directly depends on `euclid`. Apache-2.0. | Foundation owns GPUI path conversion and geometry adaptation. |
 | [Material Symbols][symbols] | Pin the necessary assets and let applications replace icons. Apache-2.0. | Record distributed assets and licenses individually. |

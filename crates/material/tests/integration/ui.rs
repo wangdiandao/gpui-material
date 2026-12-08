@@ -6,9 +6,8 @@ use gpui::{
     WindowOptions, div, px, size,
 };
 use gpui_material::{
-    Button, Checkbox, CheckboxState, MaterialRoot, MaterialTheme, TextField, TextFieldState,
-    TextFieldVariant,
-    test::{TestSupportExt as _, TestWindowExt as _},
+    Button, Checkbox, CheckboxState, MaterialTheme, TextField, TextFieldState, TextFieldVariant,
+    test::{TestAppContextExt as _, TestSupportExt as _, TestWindowExt as _},
 };
 
 struct ProfileForm {
@@ -85,29 +84,21 @@ impl Render for ProfileForm {
 
 #[gpui::test]
 fn saves_a_profile_through_the_public_facade(cx: &mut TestAppContext) {
-    let (handle, form) = cx.update(|cx| {
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let bounds = gpui::Bounds {
-            origin: gpui::Point::default(),
-            size: size(px(640.), px(480.)),
-        };
-        let handle = MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| {
-                let view = cx.new(|cx| ProfileForm::new(window, cx));
-                entity = Some(view.clone());
-                view
-            },
-        )
-        .expect("open facade test window");
-        (handle, entity.unwrap())
     });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(640.), px(480.)),
+    };
+    let (handle, form) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |window, cx| cx.new(|cx| ProfileForm::new(window, cx)),
+    );
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();

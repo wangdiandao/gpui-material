@@ -7,6 +7,7 @@ use gpui::{
     size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Chip, ChipColors, ChipStateColors, ChipVariant, ControlBorder, ControlElevations,
     ControlShapes, InteractionSource, InteractionState, LogicalEdges, MaterialRoot, MaterialTheme,
@@ -450,16 +451,11 @@ fn filter_removal_has_its_own_keyboard_action_and_restores_focus(cx: &mut TestAp
     use crate::story::Story;
     use gpui::InputEvent;
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let selection = cx.new(|cx| SelectionExamples::for_story(Story::Chip, cx));
-            view = Some(selection.clone());
-            selection
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|cx| SelectionExamples::for_story(Story::Chip, cx))
     });
     cx.update_window(handle.into(), |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut gpui::App| {
@@ -508,16 +504,11 @@ fn controlled_selection_and_chip_removal(cx: &mut TestAppContext) {
     use gpui::{InputEvent, MouseDownEvent, MouseUpEvent};
     use gpui_material::CheckboxState;
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let selection = cx.new(SelectionExamples::new);
-            view = Some(selection.clone());
-            selection
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(SelectionExamples::new)
     });
     cx.simulate_window_resize(handle.into(), size(px(850.), px(960.)));
     cx.update_window(handle.into(), |_, window, cx| {

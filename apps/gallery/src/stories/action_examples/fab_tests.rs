@@ -6,9 +6,10 @@ use gpui::{
     ParentElement, Pixels, Point, Render, Role, Styled, TestAppContext, Window, canvas, div, px,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ControlElevations, Fab, FabAlignment, FabSize, FabVisibilityAnimation,
-    Icon, IconName, InteractionSource, MaterialRoot,
+    Icon, IconName, InteractionSource,
     foundation::{color, set_window_material_theme, window_material_theme},
     theme::{ColorRole, CornerShape, CubicBezier, Direction, Elevation, MotionSpec},
 };
@@ -116,7 +117,7 @@ fn facade_fab_keeps_the_default_size_and_paints_independent_appearance(cx: &mut 
         }
     }
 
-    let (handle, view, source) = cx.update(|cx| {
+    let (view, source) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let source = cx.new(|_| InteractionSource::new());
@@ -124,10 +125,13 @@ fn facade_fab_keeps_the_default_size_and_paints_independent_appearance(cx: &mut 
             source: source.clone(),
             large_disabled: false,
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, source)
+        (view, source)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         let node = |id| find(window, &[], &gpui::ElementId::Name(id)).unwrap();
@@ -253,7 +257,7 @@ fn facade_fab_retargets_visibility_and_releases_focus_when_hiding(cx: &mut TestA
         }
     }
 
-    let (handle, view, focus, source) = cx.update(|cx| {
+    let (view, focus, source) = cx.update(|cx| {
         crate::init_gallery(cx);
         let focus = cx.focus_handle();
         let source = cx.new(|_| InteractionSource::new());
@@ -264,10 +268,13 @@ fn facade_fab_retargets_visibility_and_releases_focus_when_hiding(cx: &mut TestA
             focus: focus.clone(),
             source: source.clone(),
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, focus, source)
+        (view, focus, source)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let set_visible = |visible, cx: &mut TestAppContext| {
         cx.update(|cx| {
             view.update(cx, |view, cx| {

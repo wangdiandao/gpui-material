@@ -6,10 +6,11 @@ use gpui::{
     StatefulInteractiveElement, Styled, TestAppContext, Window, canvas, div, point, px, rgb,
 };
 use gpui_base::{TestSupportExt as _, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     AppBar, AppBarAlignment, AppBarColors, AppBarColumn, AppBarItem, AppBarMenuState, AppBarRow,
     AppBarScrollBehavior, AppBarScrollState, AppBarVariant, Button, Icon, IconName, LogicalEdges,
-    MaterialRoot, MenuItem, Scaffold,
+    MenuItem, Scaffold,
     foundation::{set_window_material_theme, window_material_theme},
     theme::{CubicBezier, Direction, MotionSpec},
 };
@@ -160,7 +161,7 @@ impl Render for Headings {
 fn app_bar_rich_rows_move_independently_and_report_measured_scaffold_height(
     cx: &mut TestAppContext,
 ) {
-    let (handle, view, state) = cx.update(|cx| {
+    let (view, state) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let state = cx.new(|_| AppBarScrollState::new());
@@ -174,10 +175,13 @@ fn app_bar_rich_rows_move_independently_and_report_measured_scaffold_height(
             actions: Capture::default(),
             occupied: Rc::new(Cell::new(px(0.))),
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, state)
+        (view, state)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let direction = |cx: &mut TestAppContext, direction| {
         cx.update_window(handle, |_, window, cx| {
             let mut theme = window_material_theme(window, cx).clone();
@@ -351,16 +355,19 @@ impl Render for Scrolling {
 fn default_app_bar_scroll_and_search_stay_compatible_with_multiline_titles(
     cx: &mut TestAppContext,
 ) {
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| Scrolling {
+
+        cx.new(|_| Scrolling {
             scroll: ScrollHandle::new(),
             headings: Capture::default(),
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         assert_eq!(height(window, "default"), 64.);
@@ -463,7 +470,7 @@ impl Render for Overflow {
 fn app_bar_actions_overflow_without_duplicate_controls_and_restore_keyboard_focus(
     cx: &mut TestAppContext,
 ) {
-    let (handle, view, command, menu) = cx.update(|cx| {
+    let (view, command, menu) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let command = Rc::new(Cell::new(0));
@@ -473,10 +480,13 @@ fn app_bar_actions_overflow_without_duplicate_controls_and_restore_keyboard_focu
             command: command.clone(),
             menu: menu.clone(),
         });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, command, menu)
+        (view, command, menu)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let row_overflow = ElementId::from((ElementId::from("row"), "overflow"));
     let column_overflow = ElementId::from((ElementId::from("column"), "overflow"));
     let col_open = ElementId::from((ElementId::from("column"), "column-open"));

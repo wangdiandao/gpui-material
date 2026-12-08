@@ -142,18 +142,13 @@ impl Render for SearchExamples {
 fn search_preview_updates_results_and_restores_focus(cx: &mut gpui::TestAppContext) {
     use gpui::{ElementId, InputEvent as _};
     use gpui_base::test_support::find;
-    use gpui_material::MaterialRoot;
+    use gpui_material::test::TestAppContextExt as _;
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| SearchExamples::new(window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |window, cx| {
+        cx.new(|cx| SearchExamples::new(window, cx))
     });
     let frame = |cx: &mut gpui::TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
@@ -234,7 +229,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
 ) {
     use gpui::IntoElement;
     use gpui_base::test_support::{find, snapshots};
-    use gpui_material::{MaterialRoot, SearchRequest};
+    use gpui_material::{SearchRequest, test::TestAppContextExt as _};
 
     struct Harness {
         state: Entity<SearchState>,
@@ -247,30 +242,25 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
             SearchBar::new("large-search", "Search", &self.state)
         }
     }
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(Default::default(), cx, |window, cx| {
-            let entity = cx.new(|cx: &mut Context<Harness>| {
-                let state = cx.new(|cx| SearchState::new(window, cx));
-                let subscription = cx.subscribe(&state, |this, _, event, _| match event {
-                    SearchEvent::Request(request) => this.request = Some(request.clone()),
-                    SearchEvent::Select(result) => this.selected = Some(result.id().clone()),
-                    _ => {}
-                });
-                Harness {
-                    state,
-                    request: None,
-                    selected: None,
-                    _subscription: subscription,
-                }
+    });
+    let (handle, view) = cx.open_material_window(Default::default(), |window, cx| {
+        cx.new(|cx: &mut Context<Harness>| {
+            let state = cx.new(|cx| SearchState::new(window, cx));
+            let subscription = cx.subscribe(&state, |this, _, event, _| match event {
+                SearchEvent::Request(request) => this.request = Some(request.clone()),
+                SearchEvent::Select(result) => this.selected = Some(result.id().clone()),
+                _ => {}
             });
-            view = Some(entity.clone());
-            entity
+            Harness {
+                state,
+                request: None,
+                selected: None,
+                _subscription: subscription,
+            }
         })
-        .unwrap();
-        (handle, view.unwrap())
     });
     let frame = |cx: &mut gpui::TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {

@@ -4,9 +4,10 @@ use gpui::{
     ScrollHandle, SharedString, Styled, TestAppContext, Window, div, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ChipGroup, ChipGroupItem, ChipGroupSelection, ChipVariant,
-    foundation::{MaterialRoot, color, set_window_material_theme, window_material_theme},
+    foundation::{color, set_window_material_theme, window_material_theme},
     theme::{Appearance, ColorRole, Direction, MaterialTheme},
 };
 
@@ -149,20 +150,22 @@ fn chip_group_supports_selection_modes_roving_focus_rtl_and_scroll_layout(cx: &m
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             multi: vec!["alpha".into()],
             single: vec!["one".into()],
             required: "day".into(),
             removed: Vec::new(),
             scroll: ScrollHandle::new(),
-        });
-        let handle =
-            MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(300.), px(640.)));
 
     // Initial draw in LTR.
@@ -400,21 +403,16 @@ fn chip_group_applies_tonal_elevated_and_disabled_defaults_with_item_overrides(
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let v = cx.new(|_| DefaultsExample {
-                disabled_changes: 0,
-            });
-            entity = Some(v.clone());
-            v
-        })
-        .unwrap()
-        .into()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| DefaultsExample {
+            disabled_changes: 0,
+        })
+    });
+    let handle: gpui::AnyWindowHandle = handle.into();
 
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();
@@ -502,15 +500,16 @@ fn chip_group_tonal_propagates_resting_surface_fill_and_borderless_defaults(
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
+    });
+    let handle = cx
+        .open_material_window(gpui::WindowOptions::default(), |_, cx| {
             cx.new(|_| TonalGroupExample)
         })
-        .unwrap()
-        .into()
-    });
+        .0
+        .into();
 
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();

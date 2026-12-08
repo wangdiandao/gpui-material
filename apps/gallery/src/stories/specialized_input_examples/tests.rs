@@ -4,9 +4,10 @@ use gpui::{
     AppContext, ClipboardItem, ElementId, Entity, Focusable, Role, TestAppContext, WindowOptions,
     px, size,
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    ColorPickerEvent, MaterialRoot, MaterialTheme, NumberInputEvent, NumberStepAction,
-    OtpInputEvent, material_theme, set_material_theme,
+    ColorPickerEvent, MaterialTheme, NumberInputEvent, NumberStepAction, OtpInputEvent,
+    material_theme, set_material_theme,
     test::{TestQueryExt, TestWindowExt},
     theme::{Appearance, Argb, ColorRole, Direction},
 };
@@ -25,17 +26,12 @@ fn open_story(
     gpui::WindowHandle<gpui_base::Root>,
     Entity<SpecializedInputExamples>,
 ) {
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| SpecializedInputExamples::new(story, window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        cx.new(|cx| SpecializedInputExamples::new(story, window, cx))
     });
     cx.simulate_window_resize(window.into(), size(px(800.), px(1000.)));
     cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))

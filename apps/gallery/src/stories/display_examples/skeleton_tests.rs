@@ -3,9 +3,10 @@ use gpui::{
     TestAppContext, Window, div, px, rgb, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, Skeleton, SkeletonColors,
-    foundation::{MaterialRoot, color, set_window_material_theme},
+    foundation::{color, set_window_material_theme},
     theme::{Appearance, ColorRole, CornerRole, MaterialShape, MaterialTheme, TypeRole},
 };
 
@@ -70,18 +71,20 @@ fn skeleton_presets_respect_a11y_reduced_motion_and_offscreen_zero_frames(cx: &m
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             animated: true,
             offscreen_only: false,
-        });
-        let handle =
-            MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(480.), px(520.)));
 
     let draw_and_count_frames = |cx: &mut TestAppContext| {

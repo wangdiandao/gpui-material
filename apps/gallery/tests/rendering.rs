@@ -183,10 +183,10 @@ mod rendering {
             &mut self,
             theme: MaterialTheme,
             viewport: Size<Pixels>,
-            build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+            build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
             run: impl FnOnce(&mut SceneSession<'_, V>) -> R,
         ) -> R {
-            use std::sync::Arc;
+            use std::{cell::RefCell, rc::Rc, sync::Arc};
 
             let mut cx = gpui::HeadlessAppContext::with_platform(
                 gpui_platform::current_platform(true).text_system(),
@@ -197,8 +197,9 @@ mod rendering {
                 gpui_material::init(theme, cx);
                 cx.set_reduce_motion(true);
             });
-            let mut view_entity = None;
-            let handle = cx.update(|cx| {
+            let view_entity = Rc::new(RefCell::new(None));
+            let view_slot = view_entity.clone();
+            let open_task = cx.update(|cx| {
                 let bounds = Bounds {
                     origin: Point::default(),
                     size: viewport,
@@ -211,14 +212,15 @@ mod rendering {
                         ..Default::default()
                     },
                     cx,
-                    |window, cx| {
+                    move |window, cx| {
                         let view = build(window, cx);
-                        view_entity = Some(view.clone());
+                        *view_slot.borrow_mut() = Some(view.clone());
                         view
                     },
                 )
-                .expect("open headless rendering window")
             });
+            cx.run_until_parked();
+            let handle = block_on_ready(open_task).expect("open headless rendering window");
             cx.simulate_window_scale_factor_change(handle.into(), 1.);
             cx.update_window(handle.into(), |_, window, cx| {
                 window.activate_window();
@@ -229,7 +231,7 @@ mod rendering {
             let mut session = SceneSession {
                 backend: &mut cx,
                 handle,
-                view: view_entity.expect("scene root view"),
+                view: view_entity.borrow_mut().take().expect("scene root view"),
             };
             run(&mut session)
         }
@@ -246,11 +248,14 @@ mod rendering {
             &mut self,
             theme: MaterialTheme,
             viewport: Size<Pixels>,
-            build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+            build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
             run: impl FnOnce(&mut SceneSession<'_, V>) -> R,
         ) -> R {
-            let mut view_entity = None;
-            let handle = self.cx.update(|cx| {
+            use std::{cell::RefCell, rc::Rc};
+
+            let view_entity = Rc::new(RefCell::new(None));
+            let view_slot = view_entity.clone();
+            let open_task = self.cx.update(|cx| {
                 gpui_material::set_material_theme(theme, cx);
                 let bounds = Bounds {
                     origin: Point::default(),
@@ -266,14 +271,16 @@ mod rendering {
                         ..Default::default()
                     },
                     cx,
-                    |window, cx| {
+                    move |window, cx| {
                         let view = build(window, cx);
-                        view_entity = Some(view.clone());
+                        *view_slot.borrow_mut() = Some(view.clone());
                         view
                     },
                 )
-                .expect("open hidden DirectX rendering window")
             });
+            let handle = open_task
+                .await
+                .expect("open hidden DirectX rendering window");
 
             // Resize the hidden HWND before capturing so DirectXRenderer matches `viewport`
             // without ever showing the window (`SetWindowPos` runs on the foreground queue).
@@ -304,7 +311,7 @@ mod rendering {
                 let mut session = SceneSession {
                     backend: &mut self.cx,
                     handle,
-                    view: view_entity.expect("scene root view"),
+                    view: view_entity.borrow_mut().take().expect("scene root view"),
                 };
                 run(&mut session)
             }));
@@ -447,7 +454,7 @@ mod rendering {
                 .with_scene(
                     MaterialTheme::baseline(appearance),
                     size(px(220.), px(96.)),
-                    |_, cx| {
+                    move |_, cx| {
                         cx.new(|_| CheckboxScene {
                             state: CheckboxState::Unchecked,
                             appearance,
@@ -598,7 +605,7 @@ mod rendering {
                 .with_scene(
                     MaterialTheme::baseline(appearance),
                     size(px(220.), px(110.)),
-                    |_, cx| cx.new(|_| ButtonScene { appearance }),
+                    move |_, cx| cx.new(|_| ButtonScene { appearance }),
                     |session| {
                         let resting = session.capture_rgba();
                         session.update_window(|window, cx| {

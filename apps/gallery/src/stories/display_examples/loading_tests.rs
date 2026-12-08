@@ -3,8 +3,9 @@ use gpui::{
     TestAppContext, Window, div, point, px, size,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
-    LoadingIndicator, LoadingIndicatorShape, LoadingIndicatorShapes, MaterialRoot,
+    LoadingIndicator, LoadingIndicatorShape, LoadingIndicatorShapes,
     foundation::{set_window_material_theme, window_material_theme},
     theme::{CornerShape, Direction},
 };
@@ -42,9 +43,10 @@ fn facade_loading_indicators_report_progress_and_stop_idle_frames(cx: &mut TestA
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             active: true,
             value: None,
             shapes: LoadingIndicatorShapes::new([
@@ -56,11 +58,13 @@ fn facade_loading_indicators_report_progress_and_stop_idle_frames(cx: &mut TestA
                 .unwrap(),
             ])
             .unwrap(),
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle, |_, window, cx| {
             window.simulate_next_frame(cx);
@@ -194,16 +198,19 @@ fn loading_indicator_custom_sizes_scale_bounds_contained_radii_and_gate_offscree
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| CompactLoadingView {
+
+        cx.new(|_| CompactLoadingView {
             active: true,
             offscreen: false,
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
 
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle, |_, window, cx| {

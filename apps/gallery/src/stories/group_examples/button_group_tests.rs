@@ -8,10 +8,11 @@ use gpui_base::{
     TestSupportExt as _,
     test_support::{ElementSnapshot, find, snapshots},
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ButtonGroupConnectedShapes, ButtonGroupRole, ButtonGroupSelection,
     ButtonGroupVariant, ButtonGroupVerticalAlignment, ButtonSegmentStyle, ContentArrangement,
-    ControlShapes, InteractionSource, MaterialRoot, MaterialTheme,
+    ControlShapes, InteractionSource, MaterialTheme,
     foundation::set_window_material_theme,
     theme::{CornerShape, Direction},
 };
@@ -148,10 +149,11 @@ fn open(
     mode: ButtonGroupSelection,
     variant: ButtonGroupVariant,
 ) -> (Handle, Entity<Preview>) {
-    let pair = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|cx| Preview {
+
+        cx.new(|cx| Preview {
             width: px(520.),
             mode,
             variant,
@@ -165,11 +167,12 @@ fn open(
             requests: Vec::new(),
             reordered: false,
             outside: cx.focus_handle(),
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
+    let pair = (handle.into(), view);
     cx.simulate_window_resize(pair.0, size(px(720.), px(560.)));
     cx.update_window(pair.0, |_, window, cx| {
         window.activate_window();
@@ -530,19 +533,22 @@ fn connected_single_select_and_optional_select_shortcuts_update_selection(cx: &m
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| ShortcutsView {
+
+        cx.new(|_| ShortcutsView {
             required: "day".into(),
             required_events: Vec::new(),
             optional: Some("open".into()),
             optional_events: Vec::new(),
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(640.), px(480.)));
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
@@ -650,14 +656,17 @@ fn button_group_and_item_tone_applies_to_visible_and_overflow_items(cx: &mut Tes
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| TonedGroup { width: px(320.) });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+
+        cx.new(|_| TonedGroup { width: px(320.) })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(360.), px(260.)));
     draw(cx, handle);
 
@@ -790,14 +799,16 @@ fn weighted_button_group_does_not_animate_from_viewport_width_on_mount(cx: &mut 
         }
     }
 
-    let handle: Handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        let view = cx.new(|_| NarrowWeightedGroup);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view)
-            .unwrap()
-            .into()
     });
+    let handle: Handle = cx
+        .open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| NarrowWeightedGroup)
+        })
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(960.), px(480.)));
 
     // First draw measures the 290px container; second draw lays out weighted items
@@ -902,17 +913,20 @@ fn button_group_reexpands_in_flex_none_container_when_labels_grow(cx: &mut TestA
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| LocaleGroup {
+
+        cx.new(|_| LocaleGroup {
             english: false,
             selected: "rule".into(),
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(800.), px(320.)));
     draw(cx, handle);
 
@@ -995,7 +1009,7 @@ fn button_group_in_fixed_narrow_container_folds_growing_labels_without_relayout_
     }
 
     let notifications = std::rc::Rc::new(std::cell::Cell::new(0usize));
-    let (handle, view, _subscription) = cx.update(|cx| {
+    let (view, _subscription) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let view = cx.new(|_| NarrowLocaleGroup { long_labels: false });
@@ -1003,10 +1017,13 @@ fn button_group_in_fixed_narrow_container_folds_growing_labels_without_relayout_
         let subscription = cx.observe(&view, move |_, _| {
             counter.set(counter.get() + 1);
         });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view, subscription)
+        (view, subscription)
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(800.), px(320.)));
     draw(cx, handle);
 
@@ -1177,10 +1194,11 @@ fn button_group_roles_expose_radio_and_tab_semantics_for_pointer_and_keyboard(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|cx| RolesView {
+
+        cx.new(|cx| RolesView {
             group_selected: "rule".into(),
             optional_selected: Some("open".into()),
             radio_selected: "left".into(),
@@ -1189,11 +1207,13 @@ fn button_group_roles_expose_radio_and_tab_semantics_for_pointer_and_keyboard(
             optional_events: Vec::new(),
             tab_events: Vec::new(),
             outside: cx.focus_handle(),
-        });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(720.), px(520.)));
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();

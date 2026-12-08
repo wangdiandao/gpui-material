@@ -4,10 +4,11 @@ use gpui::{
     SharedString, Styled, TestAppContext, Window, div, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Badge, Button, DialogCloseReason, DialogState, Icon, IconName, NavigationDrawer,
     NavigationDrawerMode, NavigationItem, NavigationItems,
-    foundation::{MaterialRoot, set_window_material_theme},
+    foundation::set_window_material_theme,
     theme::{Appearance, Direction, MaterialTheme},
 };
 
@@ -88,22 +89,18 @@ fn navigation_drawer_supports_standard_roving_keyboard_rtl_and_modal_dismissal(
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let modal = cx.new(DialogState::new);
-            let e = cx.new(|_| Example {
-                selected: "inbox".into(),
-                modal,
-                closed_reasons: Vec::new(),
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        let modal = cx.new(DialogState::new);
+
+        cx.new(|_| Example {
+            selected: "inbox".into(),
+            modal,
+            closed_reasons: Vec::new(),
+        })
+    });
     cx.simulate_window_resize(handle.into(), size(px(800.), px(520.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
@@ -350,17 +347,17 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             open: true,
             selected: "inbox".into(),
-        });
-        let handle =
-            MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap();
-        (handle, view)
+        })
     });
+    let view_for_window = view.clone();
+    let (handle, _) =
+        cx.open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window);
     cx.simulate_window_resize(handle.into(), size(px(800.), px(520.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {

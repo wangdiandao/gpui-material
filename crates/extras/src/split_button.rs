@@ -610,18 +610,19 @@ mod tests {
                 }
             }
 
-            let handle = cx.update(|cx| {
+            use gpui_material_foundation::test::TestAppContextExt as _;
+
+            cx.update(|cx| {
                 let mut theme = MaterialTheme::baseline(Appearance::Light);
                 theme.motion = MotionScheme::Expressive;
                 MaterialRoot::init(theme, cx);
                 cx.set_reduce_motion(false);
-                MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-                    let mut win_theme = MaterialTheme::baseline(Appearance::Light);
-                    win_theme.motion = MotionScheme::Expressive;
-                    set_window_material_theme(Some(win_theme), window, cx);
-                    cx.new(|_| ChevronProbe)
-                })
-                .unwrap()
+            });
+            let (handle, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+                let mut win_theme = MaterialTheme::baseline(Appearance::Light);
+                win_theme.motion = MotionScheme::Expressive;
+                set_window_material_theme(Some(win_theme), window, cx);
+                cx.new(|_| ChevronProbe)
             });
             cx.simulate_window_resize(handle.into(), size(px(640.), px(400.)));
             cx.update_window(handle.into(), |_, window, _| window.activate_window())
@@ -762,19 +763,16 @@ mod tests {
                 }
             }
 
-            let (handle, view) = cx.update(|cx| {
+            use gpui_material_foundation::test::TestAppContextExt as _;
+
+            cx.update(|cx| {
                 MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
                 cx.set_reduce_motion(true);
-                let mut entity = None;
-                let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                    let created = cx.new(|_| AnchorProbe {
-                        anchor: Anchor::TopLeft,
-                    });
-                    entity = Some(created.clone());
-                    created
+            });
+            let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+                cx.new(|_| AnchorProbe {
+                    anchor: Anchor::TopLeft,
                 })
-                .unwrap();
-                (handle, entity.unwrap())
             });
             cx.simulate_window_resize(handle.into(), size(px(800.), px(500.)));
             cx.update_window(handle.into(), |_, window, _| window.activate_window())
@@ -892,14 +890,14 @@ mod tests {
                 }
             }
 
-            let handle = cx.update(|cx| {
+            use gpui_material_foundation::test::TestAppContextExt as _;
+
+            cx.update(|cx| {
                 MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
                 cx.set_reduce_motion(true);
-                MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                    cx.new(|_| HeightProbe)
-                })
-                .unwrap()
             });
+            let (handle, _) =
+                cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| HeightProbe));
             cx.simulate_window_resize(handle.into(), size(px(640.), px(480.)));
 
             cx.update_window(handle.into(), |_, window, cx| {

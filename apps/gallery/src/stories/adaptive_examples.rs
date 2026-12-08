@@ -404,8 +404,9 @@ impl Render for AdaptiveExamples {
 mod tests {
     use gpui::{ElementId, InputEvent, TestAppContext, WindowOptions, point, size};
     use gpui_base::test_support::{ElementSnapshot, find};
+    use gpui_material::test::TestAppContextExt as _;
     use gpui_material::{
-        foundation::{MaterialRoot, material_theme, set_material_theme},
+        foundation::{material_theme, set_material_theme},
         theme::Direction,
     };
 
@@ -415,17 +416,12 @@ mod tests {
     fn destinations_keep_focus_selection_and_pane_scroll_across_breakpoints(
         cx: &mut TestAppContext,
     ) {
-        let mut example = None;
-        let window = cx.update(|cx| {
+        cx.update(|cx| {
             crate::init_gallery(cx);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                let entity = cx.new(AdaptiveExamples::new);
-                example = Some(entity.clone());
-                entity
-            })
-            .unwrap()
         });
-        let example = example.unwrap();
+        let (window, example) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(AdaptiveExamples::new)
+        });
         let draw = |cx: &mut TestAppContext| {
             for _ in 0..2 {
                 cx.update_window(window.into(), |_, window, cx| {

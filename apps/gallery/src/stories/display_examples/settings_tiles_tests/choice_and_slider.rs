@@ -4,9 +4,10 @@ use gpui::{
     TestAppContext, Window, div, px,
 };
 use gpui_base::test_support::{find, find_all};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     ChoiceOption, ChoiceTile, DialogState, SliderState, SliderTile,
-    foundation::{MaterialRoot, set_window_material_theme},
+    foundation::set_window_material_theme,
     theme::{Appearance, Direction, MaterialTheme},
 };
 
@@ -47,22 +48,18 @@ fn choice_tile_opens_anchored_menu_selects_option_and_restores_focus(cx: &mut Te
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let menu = cx.new(DialogState::new);
-            let e = cx.new(|_| Example {
-                selected: "comfortable".into(),
-                menu,
-                disabled: false,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        let menu = cx.new(DialogState::new);
+
+        cx.new(|_| Example {
+            selected: "comfortable".into(),
+            menu,
+            disabled: false,
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
@@ -180,31 +177,27 @@ fn slider_tile_renders_live_formatted_value_and_preserves_slider_interaction(
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let slider = cx.new(|_| {
-                SliderState::new()
-                    .min(0.)
-                    .max(100.)
-                    .step(10.)
-                    .default_value(40.)
-            });
-            let e = cx.new(|cx| {
-                cx.observe(&slider, |_, _, cx| cx.notify()).detach();
-                Example {
-                    slider,
-                    disabled: false,
-                }
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(0.)
+                .max(100.)
+                .step(10.)
+                .default_value(40.)
+        });
+
+        cx.new(|cx| {
+            cx.observe(&slider, |_, _, cx| cx.notify()).detach();
+            Example {
+                slider,
+                disabled: false,
+            }
+        })
+    });
 
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();

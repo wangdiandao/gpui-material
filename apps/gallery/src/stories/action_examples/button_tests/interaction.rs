@@ -7,9 +7,10 @@ use gpui::{
     div, point, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, InteractionSource, InteractionUpdate, Switch, ToggleButton,
-    foundation::{MaterialRoot, color, window_material_theme},
+    foundation::{color, window_material_theme},
     theme::ColorRole,
 };
 
@@ -46,17 +47,12 @@ fn action_and_selection_feedback_clear_after_pointer_cancellation(cx: &mut TestA
                 )
         }
     }
-    let (handle, model) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut model = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let controls = cx.new(|_| Controls::default());
-            model = Some(controls.clone());
-            controls
-        })
-        .unwrap();
-        (handle, model.unwrap())
+    });
+    let (handle, model) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| Controls::default())
     });
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();
@@ -167,17 +163,18 @@ fn button_feedback_preserves_unrelated_cached_view(cx: &mut TestAppContext) {
         }
     }
 
-    let (handle, button, sibling, focus) = cx.update(|cx| {
+    let (button, sibling, focus) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let focus = cx.focus_handle();
         let button = cx.new(|_| ButtonPane(focus.clone(), 0));
         let sibling = cx.new(|_| Sibling(0));
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Panes(button.clone(), sibling.clone()))
-        })
-        .unwrap();
-        (handle, button, sibling, focus)
+        (button, sibling, focus)
+    });
+    let button_for_window = button.clone();
+    let sibling_for_window = sibling.clone();
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| Panes(button_for_window, sibling_for_window))
     });
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();
@@ -231,12 +228,12 @@ fn button_keyboard_press_does_not_resume_after_focus_returns(cx: &mut TestAppCon
                 .child(Button::new("second", "Second").on_activate(|_, _| {}))
         }
     }
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Buttons))
-            .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Buttons));
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
@@ -329,7 +326,7 @@ fn button_interaction_sources_deliver_short_presses_and_detach(cx: &mut TestAppC
     }
 
     let events = Rc::new(RefCell::new(Vec::<InteractionUpdate>::new()));
-    let (handle, model, sources) = cx.update(|cx| {
+    let (model, sources) = cx.update(|cx| {
         crate::init_gallery(cx);
         let sources = std::array::from_fn(|_| cx.new(|_| InteractionSource::new()));
         let model = cx.new(|cx: &mut Context<Controls>| {
@@ -347,10 +344,11 @@ fn button_interaction_sources_deliver_short_presses_and_detach(cx: &mut TestAppC
                 requested: Vec::new(),
             }
         });
-        let window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| model.clone()).unwrap();
-        (window, model, sources)
+        (model, sources)
     });
+    let model_for_window = model.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| model_for_window);
     let first = ElementId::from("observed-button");
     let second = ElementId::from("observed-toggle");
     let window_id = cx
@@ -472,16 +470,11 @@ fn button_interaction_sources_deliver_short_presses_and_detach(cx: &mut TestAppC
 
 #[gpui::test]
 fn extended_fab_interpolates_to_its_square_extent(cx: &mut TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let actions = cx.new(|_| ActionExamples::for_story(Story::ExtendedFab));
-            view = Some(actions.clone());
-            actions
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| ActionExamples::for_story(Story::ExtendedFab))
     });
     let widths = |cx: &mut TestAppContext| {
         cx.update_window(handle.into(), |_, window, cx| {
@@ -517,16 +510,11 @@ fn extended_fab_interpolates_to_its_square_extent(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn material_buttons_activate_once_and_toggles_update_the_owner(cx: &mut TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let actions = cx.new(|_| ActionExamples::default());
-            view = Some(actions.clone());
-            actions
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| ActionExamples::default())
     });
     cx.simulate_window_resize(handle.into(), size(px(1000.), px(2000.)));
     let draw = |window: &mut Window, cx: &mut App| {

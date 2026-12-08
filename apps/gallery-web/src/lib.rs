@@ -80,8 +80,9 @@ fn open_gallery(story: Story, dark: bool, ready: &Function, cx: &mut App) -> gpu
     init_gallery(cx);
     apply_theme(dark, cx);
 
-    let ready = ready.clone();
-    cx.open_window(WindowOptions::default(), |window, cx| {
+    let ready_ok = ready.clone();
+    let ready_err = ready.clone();
+    let open = cx.open_window(WindowOptions::default(), move |window, cx| {
         let view = story
             .new_view(window, cx)
             .expect("component story has a view");
@@ -90,11 +91,19 @@ fn open_gallery(story: Story, dark: bool, ready: &Function, cx: &mut App) -> gpu
             scroll: ScrollHandle::new(),
         });
         window.on_next_frame(move |_, _| {
-            let _ = ready.call0(&JsValue::NULL);
+            let _ = ready_ok.call0(&JsValue::NULL);
         });
         cx.new(|cx| Root::new(view, window, cx))
-    })?;
-    cx.activate(true);
+    });
+    cx.spawn(async move |cx| match open.await {
+        Ok(_) => {
+            let _ = cx.update(|cx| cx.activate(true));
+        }
+        Err(error) => {
+            let _ = ready_err.call1(&JsValue::NULL, &JsValue::from_str(&format!("{error:#}")));
+        }
+    })
+    .detach();
     Ok(())
 }
 

@@ -4,9 +4,10 @@ use gpui::{
     Render, Styled, TestAppContext, Window, WindowOptions, div, px, rgb, size,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ToggleButton,
-    foundation::{MaterialRoot, set_window_material_theme, window_material_theme},
+    foundation::{set_window_material_theme, window_material_theme},
     theme::Direction,
 };
 
@@ -78,21 +79,16 @@ fn toggle_button_full_width_custom_height_and_trailing_content_layout_rtl_and_mo
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| HeroToggleView {
-                selected: false,
-                requests: Vec::new(),
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| HeroToggleView {
+            selected: false,
+            requests: Vec::new(),
+        })
+    });
 
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
     cx.update_window(handle.into(), |_, window, _| window.activate_window())
@@ -312,21 +308,16 @@ fn button_full_width_custom_height_trailing_content_and_loading_footprint(cx: &m
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| ButtonLayoutView {
-                loading: false,
-                clicks: 0,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| ButtonLayoutView {
+            loading: false,
+            clicks: 0,
+        })
+    });
 
     cx.simulate_window_scale_factor_change(handle.into(), 1.);
     cx.update_window(handle.into(), |_, window, _| window.activate_window())

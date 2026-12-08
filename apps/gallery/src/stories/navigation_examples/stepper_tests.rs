@@ -4,9 +4,10 @@ use gpui::{
     TestAppContext, Window, div, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     StepItem, StepStatus, Stepper, StepperOrientation, Text,
-    foundation::{MaterialRoot, set_window_material_theme},
+    foundation::set_window_material_theme,
     theme::{Appearance, Direction, MaterialTheme},
 };
 
@@ -72,20 +73,15 @@ fn stepper_handles_horizontal_vertical_roving_focus_rtl_and_status_semantics(
         }
     }
 
-    let mut entity = None;
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let e = cx.new(|_| Example {
-                horizontal_active: 1,
-                vertical_active: 0,
-            });
-            entity = Some(e.clone());
-            e
-        })
-        .unwrap()
     });
-    let view = entity.unwrap();
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| Example {
+            horizontal_active: 1,
+            vertical_active: 0,
+        })
+    });
     cx.simulate_window_resize(handle.into(), size(px(640.), px(520.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {

@@ -677,21 +677,19 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            MaterialRoot::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(640.), px(480.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| AllShapesHost),
-            )
-            .unwrap()
-        });
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(640.), px(480.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| AllShapesHost),
+        );
 
         cx.update_window(handle.into(), |_, window, cx| {
             window.activate_window();
@@ -737,21 +735,19 @@ mod tests {
             }
         }
 
-        let handle = cx.update(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            MaterialRoot::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(320.), px(240.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| StaticHost),
-            )
-            .unwrap()
-        });
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(320.), px(240.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| StaticHost),
+        );
 
         cx.update_window(handle.into(), |_, window, cx| {
             window.activate_window();
@@ -805,24 +801,24 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let motion_slot: Rc<RefCell<Option<Entity<ShapeViewMotion>>>> = Rc::new(RefCell::new(None));
         let host_slot = motion_slot.clone();
-        let handle = cx.update(|cx| {
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::default(), cx);
             cx.set_reduce_motion(false);
-            MaterialRoot::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(320.), px(240.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| AnimatedHost { motion: host_slot }),
-            )
-            .unwrap()
         });
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(320.), px(240.)),
+                ))),
+                ..Default::default()
+            },
+            move |_, cx| cx.new(|_| AnimatedHost { motion: host_slot }),
+        );
 
         cx.update_window(handle.into(), |_, window, _| {
             window.activate_window();
@@ -930,24 +926,24 @@ mod tests {
             }
         }
 
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
         let motion_slot: Rc<RefCell<Option<Entity<ShapeViewMotion>>>> = Rc::new(RefCell::new(None));
         let host_slot = motion_slot.clone();
-        let handle = cx.update(|cx| {
+        cx.update(|cx| {
             MaterialRoot::init(MaterialTheme::default(), cx);
             cx.set_reduce_motion(false);
-            MaterialRoot::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        point(px(0.), px(0.)),
-                        size(px(320.), px(240.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                |_, cx| cx.new(|_| OffscreenHost { motion: host_slot }),
-            )
-            .unwrap()
         });
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(320.), px(240.)),
+                ))),
+                ..Default::default()
+            },
+            move |_, cx| cx.new(|_| OffscreenHost { motion: host_slot }),
+        );
 
         cx.update_window(handle.into(), |_, window, _| {
             window.activate_window();

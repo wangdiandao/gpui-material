@@ -107,7 +107,7 @@ fn overflow_sample() -> Text {
 fn text_previews_compare_scale_and_overflow(cx: &mut gpui::TestAppContext) {
     use gpui::{AppContext, Context, IntoElement, Render, Window, WindowOptions, size};
     use gpui_base::test_support::find_all;
-    use gpui_material::MaterialRoot;
+    use gpui_material::test::TestAppContextExt as _;
 
     struct Example;
     impl Render for Example {
@@ -116,11 +116,11 @@ fn text_previews_compare_scale_and_overflow(cx: &mut gpui::TestAppContext) {
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
-            .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
     for width in [700., 300.] {
         cx.simulate_window_resize(handle.into(), size(px(width), px(960.)));
         cx.update_window(handle.into(), |_, window, cx| {
@@ -164,7 +164,7 @@ fn text_supports_color_override_align_and_max_lines(cx: &mut gpui::TestAppContex
         AppContext, Context, IntoElement, Render, TextAlign, Window, WindowOptions, rgb, size,
     };
     use gpui_base::test_support::find;
-    use gpui_material::MaterialRoot;
+    use gpui_material::test::TestAppContextExt as _;
 
     struct Example;
     impl Render for Example {
@@ -197,11 +197,11 @@ fn text_supports_color_override_align_and_max_lines(cx: &mut gpui::TestAppContex
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
-            .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.simulate_window_resize(handle.into(), size(px(320.), px(480.)));
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();

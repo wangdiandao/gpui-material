@@ -8,11 +8,12 @@ use gpui_base::{
     Root,
     test_support::{ElementSnapshot, find},
 };
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ButtonVariant, ContentArrangement, ControlElevations, FabColor, IconName,
-    LogicalEdges, MaterialRoot, MaterialTheme, SemanticTone, TextField, TextFieldState, Toolbar,
-    ToolbarAction, ToolbarColors, ToolbarExitDirection, ToolbarFabPosition, ToolbarFling,
-    ToolbarOrientation, ToolbarPlacement, ToolbarScrollBehavior, ToolbarScrollState,
+    LogicalEdges, MaterialTheme, SemanticTone, TextField, TextFieldState, Toolbar, ToolbarAction,
+    ToolbarColors, ToolbarExitDirection, ToolbarFabPosition, ToolbarFling, ToolbarOrientation,
+    ToolbarPlacement, ToolbarScrollBehavior, ToolbarScrollState,
     foundation::{color, set_window_material_theme},
     theme::{ColorRole, CornerShape, CubicBezier, Direction, Elevation, MotionSpec},
 };
@@ -122,28 +123,23 @@ fn toolbar_content_keeps_native_editor_focus_and_independent_slots_during_resize
         }
     }
 
-    let (handle, view, editor) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let mut entities = None;
-        let handle = MaterialRoot::open_window(Default::default(), cx, |window, cx| {
-            let editor = cx.new(|cx| TextFieldState::new(window, cx).default_value("ab"));
-            let view = cx.new(|_| Example {
-                editor: editor.clone(),
-                leading: true,
-                trailing: true,
-                expanded: true,
-                orientation: ToolbarOrientation::Horizontal,
-                placement: ToolbarPlacement::Docked,
-                width: px(440.),
-            });
-            entities = Some((view.clone(), editor));
-            view
-        })
-        .unwrap();
-        let (view, editor) = entities.unwrap();
-        (handle, view, editor)
     });
+    let (handle, view) = cx.open_material_window(Default::default(), |window, cx| {
+        let editor = cx.new(|cx| TextFieldState::new(window, cx).default_value("ab"));
+        cx.new(|_| Example {
+            editor,
+            leading: true,
+            trailing: true,
+            expanded: true,
+            orientation: ToolbarOrientation::Horizontal,
+            placement: ToolbarPlacement::Docked,
+            width: px(440.),
+        })
+    });
+    let editor = cx.read_entity(&view, |v, _| v.editor.clone());
     for (placement, orientation) in [
         (ToolbarPlacement::Docked, ToolbarOrientation::Horizontal),
         (ToolbarPlacement::Floating, ToolbarOrientation::Horizontal),
@@ -324,14 +320,13 @@ fn toolbar_exit_scroll_retargets_and_keeps_the_adjacent_fab_available(cx: &mut T
         }
     }
 
-    let (handle, state) = cx.update(|cx| {
+    let state = cx.update(|cx| {
         crate::init_gallery(cx);
-        let state = cx.new(|_| ToolbarScrollState::new());
-        let handle = MaterialRoot::open_window(Default::default(), cx, |_, cx| {
-            cx.new(|_| Example(state.clone()))
-        })
-        .unwrap();
-        (handle, state)
+        cx.new(|_| ToolbarScrollState::new())
+    });
+    let state_for_view = state.clone();
+    let (handle, _) = cx.open_material_window(Default::default(), move |_, cx| {
+        cx.new(|_| Example(state_for_view))
     });
     let offset = |value, cx: &mut TestAppContext| {
         cx.update(|cx| state.update(cx, |state, cx| state.set_content_offset(px(value), cx)))
@@ -447,14 +442,14 @@ fn toolbar_action_with_icon_renders_custom_icons_inline_and_in_overflow(cx: &mut
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| Preview { expanded: true });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view)
+
+        cx.new(|_| Preview { expanded: true })
     });
+    let view_for_window = view.clone();
+    let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     cx.simulate_window_resize(handle.into(), gpui::size(px(400.), px(280.)));
     frame(handle, cx);
 
@@ -542,16 +537,16 @@ fn toolbar_action_show_label_renders_pill_wider_than_icon_only_in_ltr_and_rtl(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| Preview {
+
+        cx.new(|_| Preview {
             orientation: ToolbarOrientation::Horizontal,
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view)
+        })
     });
+    let view_for_window = view.clone();
+    let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     cx.simulate_window_resize(handle.into(), gpui::size(px(600.), px(360.)));
 
     let icon_id: ElementId = (part("publish"), "icon").into();
@@ -672,20 +667,20 @@ fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
     let locked = Rc::new(Cell::new(0));
     let purges = Rc::new(Cell::new(0));
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| Preview {
+
+        cx.new(|_| Preview {
             expanded: true,
             saves: saves.clone(),
             deletes: deletes.clone(),
             locked: locked.clone(),
             purges: purges.clone(),
-        });
-        let handle =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view)
+        })
     });
+    let view_for_window = view.clone();
+    let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     cx.simulate_window_resize(handle.into(), gpui::size(px(720.), px(360.)));
     frame(handle, cx);
 

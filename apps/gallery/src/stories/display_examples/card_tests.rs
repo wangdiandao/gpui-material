@@ -8,6 +8,7 @@ use gpui::{
 };
 use gpui_base::test_support::find;
 use gpui_material::foundation::set_window_material_theme;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::theme::{CornerShape, Direction, Elevation};
 use gpui_material::{
     Card, CardColors, CardVariant, ControlBorder, ControlElevations, InteractionSource,
@@ -325,16 +326,11 @@ fn nested_card_action_does_not_activate_its_parent(cx: &mut TestAppContext) {
     use crate::story::Story;
     use gpui::{InputEvent, MouseDownEvent, MouseUpEvent, size};
 
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let handle = MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
-            let display = cx.new(|_| DisplayExamples::for_story(Story::Card));
-            view = Some(display.clone());
-            display
-        })
-        .unwrap();
-        (handle, view.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
+        cx.new(|_| DisplayExamples::for_story(Story::Card))
     });
     cx.simulate_window_resize(handle.into(), size(px(650.), px(870.)));
     cx.update_window(handle.into(), |_, window, cx| {
@@ -414,15 +410,16 @@ fn disabled_card_supplies_content_color_without_fading_custom_children(cx: &mut 
     }
     let inherited = Rc::new(Cell::new(gpui::transparent_black()));
     let explicit = Rc::new(Cell::new(gpui::transparent_black()));
-    let handle = cx.update(|cx| {
+    let inherited_init = inherited.clone();
+    let explicit_init = explicit.clone();
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Example {
-                inherited: inherited.clone(),
-                explicit: explicit.clone(),
-            })
+    });
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| Example {
+            inherited: inherited_init,
+            explicit: explicit_init,
         })
-        .unwrap()
     });
     cx.update_window(handle.into(), |_, window, cx| {
         window.refresh();
@@ -459,11 +456,11 @@ fn static_card_supports_accessible_label_padding_gap_and_clipping(cx: &mut TestA
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
-            .unwrap()
     });
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
     cx.simulate_window_resize(handle.into(), size(px(320.), px(240.)));
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();

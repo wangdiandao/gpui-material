@@ -4,9 +4,10 @@ use gpui::{
     Render, Role, SharedString, Styled, TestAppContext, Window, div, px, size,
 };
 use gpui_base::test_support::find;
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     BreadcrumbItem, Breadcrumbs, Icon, IconName,
-    foundation::{MaterialRoot, set_window_material_theme},
+    foundation::set_window_material_theme,
     theme::{Appearance, Direction, MaterialTheme},
 };
 
@@ -114,17 +115,19 @@ fn breadcrumbs_handles_navigation_rtl_max_items_and_width_overflow_menu(cx: &mut
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             container_width: px(680.),
             selected: Vec::new(),
-        });
-        let handle =
-            MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, _| view.clone())
-                .unwrap();
-        (handle.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let handle = cx
+        .open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.simulate_window_resize(handle, size(px(760.), px(480.)));
 
     // Wide layout: all 5 segments visible, no overflow button on responsive-path,

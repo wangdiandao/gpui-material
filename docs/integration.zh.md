@@ -10,12 +10,12 @@
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.15" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = { package = "gpui-pre", version = "=0.3.16" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = "0.5.1"
 ```
 
-应用直接使用 Base 时也应固定 `gpui-base = "=0.12.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
+应用直接使用 Base 时也应固定 `gpui-base = "=0.13.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
 
 ```rust
 use gpui::{AppContext, Context, IntoElement, QuitMode, Render, Window, WindowOptions};
@@ -35,7 +35,7 @@ fn main() {
         .run(|cx| {
             gpui_material::init(MaterialTheme::default(), cx);
             MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Demo))
-                .expect("open Material window");
+                .detach_and_log_err(cx);
         });
 }
 ```
@@ -89,6 +89,8 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 应用通过[公开门面](../crates/material/src/lib.rs)集成，包括已记录的 `foundation` 和 `theme` 路径。`gpui-material` 默认启用 `full`，编译全部核心组件分组（`display`、`actions`、`selection`、`inputs`、`surfaces`、`settings-tiles`、`feedback`、`navigation`）。如需极致裁剪，可设置 `default-features = false` 并按需列出特性（例如 `features = ["display"]` 仅启用基础展示原语、`features = ["actions", "inputs"]` 仅编译所选分组，或 `features = ["window-chrome"]` / `features = ["carousel"]` 完全不编译 `gpui-material-components` 及其内嵌 SVG）。按 [README 中的特性名](../README.zh.md)启用可选组件系列，每个可选组件系列仅激活其依赖的核心分组。`date-time` 的 API 及重导出的 `jiff::civil::{Date, Time, Weekday}` 位于 `gpui_material::date_time` 下。`dynamic-color` 和 `serde` 转发到纯主题 crate。公开签名中的 GPUI 和 Base 类型遵循固定的上游版本；刻意保留的 Base 与第三方互操作边界清单见[依赖规则](architecture.zh.md#dependency-policy)。Gallery 模块和工作区 crate 的内部组织可能调整。
 
+升级至 0.5.1 之后版本时，请将直接使用的 GPUI 同步至 `0.3.16`、Base 同步至 `0.13.0`。跟随 `gpui-pre 0.3.16`，`MaterialRoot::open_window` 与 `Dialog::open_window` 现已改为异步打开窗口（返回 `gpui::Task<gpui::Result<...>>` 且构建闭包须满足 `'static`）：请 `.await` 返回任务或调用 `.detach_and_log_err(cx)`（丢弃未完成任务会取消窗口创建）。在无头 UI 测试（`test-support`）中，可使用 `TestAppContextExt::open_material_window` 同步打开窗口并直接获取 `(WindowHandle<Root>, Entity<V>)`。
+
 升级至 0.5.0 时，现有导入与 GPUI（`0.3.15`）/ Base（`0.12.0`）版本要求保持兼容。需留意两项默认行为改进：确定态的波浪形 `LinearProgress` 与 `CircularProgress`（`ProgressShape::Wavy`）在静息时默认保持静态（0 fps），如需持续滚动请显式调用 `.animate_determinate_wave(true)` 或设置正值 `.wave_speed(...)`；`Chip::tonal(true)` 现对全部四种变体统一提供静息色阶填充与 `0 px` 描边（如需自定义请使用 `.colors(...)` / `.border(...)`）。完整新增的 Expressive、浮层、布局与无障碍 API 见[变更日志](../CHANGELOG.md)。
 
 升级至 0.4.3 时，请将直接使用的 GPUI 同步至 `0.3.15`、Base 同步至 `0.12.0`，并使用 Rust `1.100.0` 或更新版本（`gpui-pre-macros 0.3.15` 所需）。另外，上游已弃用 `gpui_base::slider::SliderScale`，建议改用 `gpui_base::ValueMapping` 配合 `SliderState::mapping`。
@@ -125,32 +127,27 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 ```toml
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
+gpui = { package = "gpui-pre", version = "=0.3.16", features = ["test-support"] }
 gpui-material = { version = "0.5.1", features = ["test-support"] }
 ```
 
-启用 `test-support` 后，`gpui_material::test` 会导出完全基于 GPUI 与 `gpui-base` 公开 API 构建的无头 UI 测试工具（`TestWindowExt`、`ScopedWindow`、`ClickOptions`、`TestQueryExt`、`TestEventExt`、`TestInput`、`TestAppContextExt::wait_for`、`ElementSnapshot` 与 `TestSupportExt`）。自定义元素通过 `div().id("status").test_support()` 注册观测（可聚焦元素须置于 `.track_focus(&handle)` 之前），测试窗口使用 `MaterialRoot::open_window` 打开，并同时断言原生无障碍快照与应用业务状态：
+启用 `test-support` 后，`gpui_material::test` 会导出完全基于 GPUI 与 `gpui-base` 公开 API 构建的无头 UI 测试工具（`TestWindowExt`、`ScopedWindow`、`ClickOptions`、`TestQueryExt`、`TestEventExt`、`TestInput`、`TestAppContextExt::open_material_window`、`TestAppContextExt::wait_for`、`ElementSnapshot` 与 `TestSupportExt`）。自定义元素通过 `div().id("status").test_support()` 注册观测（可聚焦元素须置于 `.track_focus(&handle)` 之前），测试窗口使用 `cx.open_material_window(...)` 打开，并同时断言原生无障碍快照与应用业务状态：
 
 ```rust
 use gpui::{AppContext, TestAppContext, WindowOptions};
 use gpui_material::{
-    MaterialRoot, MaterialTheme,
-    test::{TestSupportExt as _, TestWindowExt as _},
+    MaterialTheme,
+    test::{TestAppContextExt as _, TestSupportExt as _, TestWindowExt as _},
 };
 
 #[gpui::test]
 fn saves_form_through_the_ui(cx: &mut TestAppContext) {
-    let (handle, view) = cx.update(|cx| {
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let v = cx.new(|cx| MyForm::new(window, cx));
-            entity = Some(v.clone());
-            v
-        })
-        .unwrap();
-        (handle, entity.unwrap())
+    });
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| MyForm::new(window, cx))
     });
 
     cx.update_window(handle.into(), |_, window, cx| {

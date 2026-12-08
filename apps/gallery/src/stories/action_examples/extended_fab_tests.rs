@@ -5,9 +5,10 @@ use gpui::{
     Render, Role, Styled, TestAppContext, Window, canvas, div, px,
 };
 use gpui_base::{TestSupportExt, test_support::find};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ControlElevations, ExtendedFab, FabAlignment, FabSize,
-    FabVisibilityAnimation, InteractionSource, MaterialRoot,
+    FabVisibilityAnimation, InteractionSource,
     foundation::{set_window_material_theme, window_material_theme},
     theme::{CornerShape, CubicBezier, Direction, Elevation, MotionSpec},
 };
@@ -66,10 +67,10 @@ fn extended_fab_all_sizes_offer_text_icon_and_arbitrary_content(cx: &mut TestApp
         }
     }
 
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        MaterialRoot::open_window(Default::default(), cx, |_, cx| cx.new(|_| Examples)).unwrap()
     });
+    let (handle, _) = cx.open_material_window(Default::default(), |_, cx| cx.new(|_| Examples));
     cx.update_window(handle.into(), |_, window, cx| {
         draw(window, cx);
         for (index, extent) in [56., 80., 96.].into_iter().enumerate() {
@@ -147,19 +148,22 @@ fn extended_fab_content_modes_fit_and_keep_one_accessible_action(cx: &mut TestAp
         }
     }
 
-    let (window, view) = cx.update(|cx| {
+    let view = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let view = cx.new(|_| Example {
+
+        cx.new(|_| Example {
             expanded: true,
             disabled: false,
             activations: 0,
             layout_width: px(170.),
-        });
-        let window =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (window.into(), view)
+        })
     });
+    let view_for_window = view.clone();
+    let window = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     cx.update_window(window, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
@@ -292,7 +296,7 @@ fn extended_fab_visibility_retargets_and_detaches_the_hidden_action(cx: &mut Tes
         }
     }
 
-    let (window, view, focus, source) = cx.update(|cx| {
+    let (view, focus, source) = cx.update(|cx| {
         crate::init_gallery(cx);
         let focus = cx.focus_handle();
         let source = cx.new(|_| InteractionSource::new());
@@ -303,10 +307,13 @@ fn extended_fab_visibility_retargets_and_detaches_the_hidden_action(cx: &mut Tes
             source: source.clone(),
             activations: 0,
         });
-        let window =
-            MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone()).unwrap();
-        (window.into(), view, focus, source)
+        (view, focus, source)
     });
+    let view_for_window = view.clone();
+    let window = cx
+        .open_material_window(Default::default(), move |_, _| view_for_window)
+        .0
+        .into();
     let measure = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             draw(window, cx);

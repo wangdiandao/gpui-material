@@ -9,9 +9,9 @@ use gpui::{
     TestAppContext, VisualTestContext, Window, WindowOptions, div, px, size,
 };
 use gpui_base::test_support::{find, snapshots};
+use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, Dialog, DialogAction, DialogCloseReason as Reason, DialogProperties, DialogState,
-    MaterialRoot,
 };
 
 #[derive(Default, Clone)]
@@ -80,28 +80,34 @@ fn open_probe(
     FocusHandle,
     Observations,
 ) {
-    cx.update(|cx| {
+    let (state, trigger, observations) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let state = cx.new(DialogState::new);
-        let trigger = cx.focus_handle();
-        let observations = Observations::default();
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+        (
+            cx.new(DialogState::new),
+            cx.focus_handle(),
+            Observations::default(),
+        )
+    });
+    let s = state.clone();
+    let t = trigger.clone();
+    let o = observations.clone();
+    let window = cx
+        .open_material_window(WindowOptions::default(), move |_, cx| {
             cx.new(|cx| {
-                cx.observe(&state, |_, _, cx| cx.notify()).detach();
+                cx.observe(&s, |_, _, cx| cx.notify()).detach();
                 Probe {
-                    state: state.clone(),
-                    trigger: trigger.clone(),
-                    observations: observations.clone(),
+                    state: s,
+                    trigger: t,
+                    observations: o,
                     properties,
                     custom,
                 }
             })
         })
-        .unwrap()
+        .0
         .into();
-        (window, state, trigger, observations)
-    })
+    (window, state, trigger, observations)
 }
 
 fn frame(window: AnyWindowHandle, cx: &mut TestAppContext) {
@@ -293,13 +299,13 @@ fn dialog_custom_slots_keep_semantics_focus_and_generation(cx: &mut TestAppConte
 #[gpui::test]
 fn native_dialog_uses_an_independent_window_and_reports_window_close(cx: &mut TestAppContext) {
     let (parent, state, trigger, observations) = open_probe(false, DialogProperties::default(), cx);
-    let child = cx
+    let (foreground, open_dialog) = cx
         .update_window(parent, |_, parent, cx| {
             trigger.focus(parent, cx);
             parent.activate_window();
             let observes_request = observations.clone();
             let closes = observations.closes.clone();
-            Dialog::open_window(
+            let task = Dialog::open_window(
                 &state,
                 parent,
                 WindowOptions::default(),
@@ -319,11 +325,11 @@ fn native_dialog_uses_an_independent_window_and_reports_window_close(cx: &mut Te
                         })
                         .on_closed(move |reason, _, _| closes.borrow_mut().push(reason))
                 },
-            )
-            .unwrap()
-            .unwrap()
+            );
+            (cx.foreground_executor().clone(), task)
         })
         .unwrap();
+    let child = foreground.block_test(open_dialog).unwrap().unwrap();
     assert_ne!(child.window_id(), parent.window_id());
     assert_eq!(cx.windows().len(), 2);
     frame(parent, cx);
@@ -377,16 +383,11 @@ fn escape_closes_nested_dialogs_and_restores_each_trigger(cx: &mut TestAppContex
     use super::ModalExamples;
     use crate::story::Story;
 
-    let (window, view) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let entity = cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx));
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window, view.unwrap())
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx))
     });
     let (first, second) = cx.update(|cx| {
         let view = view.read(cx);
@@ -431,19 +432,13 @@ fn dialog_body_stays_with_the_panel_during_dismissal(cx: &mut TestAppContext) {
     use crate::story::Story;
     use std::time::Duration;
 
-    let (window, dialog) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut dialog = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| {
-                let view = ModalExamples::new(Story::Dialog, window, cx);
-                dialog = Some(view.primary.clone());
-                view
-            })
-        })
-        .unwrap();
-        (window, dialog.unwrap())
     });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx))
+    });
+    let dialog = cx.read_entity(&view, |v, _| v.primary.clone());
     cx.update_window(window.into(), |_, window, cx| {
         dialog.update(cx, |dialog, cx| dialog.open(window, cx));
         window.refresh();
@@ -478,19 +473,13 @@ fn task_dialog_adapts_at_compact_breakpoint_without_losing_state(cx: &mut TestAp
     use crate::story::Story;
     use std::time::Duration;
 
-    let (window, state) = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
-        let mut state = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| {
-                let view = ModalExamples::new(Story::Dialog, window, cx);
-                state = Some(view.secondary.clone());
-                view
-            })
-        })
-        .unwrap();
-        (window, state.unwrap())
     });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
+        cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx))
+    });
+    let state = cx.read_entity(&view, |v, _| v.secondary.clone());
     cx.simulate_window_resize(window.into(), size(px(400.), px(600.)));
     cx.update_window(window.into(), |_, window, cx| {
         state.update(cx, |state, cx| state.open(window, cx));
@@ -549,20 +538,17 @@ fn modal_examples_scope_demo_state_to_active_story(cx: &mut TestAppContext) {
     use super::ModalExamples;
     use crate::story::Story;
 
+    cx.update(crate::init_gallery);
+    let sheets_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let sheets_ref = sheets_slot.clone();
+    let (_, dialog_view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let dialog = cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx));
+        let sheets = cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx));
+        *sheets_ref.borrow_mut() = Some(sheets);
+        dialog
+    });
+    let sheets_view = sheets_slot.borrow_mut().take().unwrap();
     cx.update(|cx| {
-        crate::init_gallery(cx);
-        let mut dialog_view = None;
-        let mut sheets_view = None;
-        MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
-            let dialog = cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx));
-            let sheets = cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx));
-            dialog_view = Some(dialog.clone());
-            sheets_view = Some(sheets);
-            dialog
-        })
-        .unwrap();
-        let dialog_view = dialog_view.unwrap();
-        let sheets_view = sheets_view.unwrap();
         assert!(dialog_view.read(cx).dialog.is_some());
         assert!(dialog_view.read(cx).sheet.is_none());
         assert!(sheets_view.read(cx).dialog.is_none());
@@ -602,7 +588,7 @@ fn dialog_alert_on_confirm_and_confirm_tone_work_in_basic_and_full_screen_modes(
     }
 
     let confirmed = Rc::new(Cell::new(0usize));
-    let (window, state, view) = cx.update(|cx| {
+    let (state, view) = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
         let state = cx.new(DialogState::new);
@@ -611,10 +597,13 @@ fn dialog_alert_on_confirm_and_confirm_tone_work_in_basic_and_full_screen_modes(
             variant: DialogVariant::Basic,
             confirmed: confirmed.clone(),
         });
-        let window =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (window.into(), state, view)
+        (state, view)
     });
+    let view_for_window = view.clone();
+    let window = cx
+        .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
+        .0
+        .into();
 
     cx.update_window(window, |_, window, cx| {
         window.activate_window();
@@ -687,29 +676,25 @@ fn dialog_confirm_disabled_loading_and_state_handles(cx: &mut TestAppContext) {
     }
 
     let confirmed = Rc::new(Cell::new(0));
-    let (window, view, state) = cx.update(|cx| {
+    let state = cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
-        let state = cx.new(DialogState::new);
-        let s = state.clone();
-        let c = confirmed.clone();
-        let mut view = None;
-        let window = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            let entity = cx.new(|cx| {
-                cx.observe(&s, |_, _, cx| cx.notify()).detach();
-                ConfirmStateDialog {
-                    state: s,
-                    confirm_disabled: true,
-                    confirm_loading: false,
-                    confirmed: c,
-                }
-            });
-            view = Some(entity.clone());
-            entity
-        })
-        .unwrap();
-        (window.into(), view.unwrap(), state)
+        cx.new(DialogState::new)
     });
+    let s = state.clone();
+    let c = confirmed.clone();
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&s, |_, _, cx| cx.notify()).detach();
+            ConfirmStateDialog {
+                state: s,
+                confirm_disabled: true,
+                confirm_loading: false,
+                confirmed: c,
+            }
+        })
+    });
+    let window: AnyWindowHandle = window.into();
 
     cx.update_window(window, |_, window, cx| {
         state.update(cx, |s, cx| s.open(window, cx));

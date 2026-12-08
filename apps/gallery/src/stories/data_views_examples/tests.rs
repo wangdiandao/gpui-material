@@ -8,7 +8,7 @@ use gpui::{
 };
 use gpui_base::Root;
 use gpui_material::{
-    MaterialRoot, MaterialTheme, ThemeScope,
+    MaterialTheme, ThemeScope,
     data_views::{
         ColumnAlignment, DataTable, DataTableCell, DataTableColumn, DataTableRow, SortDirection,
         Tree, TreeEvent, TreeNode, TreeState, VirtualList, VirtualListScrollHandle,
@@ -24,30 +24,22 @@ fn open_test_window<V: Render>(
     cx: &mut TestAppContext,
     width: f32,
     height: f32,
-    build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V>,
+    build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
 ) -> (WindowHandle<Root>, Entity<V>) {
-    cx.update(|cx| {
-        gpui_material::init(MaterialTheme::default(), cx);
-        let mut view_entity = None;
-        let bounds = Bounds {
-            origin: Point::default(),
-            size: size(px(width), px(height)),
-        };
-        let handle = MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| {
-                let entity = build(window, cx);
-                view_entity = Some(entity.clone());
-                entity
-            },
-        )
-        .expect("open test window");
-        (handle, view_entity.unwrap())
-    })
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| gpui_material::init(MaterialTheme::default(), cx));
+    let bounds = Bounds {
+        origin: Point::default(),
+        size: size(px(width), px(height)),
+    };
+    cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        build,
+    )
 }
 
 struct TableTestView {

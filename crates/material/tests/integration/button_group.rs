@@ -6,7 +6,7 @@ use gpui::{
     TestAppContext, Window, WindowBounds, WindowOptions, div, px, size,
 };
 use gpui_material::{
-    ButtonGroup, ButtonGroupItem, ButtonGroupRole, MaterialRoot, MaterialTheme,
+    ButtonGroup, ButtonGroupItem, ButtonGroupRole, MaterialTheme,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 
@@ -88,33 +88,29 @@ fn button_group_facade_exposes_group_roles_selection_and_width_invalidation(
         }
     }
 
-    let (handle, view) = cx.update(|cx| {
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| {
         gpui_material::init(MaterialTheme::default(), cx);
         cx.set_reduce_motion(true);
-        let mut entity = None;
-        let bounds = gpui::Bounds {
-            origin: gpui::Point::default(),
-            size: size(px(720.), px(420.)),
-        };
-        let handle = MaterialRoot::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                ..Default::default()
-            },
-            cx,
-            |_, cx| {
-                let view = cx.new(|_| Harness {
-                    english: false,
-                    mode: "rule".into(),
-                    tab: "summary".into(),
-                });
-                entity = Some(view.clone());
-                view
-            },
-        )
-        .unwrap();
-        (handle, entity.unwrap())
     });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(720.), px(420.)),
+    };
+    let (handle, view) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |_, cx| {
+            cx.new(|_| Harness {
+                english: false,
+                mode: "rule".into(),
+                tab: "summary".into(),
+            })
+        },
+    );
 
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();

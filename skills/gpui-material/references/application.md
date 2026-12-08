@@ -11,14 +11,15 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.15" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = { package = "gpui-pre", version = "=0.3.16" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = "0.5.1"
 
 # Recommended for smooth dev-build rendering (see practices.md for the full list).
 [profile.dev.package]
 gpui-base = { opt-level = 3 }
 gpui-pre = { opt-level = 3 }
+gpui-pre-d3d11 = { opt-level = 3 }
 gpui-pre-platform = { opt-level = 3 }
 gpui-pre-windows = { opt-level = 3 }
 gpui-pre-macos = { opt-level = 3 }
@@ -96,7 +97,7 @@ fn main() {
             MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
                 cx.new(|cx| SettingsView::new(window, cx))
             })
-            .expect("open Material settings window");
+            .detach_and_log_err(cx);
         });
 }
 ```

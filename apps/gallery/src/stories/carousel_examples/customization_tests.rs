@@ -6,7 +6,7 @@ use gpui::{
     accesskit, point, rgb, size,
 };
 use gpui_base::test_support::find;
-use gpui_material::MaterialRoot;
+use gpui_material::test::TestAppContextExt as _;
 
 use super::*;
 
@@ -64,7 +64,7 @@ fn window(
     Entity<Controlled>,
     Entity<CarouselState>,
 ) {
-    cx.update(|cx| {
+    let (view, state) = cx.update(|cx| {
         crate::init_gallery(cx);
         let state = cx.new(|_| CarouselState::new(initial));
         let view = cx.new(|_| Controlled {
@@ -73,10 +73,12 @@ fn window(
             scroll,
             fling: CarouselFling::Default,
         });
-        let handle =
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, _| view.clone()).unwrap();
-        (handle, view, state)
-    })
+        (view, state)
+    });
+    let view_for_window = view.clone();
+    let (handle, _) =
+        cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
+    (handle, view, state)
 }
 
 fn draw(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {
@@ -320,15 +322,15 @@ fn carousel_parallax_masks_arbitrary_content_and_preserves_child_activation(
     cx: &mut TestAppContext,
 ) {
     let activated = Rc::new(Cell::new(false));
-    let handle = cx.update(|cx| {
+    cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(false);
-        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Parallax {
-                activated: activated.clone(),
-            })
+    });
+    let activated_for_view = activated.clone();
+    let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| Parallax {
+            activated: activated_for_view,
         })
-        .unwrap()
     });
     draw(cx, handle);
     cx.update_window(handle.into(), |_, window, cx| {

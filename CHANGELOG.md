@@ -4,6 +4,13 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Dependencies and API migration
+
+- Upgrade `gpui-base` to `=0.13.0` and paired `gpui-pre` / `gpui-pre-platform` / `gpui-pre-web` snapshots to `=0.3.16` (tracking [GPUI Kit v0.13.0](https://github.com/longbridge/gpui-kit/releases/tag/v0.13.0)), and optimize `gpui-pre-d3d11` under `[profile.dev.package]`. Downstream apps that import GPUI or Base directly must match the new pins.
+- **Breaking (`gpui-material-foundation`, `gpui-material-components`, `gpui-material`)**: Follow `gpui-pre 0.3.16`'s asynchronous `App::open_window`: `MaterialRoot::open_window` now returns `gpui::Task<gpui::Result<WindowHandle<Root>>>` and `Dialog::open_window` now returns `gpui::Task<gpui::Result<Option<AnyWindowHandle>>>`, both requiring `'static` builders. `.await` the returned task or call `.detach_and_log_err(cx)` (dropping an unfinished task cancels the window).
+- Add `TestAppContextExt::open_material_window` in `gpui_material::test` (`test-support`) to open a headless Material window synchronously on `TestAppContext` and return `(WindowHandle<Root>, Entity<V>)`.
+- Adapt single-line tracked typography shaping in `gpui-material-foundation` to `gpui-pre 0.3.16`'s `ShapedGlyphs` container.
+
 ## 0.5.1 - 2026-12-08
 
 Changes since [v0.5.0](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.0).

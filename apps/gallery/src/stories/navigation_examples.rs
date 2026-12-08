@@ -883,8 +883,9 @@ impl Render for NavigationExamples {
 mod tests {
     use gpui::{ElementId, InputEvent, Role, TestAppContext, WindowOptions, size};
     use gpui_base::test_support::find;
+    use gpui_material::test::TestAppContextExt as _;
     use gpui_material::{
-        foundation::{MaterialRoot, material_theme, set_material_theme},
+        foundation::{material_theme, set_material_theme},
         theme::Direction,
     };
 
@@ -892,12 +893,11 @@ mod tests {
 
     #[gpui::test]
     fn tabs_move_focus_without_selecting_and_reveal_the_last_tab(cx: &mut TestAppContext) {
-        let window = cx.update(|cx| {
+        cx.update(|cx| {
             crate::init_gallery(cx);
-            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
-                cx.new(|cx| NavigationExamples::new(Story::Tabs, cx))
-            })
-            .unwrap()
+        });
+        let (window, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|cx| NavigationExamples::new(Story::Tabs, cx))
         });
         cx.simulate_window_resize(window.into(), size(px(480.), px(520.)));
         let tab = |cx: &mut TestAppContext, row: &'static str, id: &'static str| {

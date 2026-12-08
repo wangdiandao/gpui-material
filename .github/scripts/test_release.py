@@ -167,5 +167,77 @@ class ResolveDepVersionTests(unittest.TestCase):
         )
 
 
+class ValidateManifestsTests(unittest.TestCase):
+    def _write_valid_workspace(self, root: Path, version: str = "0.5.1") -> None:
+        (root / "LICENSE").write_text("Apache-2.0 text\n", encoding="utf-8", newline="\n")
+        (root / "Cargo.toml").write_text(
+            f"""[workspace]
+members = [{", ".join(json.dumps(rel) for _, rel in release.CRATES)}]
+
+[workspace.package]
+version = "{version}"
+rust-version = "1.100.0"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+"""
+            + "\n".join(
+                f'{name} = {{ version = "={version}", path = "crates/{name.removeprefix("gpui-material-")}" }}'
+                for name in release.INTERNAL_WORKSPACE_DEPS
+            )
+            + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        for crate_name, rel_dir in release.CRATES:
+            crate_dir = root / rel_dir
+            crate_dir.mkdir(parents=True, exist_ok=True)
+            (crate_dir / "LICENSE").write_text("Apache-2.0 text\n", encoding="utf-8", newline="\n")
+            (crate_dir / "Cargo.toml").write_text(
+                f"""[package]
+name = "{crate_name}"
+version.workspace = true
+license.workspace = true
+publish = ["crates-io"]
+""",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+    def test_accepts_spdx_license_and_matching_crate_license_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_valid_workspace(root)
+            msrv, _ = release.validate_manifests(root, "0.5.1")
+            self.assertEqual(msrv, "1.100.0")
+
+    def test_rejects_license_file_in_crate_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_valid_workspace(root)
+            (root / "crates/theme/Cargo.toml").write_text(
+                """[package]
+name = "gpui-material-theme"
+version.workspace = true
+license-file.workspace = true
+publish = ["crates-io"]
+""",
+                encoding="utf-8",
+                newline="\n",
+            )
+            with self.assertRaises(SystemExit) as ctx:
+                release.validate_manifests(root, "0.5.1")
+            self.assertEqual(ctx.exception.code, 1)
+
+    def test_rejects_drifted_crate_license_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_valid_workspace(root)
+            (root / "crates/material/LICENSE").write_text("Different\n", encoding="utf-8", newline="\n")
+            with self.assertRaises(SystemExit) as ctx:
+                release.validate_manifests(root, "0.5.1")
+            self.assertEqual(ctx.exception.code, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

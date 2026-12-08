@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-08
+
+Changes since [v0.5.0](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.0).
+
 ### Components and extras
 
 - Fix `TitleBar::center(element)` in `gpui-material-extras` (`window-chrome`) to use a true symmetric `1fr auto 1fr` wing layout (keeping the centered slot aligned to the title bar's horizontal midpoint regardless of asymmetric leading, trailing, macOS traffic-light inset, or Windows/Linux caption button widths while preserving drag regions, RTL mirroring, and narrow-width non-overlap).
@@ -15,6 +19,12 @@ See [versioning and releases](docs/release.md) for the release process.
 ### Gallery
 
 - Fix accessibility and Windows UIA coverage in `gpui-material-gallery`: add semantic roles and labels to focusable shell/adaptive panes and the vibrant share menu trigger, disambiguate duplicate `"Disabled"` section IDs, and wrap standalone raw static text across shell, overview, playgrounds, and stories in `Text` (or `Role::Label` with `aria_value`).
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.5.0...v0.5.1`](https://github.com/wangdiandao/gpui-material/compare/v0.5.0...v0.5.1)
 
 ## 0.5.0 - 2026-12-08
 

@@ -19,6 +19,8 @@ mod display_scrollbar;
 mod empty_view;
 mod ext;
 mod icon;
+#[cfg(any(feature = "actions", feature = "feedback"))]
+mod loading_morph;
 #[cfg(any(feature = "feedback", feature = "inputs"))]
 mod menu_appearance;
 mod skeleton;
@@ -51,8 +53,8 @@ mod fab;
 pub use button::composition as button_composition;
 #[cfg(feature = "actions")]
 pub use button::{
-    Button, ButtonShape, ButtonVariant, IconButton, IconButtonVariant, IconButtonWidth,
-    IconToggleButton, ToggleButton, ToggleButtonVariant,
+    Button, ButtonLoadingStyle, ButtonShape, ButtonVariant, IconButton, IconButtonVariant,
+    IconButtonWidth, IconToggleButton, ToggleButton, ToggleButtonVariant,
 };
 #[cfg(feature = "actions")]
 pub use control_style::ButtonColors;

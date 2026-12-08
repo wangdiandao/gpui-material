@@ -3,34 +3,20 @@
 use std::{f32::consts::TAU, rc::Rc, sync::LazyLock};
 
 use gpui::{
-    App, Bounds, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Path, Pixels,
-    Point, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
+    App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use gpui_material_foundation::{
-    LoopClock, ShapeMorphSequence, ShapePolygon, color, current_material_theme, is_bounds_visible,
+    ShapeMorphSequence, ShapePolygon, color, current_material_theme, is_bounds_visible,
 };
-use gpui_material_theme::{ColorRole, CornerShape, MaterialShape};
-use web_time::Instant;
+use gpui_material_theme::{ColorRole, CornerShape, Direction, MaterialShape};
+
+use crate::loading_morph::{
+    INDETERMINATE_SHAPES, IndeterminateMotion, MorphSample, indeterminate_sample,
+};
 
 const CONTAINER_SIZE: f32 = 48.;
 const ACTIVE_SIZE: f32 = 38.;
-const MORPH_INTERVAL: f32 = 0.65;
-
-static INDETERMINATE_SHAPES: LazyLock<ShapeMorphSequence> = LazyLock::new(|| {
-    ShapeMorphSequence::new(
-        [
-            MaterialShape::SoftBurst,
-            MaterialShape::Cookie9Sided,
-            MaterialShape::Pentagon,
-            MaterialShape::Pill,
-            MaterialShape::Sunny,
-            MaterialShape::Cookie4Sided,
-            MaterialShape::Oval,
-        ],
-        true,
-    )
-    .expect("default indeterminate loading sequence has seven shapes")
-});
 
 static DETERMINATE_SHAPES: LazyLock<ShapeMorphSequence> = LazyLock::new(|| {
     let circle = ShapePolygon::circle(10)
@@ -98,6 +84,8 @@ pub struct LoadingIndicator {
     contained: bool,
     active: bool,
     value: Option<f32>,
+    size: Option<f32>,
+    active_size: Option<f32>,
     shapes: Option<LoadingIndicatorShapes>,
     indicator_color: Option<Hsla>,
     container_color: Option<Hsla>,
@@ -113,11 +101,36 @@ impl LoadingIndicator {
             contained: false,
             active: true,
             value: None,
+            size: None,
+            active_size: None,
             shapes: None,
             indicator_color: None,
             container_color: None,
             container_shape: CornerShape::Full,
         }
+    }
+
+    /// Sets the outer container side length. Non-positive or non-finite values are ignored.
+    ///
+    /// Defaults to `48px`. Unless [`Self::active_size`] is explicitly set, the active polygon
+    /// extent scales proportionally (`38 / 48` of the container size).
+    pub fn size(mut self, size: Pixels) -> Self {
+        if let Some(value) = sanitize_positive_pixels(size) {
+            self.size = Some(value);
+        }
+        self
+    }
+
+    /// Sets the active polygon extent inside the container. Non-positive or non-finite values are
+    /// ignored, and values larger than the container size are clamped to the container size.
+    ///
+    /// Defaults to `38px` at the default `48px` container size, or proportionally scaled when
+    /// [`Self::size`] is set.
+    pub fn active_size(mut self, size: Pixels) -> Self {
+        if let Some(value) = sanitize_positive_pixels(size) {
+            self.active_size = Some(value);
+        }
+        self
     }
 
     /// Wraps the morphing shape in a filled `PrimaryContainer` background when `true`. Defaults to `false`.
@@ -165,11 +178,37 @@ impl LoadingIndicator {
         self.container_shape = shape;
         self
     }
+
+    fn resolved_sizes(&self) -> (f32, f32) {
+        let container = self.size.unwrap_or(CONTAINER_SIZE);
+        let active = self
+            .active_size
+            .map_or(container * ACTIVE_SIZE / CONTAINER_SIZE, |size| {
+                size.min(container)
+            });
+        (container, active)
+    }
+
+    fn resolved_contained_geometry(&self, direction: Direction) -> (f32, [f32; 4], f32) {
+        let (container, base_active) = self.resolved_sizes();
+        let radii = self.container_shape.radii(container, container, direction);
+        let active = if self.contained {
+            // A radius greater than half the side can arc into the centered
+            // indicator. Fit the active shape into the largest centered disk.
+            let half = container * 0.5;
+            let radius = radii.into_iter().fold(half, f32::max);
+            base_active.min(2. * (radius - (radius - half) * 2_f32.sqrt()))
+        } else {
+            base_active
+        };
+        (container, radii, active)
+    }
 }
 
 impl RenderOnce for LoadingIndicator {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let container_size = px(CONTAINER_SIZE);
+        let (container_side, _) = self.resolved_sizes();
+        let container_size = px(container_side);
         if !self.active {
             return div()
                 .id(self.id)
@@ -189,17 +228,7 @@ impl RenderOnce for LoadingIndicator {
         let background = self
             .container_color
             .unwrap_or_else(|| color(theme.colors.color(ColorRole::PrimaryContainer)));
-        let radii =
-            self.container_shape
-                .radii(CONTAINER_SIZE, CONTAINER_SIZE, theme.layout.direction);
-        let active_size = if self.contained {
-            // A radius greater than half the side can arc into the centered
-            // indicator. Fit the active shape into the largest centered disk.
-            let radius = radii.into_iter().fold(CONTAINER_SIZE * 0.5, f32::max);
-            ACTIVE_SIZE.min(2. * (radius - (radius - CONTAINER_SIZE * 0.5) * 2_f32.sqrt()))
-        } else {
-            ACTIVE_SIZE
-        };
+        let (_, radii, active_size) = self.resolved_contained_geometry(theme.layout.direction);
         let reduced = cx.reduce_motion();
         let running =
             self.value.is_none() && !reduced && window.is_window_active() && window.is_visible();
@@ -211,7 +240,7 @@ impl RenderOnce for LoadingIndicator {
         let phase = if let Some(motion) = &motion {
             let now = cx.background_executor().now();
             motion.update(cx, |state, _| {
-                state.phase(now, running && state.visible, reduced)
+                state.phase(now, running && state.is_visible(), reduced)
             })
         } else {
             0.
@@ -219,7 +248,13 @@ impl RenderOnce for LoadingIndicator {
         let icon = canvas(
             |_, _, _| (),
             move |bounds, _, window, cx| {
-                let visible = is_bounds_visible(bounds, window);
+                let width = f32::from(bounds.size.width);
+                let height = f32::from(bounds.size.height);
+                let visible = width.is_finite()
+                    && height.is_finite()
+                    && width > 0.
+                    && height > 0.
+                    && is_bounds_visible(bounds, window);
                 if let Some(motion) = &motion {
                     let now = cx.background_executor().now();
                     motion.update(cx, |state, _| {
@@ -269,6 +304,11 @@ impl RenderOnce for LoadingIndicator {
     }
 }
 
+fn sanitize_positive_pixels(size: Pixels) -> Option<f32> {
+    let value = f32::from(size);
+    (value.is_finite() && value > 0.).then_some(value)
+}
+
 fn progress_node(id: ElementId, label: SharedString, value: Option<f32>) -> gpui_base::Progress {
     let control = gpui_base::Progress::new(id).accessibility_label(label);
     match value {
@@ -280,41 +320,6 @@ fn progress_node(id: ElementId, label: SharedString, value: Option<f32>) -> gpui
     }
 }
 
-struct IndeterminateMotion {
-    clock: LoopClock,
-    visible: bool,
-}
-
-impl Default for IndeterminateMotion {
-    fn default() -> Self {
-        Self {
-            clock: LoopClock::default(),
-            visible: true,
-        }
-    }
-}
-
-impl IndeterminateMotion {
-    fn set_visible(&mut self, visible: bool, now: Instant) {
-        if self.visible != visible {
-            self.visible = visible;
-            if !visible {
-                self.clock.pause(now);
-            }
-        }
-    }
-
-    fn phase(&mut self, now: Instant, running: bool, reduced: bool) -> f32 {
-        self.clock.advance(now, running, reduced).as_secs_f32() / MORPH_INTERVAL
-    }
-}
-
-struct MorphSample {
-    step: usize,
-    progress: f32,
-    angle: f32,
-}
-
 fn determinate_sample(sequence: &ShapeMorphSequence, value: f32) -> MorphSample {
     let open_steps = sequence.len() - 1;
     let phase = value * open_steps as f32;
@@ -323,35 +328,6 @@ fn determinate_sample(sequence: &ShapeMorphSequence, value: f32) -> MorphSample 
         step,
         progress: phase - step as f32,
         angle: -value * TAU * 0.5,
-    }
-}
-
-fn indeterminate_sample(sequence: &ShapeMorphSequence, phase: f32) -> MorphSample {
-    let count = sequence.step_count();
-    let step_floor = phase.floor();
-    let step = step_floor as usize % count;
-    let time = phase.fract() * MORPH_INTERVAL;
-    let frequency = 200_f32.sqrt();
-    let damped = frequency * 0.8 * time;
-    let progress =
-        (1. - (-0.6 * frequency * time).exp() * (damped.cos() + 0.75 * damped.sin())).clamp(0., 1.);
-    MorphSample {
-        step,
-        progress,
-        angle: (phase * MORPH_INTERVAL / 4.666 + (1. + step_floor + progress) / 4.) * TAU,
-    }
-}
-
-impl MorphSample {
-    fn path(
-        self,
-        bounds: Bounds<Pixels>,
-        extent: f32,
-        sequence: &ShapeMorphSequence,
-    ) -> Option<Path> {
-        sequence
-            .sample_step_in_envelope(self.step, self.progress, bounds, px(extent), self.angle)
-            .map(|shape| shape.fill_path().clone())
     }
 }
 

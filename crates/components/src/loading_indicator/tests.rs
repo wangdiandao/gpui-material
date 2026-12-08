@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use gpui::{Bounds, point, px, size};
+use web_time::Instant;
 
 use super::*;
 
@@ -232,4 +233,116 @@ fn indeterminate_phase_pauses_and_reduced_motion_holds_the_start() {
     assert_eq!(motion.phase(after(800), false, true), 0.);
     assert_eq!(motion.phase(after(950), false, true), 0.);
     assert_eq!(motion.phase(after(1050), true, false), 0.);
+}
+
+#[test]
+fn size_and_active_size_scale_proportionally_and_clamp_to_container() {
+    let default = LoadingIndicator::new("default", "Loading");
+    assert_eq!(default.resolved_sizes(), (48., 38.));
+
+    let compact_24 = LoadingIndicator::new("compact-24", "Loading").size(px(24.));
+    assert_eq!(compact_24.resolved_sizes(), (24., 19.));
+
+    let compact_20 = LoadingIndicator::new("compact-20", "Loading").size(px(20.));
+    let (container_20, active_20) = compact_20.resolved_sizes();
+    assert_eq!(container_20, 20.);
+    assert!((active_20 - 20. * (38. / 48.)).abs() < 1e-5);
+
+    let explicit = LoadingIndicator::new("explicit", "Loading")
+        .size(px(24.))
+        .active_size(px(20.));
+    assert_eq!(explicit.resolved_sizes(), (24., 20.));
+
+    // Oversized active_size clamps to container regardless of builder call order.
+    let clamped_after = LoadingIndicator::new("clamped-after", "Loading")
+        .size(px(24.))
+        .active_size(px(40.));
+    assert_eq!(clamped_after.resolved_sizes(), (24., 24.));
+
+    let clamped_before = LoadingIndicator::new("clamped-before", "Loading")
+        .active_size(px(40.))
+        .size(px(16.));
+    assert_eq!(clamped_before.resolved_sizes(), (16., 16.));
+
+    let clamped_default = LoadingIndicator::new("clamped-default", "Loading").active_size(px(64.));
+    assert_eq!(clamped_default.resolved_sizes(), (48., 48.));
+}
+
+#[test]
+fn non_positive_and_non_finite_sizes_are_ignored() {
+    for invalid in [0., -1., -24., f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let on_default = LoadingIndicator::new("invalid-default", "Loading")
+            .size(px(invalid))
+            .active_size(px(invalid));
+        assert_eq!(on_default.resolved_sizes(), (48., 38.));
+
+        let after_valid = LoadingIndicator::new("invalid-after-valid", "Loading")
+            .size(px(24.))
+            .active_size(px(18.))
+            .size(px(invalid))
+            .active_size(px(invalid));
+        assert_eq!(after_valid.resolved_sizes(), (24., 18.));
+    }
+}
+
+#[test]
+fn contained_geometry_scales_radii_and_inscribed_disk_proportionally() {
+    let full_24 = LoadingIndicator::new("full-24", "Loading")
+        .size(px(24.))
+        .contained(true);
+    let (container, radii, active) = full_24.resolved_contained_geometry(Direction::Ltr);
+    assert_eq!(container, 24.);
+    assert_eq!(radii, [12.; 4]);
+    assert_eq!(active, 19.);
+
+    // An asymmetric corner radius larger than half the container arcs into the center;
+    // the inscribed disk clamp scales linearly with container size.
+    let asymmetric_48 = LoadingIndicator::new("asym-48", "Loading")
+        .contained(true)
+        .container_shape(CornerShape::Radii([48., 0., 0., 0.]));
+    let asymmetric_24 = LoadingIndicator::new("asym-24", "Loading")
+        .size(px(24.))
+        .contained(true)
+        .container_shape(CornerShape::Radii([24., 0., 0., 0.]));
+    let (_, radii_48, active_48) = asymmetric_48.resolved_contained_geometry(Direction::Ltr);
+    let (_, radii_24_ltr, active_24_ltr) =
+        asymmetric_24.resolved_contained_geometry(Direction::Ltr);
+    let (_, radii_24_rtl, active_24_rtl) =
+        asymmetric_24.resolved_contained_geometry(Direction::Rtl);
+
+    assert_eq!(radii_48, [48., 0., 0., 0.]);
+    assert_eq!(radii_24_ltr, [24., 0., 0., 0.]);
+    assert_eq!(radii_24_rtl, [0., 24., 0., 0.]);
+    assert!(active_24_ltr < 19.);
+    assert!((active_24_ltr - active_48 * 0.5).abs() < 1e-4);
+    assert!((active_24_rtl - active_24_ltr).abs() < 1e-4);
+}
+
+#[test]
+fn compact_loading_indicator_fits_active_envelope_through_morphs() {
+    for container in [16., 20., 24.] {
+        let indicator = LoadingIndicator::new("compact", "Loading").size(px(container));
+        let (side, active) = indicator.resolved_sizes();
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(side), px(side)));
+        let shapes = &*INDETERMINATE_SHAPES;
+        for step in 0..shapes.step_count() {
+            for tick in [0, 5, 10] {
+                let progress = tick as f32 / 10.;
+                let sampled = shapes
+                    .sample_step_in_envelope(step, progress, bounds, px(active), 0.7)
+                    .unwrap();
+                assert!(sampled.contains(bounds.center()));
+                let outer_radius = active * 0.5 + 0.1;
+                for i in 0..24 {
+                    let angle = TAU * i as f32 / 24.;
+                    let outside = bounds.center()
+                        + point(
+                            px(outer_radius * angle.cos()),
+                            px(outer_radius * angle.sin()),
+                        );
+                    assert!(!sampled.contains(outside));
+                }
+            }
+        }
+    }
 }

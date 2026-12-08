@@ -1,14 +1,14 @@
 use gpui::{
     App, AppContext, Context, ElementId, Hsla, InputEvent, IntoElement, KeyDownEvent, KeyUpEvent,
     Keystroke, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Render, Styled,
-    TestAppContext, Window, WindowOptions, div, px, rgb,
+    TestAppContext, Window, WindowOptions, div, px, rgb, size,
 };
 use gpui_base::test_support::find;
 use gpui_material::{
-    Button, ButtonColors, ButtonVariant, Icon, IconButton, IconButtonVariant, IconName,
-    IconToggleButton, SemanticTone, ToggleButton, ToggleButtonVariant,
-    foundation::{MaterialRoot, color, window_material_theme},
-    theme::ColorRole,
+    Button, ButtonColors, ButtonLoadingStyle, ButtonVariant, ControlSize, Icon, IconButton,
+    IconButtonVariant, IconName, IconToggleButton, SemanticTone, ToggleButton, ToggleButtonVariant,
+    foundation::{MaterialRoot, color, set_window_material_theme, window_material_theme},
+    theme::{ColorRole, MotionScheme},
 };
 
 use super::super::row;
@@ -548,6 +548,240 @@ fn toggle_buttons_support_variant_shorthands_and_loading_state(cx: &mut TestAppC
         draw(window, cx);
         assert_eq!(view.read(cx).toggle_requests, vec![false]);
         assert_eq!(view.read(cx).icon_requests, vec![false]);
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn button_loading_style_supports_auto_circular_and_expressive_modes(cx: &mut TestAppContext) {
+    struct LoadingStyleView {
+        loading: bool,
+        style: ButtonLoadingStyle,
+        offscreen: bool,
+        clicks: usize,
+    }
+
+    impl Render for LoadingStyleView {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let view = cx.entity();
+            let content = row()
+                .child(
+                    Button::filled("style-btn", "Publish")
+                        .loading(self.loading)
+                        .loading_style(self.style)
+                        .on_activate(move |_, cx| {
+                            view.update(cx, |this, _| this.clicks += 1);
+                        }),
+                )
+                .child(
+                    ToggleButton::filled("style-toggle", "Bookmark", true)
+                        .loading(self.loading)
+                        .loading_style(self.style),
+                )
+                .child(
+                    IconButton::filled("style-icon-xs", "Sync", Icon::new(IconName::Add))
+                        .size(ControlSize::ExtraSmall)
+                        .loading(self.loading)
+                        .loading_style(self.style),
+                )
+                .child(
+                    IconToggleButton::filled(
+                        "style-icon-toggle",
+                        "Favorite",
+                        Icon::new(IconName::Add),
+                        true,
+                    )
+                    .size(ControlSize::Small)
+                    .loading(self.loading)
+                    .loading_style(self.style),
+                );
+            if self.offscreen {
+                div()
+                    .w(px(200.))
+                    .h(px(60.))
+                    .overflow_hidden()
+                    .child(div().mt(px(400.)).child(content))
+            } else {
+                div().p_4().child(content)
+            }
+        }
+    }
+
+    let mut entity = None;
+    let handle = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+            let e = cx.new(|_| LoadingStyleView {
+                loading: false,
+                style: ButtonLoadingStyle::Auto,
+                offscreen: false,
+                clicks: 0,
+            });
+            entity = Some(e.clone());
+            e
+        })
+        .unwrap()
+    });
+    let view = entity.unwrap();
+
+    let draw = |window: &mut Window, cx: &mut App| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    };
+
+    // Circular spinner paints two round-cap quads filled with `OnPrimary`; the Expressive
+    // 7-shape morphing loader paints only a filled vector path (zero `OnPrimary` quads).
+    let count_on_primary_caps = |window: &Window, cx: &App| {
+        let on_primary = color(
+            window_material_theme(window, cx)
+                .colors
+                .color(ColorRole::OnPrimary),
+        );
+        crate::painted_quads(window)
+            .into_iter()
+            .filter(|q| q.background == on_primary.into())
+            .count()
+    };
+
+    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle.into(), |_, window, cx| {
+        draw(window, cx);
+        let resting_btn_width = find(window, &[], &"style-btn".into())
+            .unwrap()
+            .bounds()
+            .size
+            .width;
+        let resting_toggle_width = find(window, &[], &"style-toggle".into())
+            .unwrap()
+            .bounds()
+            .size
+            .width;
+
+        // 1. Standard theme + Auto => Circular (4 loading buttons x 2 round caps = 8 cap quads).
+        view.update(cx, |this, cx| {
+            this.loading = true;
+            this.style = ButtonLoadingStyle::Auto;
+            cx.notify();
+        });
+        draw(window, cx);
+        assert_eq!(count_on_primary_caps(window, cx), 8);
+
+        // 2. Standard theme + explicit Expressive => Expressive (0 cap quads).
+        view.update(cx, |this, cx| {
+            this.style = ButtonLoadingStyle::Expressive;
+            cx.notify();
+        });
+        draw(window, cx);
+        assert_eq!(count_on_primary_caps(window, cx), 0);
+
+        // Width preservation and icon-slot sizing under Expressive mode.
+        assert_eq!(
+            find(window, &[], &"style-btn".into())
+                .unwrap()
+                .bounds()
+                .size
+                .width,
+            resting_btn_width
+        );
+        assert_eq!(
+            find(window, &[], &"style-toggle".into())
+                .unwrap()
+                .bounds()
+                .size
+                .width,
+            resting_toggle_width
+        );
+        let xs_spinner: ElementId = (ElementId::from("style-icon-xs"), "loading-spinner").into();
+        let sm_spinner: ElementId =
+            (ElementId::from("style-icon-toggle"), "loading-spinner").into();
+        assert_eq!(
+            find(window, &[], &xs_spinner).unwrap().bounds().size,
+            size(px(20.), px(20.))
+        );
+        assert_eq!(
+            find(window, &[], &sm_spinner).unwrap().bounds().size,
+            size(px(24.), px(24.))
+        );
+
+        // 3. Expressive theme + Auto => Expressive (0 cap quads).
+        let mut expressive_theme = window_material_theme(window, cx).clone();
+        expressive_theme.motion = MotionScheme::Expressive;
+        set_window_material_theme(Some(expressive_theme), window, cx);
+        view.update(cx, |this, cx| {
+            this.style = ButtonLoadingStyle::Auto;
+            cx.notify();
+        });
+        draw(window, cx);
+        assert_eq!(count_on_primary_caps(window, cx), 0);
+
+        // 4. Expressive theme + explicit Circular => Circular (8 cap quads).
+        view.update(cx, |this, cx| {
+            this.style = ButtonLoadingStyle::Circular;
+            cx.notify();
+        });
+        draw(window, cx);
+        assert_eq!(count_on_primary_caps(window, cx), 8);
+
+        // 5. Back to Expressive Auto: verify activation suppression, reduced motion, full motion,
+        // and offscreen visibility gating.
+        view.update(cx, |this, cx| {
+            this.style = ButtonLoadingStyle::Auto;
+            cx.notify();
+        });
+        draw(window, cx);
+        let center = find(window, &[], &"style-btn".into())
+            .unwrap()
+            .bounds()
+            .center();
+        window.dispatch_event(
+            MouseDownEvent {
+                button: MouseButton::Left,
+                position: center,
+                click_count: 1,
+                first_mouse: false,
+                modifiers: Default::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.dispatch_event(
+            MouseUpEvent {
+                button: MouseButton::Left,
+                position: center,
+                click_count: 1,
+                modifiers: Default::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+        draw(window, cx);
+        assert_eq!(view.read(cx).clicks, 0);
+
+        // Reduced motion schedules zero frames.
+        assert_eq!(window.simulate_next_frame(cx), 0);
+
+        // Visible animated Expressive loading schedules frames.
+        cx.set_reduce_motion(false);
+        draw(window, cx);
+        assert!(
+            window.simulate_next_frame(cx) > 0,
+            "visible Expressive loading buttons should schedule frames"
+        );
+
+        // Offscreen clipped Expressive loading schedules zero frames.
+        view.update(cx, |this, cx| {
+            this.offscreen = true;
+            cx.notify();
+        });
+        draw(window, cx);
+        assert_eq!(
+            window.simulate_next_frame(cx),
+            0,
+            "off-screen clipped Expressive loading buttons must not schedule frames"
+        );
     })
     .unwrap();
 }

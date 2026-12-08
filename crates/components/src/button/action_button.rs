@@ -8,7 +8,7 @@ use super::{
     appearance::button_appearance,
     appearance_builders, common_builders, slot_builders,
     slots::{Slots, loading_overlay},
-    types::{ButtonVariant, Common},
+    types::{ButtonLoadingStyle, ButtonVariant, Common},
 };
 
 /// A labeled Material action. Activation uses Base's pointer, keyboard and
@@ -69,10 +69,20 @@ impl Button {
         self
     }
 
-    /// Shows a centered inline circular spinner while suppressing activation and preserving the
+    /// Shows a centered inline loading indicator while suppressing activation and preserving the
     /// button's resting width. Keeps the active palette unless `.disabled(true)` is also set.
+    ///
+    /// Indicator appearance is controlled by [`Self::loading_style`], defaulting to
+    /// [`ButtonLoadingStyle::Auto`].
     pub fn loading(mut self, loading: bool) -> Self {
         self.common.loading = loading;
+        self
+    }
+
+    /// Selects the indicator rendered when `.loading(true)` is active. Defaults to
+    /// [`ButtonLoadingStyle::Auto`].
+    pub fn loading_style(mut self, style: ButtonLoadingStyle) -> Self {
+        self.common.loading_style = style;
         self
     }
 
@@ -135,6 +145,7 @@ impl RenderOnce for Button {
                 resting_content,
                 metrics.icon * self.scale,
                 tint,
+                self.common.loading_style,
                 window,
                 cx,
             )

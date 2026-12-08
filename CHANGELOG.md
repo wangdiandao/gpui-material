@@ -6,7 +6,13 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ### Components and extras
 
-- Fix static `Text` accessibility export in `gpui-material-components` (`display`) when no explicit `.id(...)` is supplied: assign a caller-derived, per-frame-unique `ElementId` in `AccessibleTextElement` for both single-line and `.wrap()` text (while omitting blank anonymous strings) so GPUI's AccessKit / Windows UIA tree exports `Role::Label` nodes without skipping `id() == None` elements or colliding across loops and helper calls.
+- Fix static `Text` accessibility export in `gpui-material-components` (`display`) when no explicit `.id(...)` is supplied by assigning caller-derived, per-frame-unique `ElementId`s in `AccessibleTextElement` for both single-line and `.wrap()` text (while omitting blank text), and populate `aria_value` alongside `aria_label` with blank-string guards across `Role::Label` nodes (`Badge`, `Breadcrumbs`, `Dialog` descriptions, `MenuItem` headings, explicit-ID `Text`, `EmptyView`, `AppBar` titles/subtitles, `ExposedDropdown` empty state, and rich `Tooltip` titles/shortcuts).
+- Fix focusable and container accessibility roles in `gpui-material-components` (`feedback`, `navigation`): host modal `Sheet` focus trapping and key handling directly on the `Role::Dialog` panel, preserve `Role::Group` on exiting standard sheets so `set_hidden()` runs, expose expandable `BottomHandle` as `Role::Button` with its handle label, and mark `AppBarRow`/`AppBarColumn` custom item wrappers with `Role::Group`.
+- Fix accessibility and Windows UIA semantics in `gpui-material-extras`: populate `aria_value` and guard blank text on `SelectableText` and `TitleBar`, move `OtpInput` focus and keyboard handling onto `Role::PasswordInput`/`Role::TextInput` with accessible value/state, add `Role::Region` to `Tree` and `Role::Search` with a label to inline `SearchBar`, and omit empty `aria_description` on non-today `DatePicker` cells.
+
+### Gallery
+
+- Fix accessibility and Windows UIA coverage in `gpui-material-gallery`: add semantic roles and labels to focusable shell/adaptive panes and the vibrant share menu trigger, disambiguate duplicate `"Disabled"` section IDs, and wrap standalone raw static text across shell, overview, playgrounds, and stories in `Text` (or `Role::Label` with `aria_value`).
 
 ## 0.5.0 - 2026-12-08
 

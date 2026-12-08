@@ -23,6 +23,7 @@ mod icon;
 mod loading_morph;
 #[cfg(any(feature = "feedback", feature = "inputs"))]
 mod menu_appearance;
+mod shape_view;
 mod skeleton;
 mod text;
 mod tone;
@@ -39,6 +40,7 @@ pub use gpui_material_theme::LogicalEdges;
 pub use icon::{Icon, IconName};
 #[cfg(any(feature = "feedback", feature = "inputs"))]
 pub use menu_appearance::MenuSurfaceStyle;
+pub use shape_view::MaterialShapeView;
 pub use skeleton::{Skeleton, SkeletonColors};
 pub use text::Text;
 pub use tone::SemanticTone;

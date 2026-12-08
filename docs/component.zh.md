@@ -100,7 +100,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 | 组件 | 支持的变体与行为 | Material 3 |
 | --- | --- | --- |
 | `Text`、`Icon` | 主题排版（提供全部 15 个 Material 字阶快捷构造器 `display_large`–`label_small`、`.muted()`、`.align(TextAlign)`、`.truncate(Pixels)`、`.truncate_to_container()`、`.max_lines(usize)`、`.monospace(bool)`、`.font_family(name)` 与 `.color_override(Hsla)`）、可替换图标（支持 `.inherit_color()`、`.color_override(Hsla)`）和随库提供的 Material Symbols。 | [排版](https://m3.material.io/styles/typography/overview) · [图标](https://m3.material.io/styles/icons/overview) |
-| `Surface` | 支持静态、可点击、可选及可勾选表面，提供主题内容颜色与层级。 | [层级](https://m3.material.io/styles/elevation/overview) |
+| `Surface`、`MaterialShapeView` | 支持静态、可点击、可选及可勾选表面，提供主题内容颜色、层级与多边形旋转；`MaterialShapeView` 提供声明式 35 种 `MaterialShape` 视图，支持填充、描边、静态/呼吸/持续旋转与居中子内容。 | [层级](https://m3.material.io/styles/elevation/overview) · [形状](https://m3.material.io/styles/shape/overview-principles) |
 | `Card` | Elevated、Filled、Outlined，支持静态或可操作的卡片及独立外观配置。 | [卡片](https://m3.material.io/components/cards/specs) |
 | `List`、`ListItem`、`ListSection`、`SwitchTile`、`CheckboxTile`、`RadioTile`、`SliderTile`、`ChoiceTile` | Standard 和 Segmented 列表及带标题的列表分组，支持自定义插槽、受控行操作、各状态外观，以及开关、复选框、单选框、滑块与锚定选项菜单等设置项快捷行。 | [列表](https://m3.material.io/components/lists/overview) |
 | `DropTarget` | Material 风格拖放容器，同时支持外部系统文件拖放（`ExternalPaths`）与应用内类型化负载，提供校验反馈及可选点击/键盘激活。 | [拖放交互](https://m3.material.io/foundations/interaction/gestures) |
@@ -121,7 +121,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 表面默认使用与主题背景角色配对的前景色。没有配对前景色的背景角色，以及通过 `.container_color(color)` 设置的容器颜色，沿用当前前景色。`.inherit_content_color(true)` 可让有配对色的背景角色也沿用当前前景，`.content_color(color)` 可覆盖内容颜色。颜色通过 GPUI 文本样式传递给子元素，包括未明确设置颜色的 Material 文字和图标。
 
-通过 `.shape(CornerShape)` 设置逻辑方向圆角，或通过 `.polygon_shape(...)` 传入任意 `MaterialShape`、`PolygonRole`、自定义 `ShapePolygon` 或 `ShapeMorph` 采样轮廓。`.shape_fit(ShapeFit)` 可选保持宽高比的 `Contain`（多边形默认）或拉伸填充的 `Stretch`。通过 `.border(SurfaceBorder { width, color })` 设置以逻辑像素表示的描边。背景、外框和反馈使用这些设置。其他 GPUI Styled 布局与绘制接口仍可使用。GPUI 使用矩形内容区域裁剪溢出的子元素；在纯色背景上可传入 `.shape_clip_backdrop(color)`，以 EvenOdd 外部遮罩将溢出子元素视觉裁剪到形状轮廓内。`.tonal_elevation(Elevation)` 为使用主题 Surface 角色的背景着色，`.shadow_elevation(Elevation)` 独立设置阴影。
+通过 `.shape(CornerShape)` 设置逻辑方向圆角，或通过 `.polygon_shape(...)` 传入任意 `MaterialShape`、`PolygonRole`、自定义 `ShapePolygon` 或 `ShapeMorph` 采样轮廓（可配 `.shape_rotation(radians)`）。`.shape_fit(ShapeFit)` 可选保持宽高比的 `Contain`（多边形默认）或拉伸填充的 `Stretch`。对于独立徽标或装饰性形状衬底，可使用 `MaterialShapeView::new(shape)`（或 `MaterialShapeView::animated(id, shape)`），支持 `.size(...)`、`.container_role(...)` / `.container_color(...)`、`.border(...)` / `.border_role(...)`、`.rotation_degrees(...)`、`.rotate_period(Duration)`、`.breathing(amplitude, period)` 与居中子元素，动效自动遵循减少动态效果与视口可见性。通过 `.border(SurfaceBorder { width, color })` 设置以逻辑像素表示的描边。背景、外框和反馈使用这些设置。其他 GPUI Styled 布局与绘制接口仍可使用。GPUI 使用矩形内容区域裁剪溢出的子元素；在纯色背景上可传入 `.shape_clip_backdrop(color)`，以 EvenOdd 外部遮罩将溢出子元素视觉裁剪到形状轮廓内。`.tonal_elevation(Elevation)` 为使用主题 Surface 角色的背景着色，`.shadow_elevation(Elevation)` 独立设置阴影。
 
 交互表面显示 Material 状态层、有边界的涟漪和键盘焦点环。`.feedback(SurfaceFeedback)` 配置单个表面的效果和颜色。多边形表面默认启用形状感知指针命中检测，使指针悬停、按下和点击忽略形状轮廓外的区域；可通过 `.shape_hit_test(bool)` 为任意表面配置该行为。键盘与无障碍激活不受影响。通过 `.interaction_source(&source)` 观察悬停、按下、键盘焦点和禁用状态，`.track_focus(&focus)` 接入调用方持有的焦点句柄。减少动态效果设置使用静态按下反馈。
 
@@ -472,11 +472,11 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ## 可选组件
 
-核心组件默认通过 `full` 全部启用。在 `gpui-material` 上关闭默认特性并启用 `display`（或在 `gpui-material-components` 上关闭默认特性），仅编译轻量展示核心（`Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`Skeleton`、`Badge`、`Divider`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt` 及 `init_components`）和所选分组；在 `gpui-material` 上仅启用 `carousel`、`rich-text` 或 `window-chrome` 时完全不编译 `gpui-material-components` 及其内嵌 SVG：
+核心组件默认通过 `full` 全部启用。在 `gpui-material` 上关闭默认特性并启用 `display`（或在 `gpui-material-components` 上关闭默认特性），仅编译轻量展示核心（`Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt` 及 `init_components`）和所选分组；在 `gpui-material` 上仅启用 `carousel`、`rich-text` 或 `window-chrome` 时完全不编译 `gpui-material-components` 及其内嵌 SVG：
 
 | 核心特性 | 组件 | 隐含分组 |
 | --- | --- | --- |
-| `display` | `Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`Skeleton`、`Badge`、`Divider`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt`、`init_components` | — |
+| `display` | `Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt`、`init_components` | — |
 | `actions` | `Button`、`ToggleButton`、`IconButton`、`IconToggleButton`、`Fab`、`ExtendedFab` 及控件样式 | `display` |
 | `selection` | `Checkbox`、`Radio`、`RadioGroup`、`Switch`、`Chip`、`ChipGroup`、`Slider` | `display` |
 | `inputs` | `TextField`、`TextFieldState`、`TextAreaState`、`ExposedDropdown`、`ExposedDropdownState` | `display`、`actions` |

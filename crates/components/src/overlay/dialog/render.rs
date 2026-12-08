@@ -230,8 +230,17 @@ fn build_structured_parts(
         )
     });
     let supporting = description.map(|description| {
+        let non_blank = !description.trim().is_empty();
         super::super::text_style(
-            div().id("description").role(Role::Label).child(description),
+            div()
+                .id("description")
+                .test_support()
+                .when(non_blank, |el| {
+                    el.role(Role::Label)
+                        .aria_value(description.clone())
+                        .aria_label(description.clone())
+                })
+                .child(description),
             TypeRole::BodyMedium,
             1.,
             window,

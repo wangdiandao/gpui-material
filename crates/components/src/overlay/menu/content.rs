@@ -329,9 +329,17 @@ impl ActiveRows<'_> {
                         .into_any_element();
                 }
                 if matches!(item.kind, Kind::Heading) {
-                    return menu_heading(item.slots.label(item.label), self.paint, palette)
+                    let label = item.label;
+                    let non_blank = !label.trim().is_empty();
+                    return menu_heading(item.slots.label(label.clone()), self.paint, palette)
                         .id(item.id)
-                        .role(Role::Label)
+                        .test_support()
+                        .when(non_blank, |heading| {
+                            heading
+                                .role(Role::Label)
+                                .aria_value(label.clone())
+                                .aria_label(label)
+                        })
                         .into_any_element();
                 }
                 if matches!(item.kind, Kind::Divider) {

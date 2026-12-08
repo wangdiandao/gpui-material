@@ -63,6 +63,7 @@ pub(super) fn build_handle(
                 travel,
                 *expanded,
                 change.clone(),
+                handle_label,
                 tint,
                 open,
                 window,

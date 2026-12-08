@@ -1,9 +1,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement,
-    Styled, Window, anchored, div, prelude::FluentBuilder, px,
+    AnyElement, App, Element, ElementId, Entity, FocusHandle, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString, Size,
+    StatefulInteractiveElement, Styled, Window, anchored, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{FocusTrapElement as _, TestSupportExt as _, actions::Cancel};
 use gpui_material_foundation::{
@@ -90,7 +90,7 @@ fn configure_retained_bottom(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_modal<E: StatefulInteractiveElement + ParentElement + IntoElement>(
+fn render_modal<E: StatefulInteractiveElement + ParentElement + Styled + Element + 'static>(
     id: ElementId,
     panel: E,
     dialog: &Entity<DialogState>,
@@ -112,6 +112,17 @@ fn render_modal<E: StatefulInteractiveElement + ParentElement + IntoElement>(
         .when_some(scrim_color, Scrim::color);
     if let Some(session) = session.filter(|_| open) {
         let outside = session.clone();
+        // Track modal focus on the Role::Dialog panel itself so initial focus
+        // lands on an exposed accessibility node instead of a roleless host.
+        let panel = panel
+            .key_context("Sheet")
+            .focus_trap(id.clone(), &focus)
+            .on_action(move |_: &Cancel, window, cx| {
+                cx.stop_propagation();
+                if properties.dismiss_on_escape {
+                    session.dismiss(DialogCloseReason::Escape, window, cx);
+                }
+            });
         // Scope host and focus trap IDs to this sheet, including when nested
         // sheets render as siblings, and mount strictly within `viewport`.
         gpui::deferred(
@@ -125,15 +136,6 @@ fn render_modal<E: StatefulInteractiveElement + ParentElement + IntoElement>(
                         .left_0()
                         .w(viewport.size.width)
                         .h(viewport.size.height)
-                        .key_context("Sheet")
-                        .track_focus(&focus)
-                        .focus_trap("sheet", &focus)
-                        .on_action(move |_: &Cancel, window, cx| {
-                            cx.stop_propagation();
-                            if properties.dismiss_on_escape {
-                                session.dismiss(DialogCloseReason::Escape, window, cx);
-                            }
-                        })
                         .child(ThemeScope::inherit(
                             modal_backdrop(scrim, move |window, cx| {
                                 if properties.dismiss_on_outside_click {
@@ -423,6 +425,7 @@ impl RenderOnce for Sheet {
             })
             .when(standard_presence && !open, |panel| {
                 panel
+                    .role(Role::Group)
                     .capture_key_down(|_, _, cx| cx.stop_propagation())
                     .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
             })

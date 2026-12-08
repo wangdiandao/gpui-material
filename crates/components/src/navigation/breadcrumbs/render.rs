@@ -121,6 +121,7 @@ impl BreadcrumbsLayout {
                 .id(elem_id)
                 .test_support()
                 .role(Role::Label)
+                .aria_value(current_aria.clone())
                 .aria_label(current_aria)
                 .h(ROW_MIN_HEIGHT)
                 .px(px(6.))

@@ -191,6 +191,7 @@ impl RenderOnce for EmptyView {
                 .into_any_element(),
         });
 
+        let title_non_blank = !self.title.trim().is_empty();
         let title = wrapped_text(
             self.title.clone(),
             self.title_role.style(TypographyEmphasis::Baseline),
@@ -203,32 +204,41 @@ impl RenderOnce for EmptyView {
         .text_center()
         .id((self.id.clone(), "title"))
         .test_support()
-        .role(Role::Label)
-        .aria_value(self.title.clone())
-        .aria_label(self.title);
+        .when(title_non_blank, |title| {
+            title
+                .role(Role::Label)
+                .aria_value(self.title.clone())
+                .aria_label(self.title)
+        });
 
         let supporting_slot = self.supporting.map(|slot| match slot {
-            SupportingSlot::Text(text) => div()
-                .w_full()
-                .mt(px(8.))
-                .child(
-                    wrapped_text(
-                        text.clone(),
-                        TypeRole::BodyMedium.style(TypographyEmphasis::Baseline),
-                        1.,
-                        on_surface_variant,
-                        window,
-                        cx,
-                    )
+            SupportingSlot::Text(text) => {
+                let non_blank = !text.trim().is_empty();
+                div()
                     .w_full()
-                    .text_center()
-                    .id((self.id.clone(), "supporting"))
-                    .test_support()
-                    .role(Role::Label)
-                    .aria_value(text.clone())
-                    .aria_label(text),
-                )
-                .into_any_element(),
+                    .mt(px(8.))
+                    .child(
+                        wrapped_text(
+                            text.clone(),
+                            TypeRole::BodyMedium.style(TypographyEmphasis::Baseline),
+                            1.,
+                            on_surface_variant,
+                            window,
+                            cx,
+                        )
+                        .w_full()
+                        .text_center()
+                        .id((self.id.clone(), "supporting"))
+                        .test_support()
+                        .when(non_blank, |supporting| {
+                            supporting
+                                .role(Role::Label)
+                                .aria_value(text.clone())
+                                .aria_label(text)
+                        }),
+                    )
+                    .into_any_element()
+            }
             SupportingSlot::Custom(element) => div()
                 .id((self.id.clone(), "supporting"))
                 .test_support()

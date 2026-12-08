@@ -198,6 +198,7 @@ impl BottomHandle {
         travel: Pixels,
         expanded: bool,
         change: Change,
+        label: SharedString,
         tint: Hsla,
         open: bool,
         window: &mut Window,
@@ -248,6 +249,8 @@ impl BottomHandle {
         div()
             .id("drag-handle")
             .test_support()
+            .role(Role::Button)
+            .aria_label(label)
             .track_focus(&focus)
             .tab_stop(false)
             .w_full()

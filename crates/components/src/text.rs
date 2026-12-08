@@ -463,11 +463,14 @@ impl RenderOnce for Text {
             )
         };
         if let Some(id) = self.id {
+            let non_blank = !self.value.trim().is_empty();
             text.id(id)
                 .test_support()
-                .role(Role::Label)
-                .aria_value(self.value.clone())
-                .aria_label(self.value)
+                .when(non_blank, |text| {
+                    text.role(Role::Label)
+                        .aria_value(self.value.clone())
+                        .aria_label(self.value)
+                })
                 .into_any_element()
         } else if self.value.trim().is_empty() {
             // Avoid emitting empty unnamed statictext nodes in platform accessibility trees.

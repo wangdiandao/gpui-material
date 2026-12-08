@@ -344,10 +344,14 @@ impl RenderOnce for Badge {
             }
         };
         let mark = if let Some((id, label)) = self.accessible_label {
+            let non_blank = !label.trim().is_empty();
             mark.id(id)
                 .test_support()
-                .role(Role::Label)
-                .aria_label(label)
+                .when(non_blank, |mark| {
+                    mark.role(Role::Label)
+                        .aria_value(label.clone())
+                        .aria_label(label)
+                })
                 .into_any_element()
         } else {
             mark.into_any_element()

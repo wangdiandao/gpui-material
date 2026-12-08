@@ -1,5 +1,5 @@
 use gpui::{
-    App, Div, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
+    App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
@@ -190,6 +190,7 @@ impl RenderOnce for AppBar {
                             },
                         ))
                         .children(self.title.render(
+                            ElementId::from((self.id.clone(), "title")),
                             expanded_heading,
                             title_role,
                             heading_style,
@@ -197,6 +198,7 @@ impl RenderOnce for AppBar {
                             cx,
                         ))
                         .children(self.subtitle.render(
+                            ElementId::from((self.id.clone(), "subtitle")),
                             expanded_heading,
                             subtitle_role,
                             HeadingStyle {
@@ -260,7 +262,7 @@ impl RenderOnce for AppBar {
             .id(self.id)
             .test_support()
             .role(Role::Toolbar)
-            .aria_label(label)
+            .when(!label.trim().is_empty(), |bar| bar.aria_label(label))
             .w_full()
             .flex_none()
             .flex()

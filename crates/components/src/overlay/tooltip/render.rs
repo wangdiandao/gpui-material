@@ -277,7 +277,15 @@ impl RenderOnce for Tooltip {
         let theme = current_material_theme(window, cx);
         let direction = theme.layout.direction;
         let style = self.appearance.resolve(self.rich, viewport, motion, &theme);
-        let view = tooltip_surface(&mut self, open || label, style, motion, window, cx);
+        let view = tooltip_surface(
+            &mut self,
+            open || label,
+            open && !label,
+            style,
+            motion,
+            window,
+            cx,
+        );
         let margin = self.appearance.margin(viewport);
         let view = if label {
             // The overlay owns the accessible text for its decorative children.

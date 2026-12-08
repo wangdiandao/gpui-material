@@ -9,8 +9,8 @@ use gpui::{
 use gpui_base::test_support::find;
 use gpui_material::{
     ButtonColors, ButtonSegmentStyle, ButtonVariant, ControlBorder, ControlElevations,
-    ControlShapes, Icon, IconName, InteractionSource, LogicalEdges, MaterialRoot, MenuItem,
-    SplitButton,
+    ControlShapes, Icon, IconName, InteractionSource, LogicalEdges, MaterialRoot, MenuColor,
+    MenuItem, MenuSurfaceStyle, SplitButton,
     foundation::{color, set_window_material_theme, window_material_theme},
     theme::{ColorRole, CornerShape, Direction, Elevation},
 };
@@ -594,4 +594,142 @@ fn split_button_tone_overrides_apply_per_segment(cx: &mut TestAppContext) {
         }
     })
     .unwrap();
+}
+
+#[gpui::test]
+fn split_button_menu_appearance_and_color_apply_to_opened_menu(cx: &mut TestAppContext) {
+    struct StyledMenuSplit {
+        appearance: MenuSurfaceStyle,
+        color: MenuColor,
+    }
+
+    impl Render for StyledMenuSplit {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().p_4().child(
+                SplitButton::new(
+                    "styled-menu-split",
+                    "Send",
+                    "More send options",
+                    [
+                        MenuItem::new("split-menu-item", "Schedule send"),
+                        MenuItem::new("split-menu-selected", "Send immediately").selected(true),
+                    ],
+                )
+                .menu_appearance(self.appearance)
+                .menu_color(self.color),
+            )
+        }
+    }
+
+    let (handle, view) = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        let view = cx.new(|_| StyledMenuSplit {
+            appearance: MenuSurfaceStyle::expressive(),
+            color: MenuColor::Standard,
+        });
+        let handle = MaterialRoot::open_window(Default::default(), cx, |_, _| view.clone())
+            .unwrap()
+            .into();
+        (handle, view)
+    });
+    cx.update_window(handle, |_, window, _| window.activate_window())
+        .unwrap();
+    draw(cx, handle);
+
+    let open_menu = |cx: &mut TestAppContext| {
+        cx.update_window(handle, |_, window, cx| {
+            let trailing = find(window, &[], &id("styled-menu-split", "secondary")).unwrap();
+            let center = trailing.bounds().center();
+            pointer_down(window, cx, center);
+            pointer_up(window, cx, center);
+        })
+        .unwrap();
+        draw(cx, handle);
+        draw(cx, handle);
+    };
+
+    let close_menu = |cx: &mut TestAppContext| {
+        cx.update_window(handle, |_, window, cx| key(window, cx, "escape"))
+            .unwrap();
+        draw(cx, handle);
+    };
+
+    let assert_menu_paint = |cx: &mut TestAppContext,
+                             surface_role: ColorRole,
+                             radius_dp: f32,
+                             selected_role: ColorRole| {
+        cx.update_window(handle, |_, window, cx| {
+            let menu = find(window, &[], &"menu".into()).expect("opened split button menu");
+            let selected_row =
+                find(window, &[], &"split-menu-selected".into()).expect("selected menu item");
+            let quads = crate::painted_quads(window);
+            let theme = window_material_theme(window, cx);
+            let scale = window.scale_factor();
+            let expected_surface = color(theme.colors.color(surface_role));
+            let expected_radius = px(radius_dp).scale(scale);
+            let menu_bounds = menu.bounds().scale(scale);
+            assert!(
+                quads.iter().any(|quad| {
+                    menu_bounds.contains(&quad.bounds.center())
+                        && quad.background.as_solid() == Some(expected_surface)
+                        && quad.corner_radii.top_left == expected_radius
+                        && quad.corner_radii.top_right == expected_radius
+                        && quad.corner_radii.bottom_right == expected_radius
+                        && quad.corner_radii.bottom_left == expected_radius
+                }),
+                "expected menu surface with {surface_role:?} and {radius_dp}dp corners"
+            );
+            let expected_selected = color(theme.colors.color(selected_role));
+            let selected_bounds = selected_row.bounds().scale(scale);
+            assert!(
+                quads.iter().any(|quad| {
+                    selected_bounds.contains(&quad.bounds.center())
+                        && quad.background.as_solid() == Some(expected_selected)
+                }),
+                "expected selected row fill {selected_role:?}"
+            );
+        })
+        .unwrap();
+    };
+
+    // Expressive appearance preset with standard menu palette.
+    open_menu(cx);
+    assert_menu_paint(
+        cx,
+        ColorRole::SurfaceContainerHigh,
+        16.,
+        ColorRole::SecondaryContainer,
+    );
+    close_menu(cx);
+
+    // Default surface appearance with Vibrant menu color preset.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.appearance = MenuSurfaceStyle::default();
+            this.color = MenuColor::Vibrant;
+            cx.notify();
+        });
+    });
+    draw(cx, handle);
+    open_menu(cx);
+    assert_menu_paint(cx, ColorRole::TertiaryContainer, 4., ColorRole::Tertiary);
+    close_menu(cx);
+
+    // Combined expressive surface preset and Vibrant menu color preset.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.appearance = MenuSurfaceStyle::expressive();
+            this.color = MenuColor::Vibrant;
+            cx.notify();
+        });
+    });
+    draw(cx, handle);
+    open_menu(cx);
+    assert_menu_paint(
+        cx,
+        ColorRole::SurfaceContainerHigh,
+        16.,
+        ColorRole::Tertiary,
+    );
 }

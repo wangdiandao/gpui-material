@@ -3,9 +3,9 @@ use gpui::Pixels;
 use gpui::{Bounds, Div, Hsla, Point, Styled, div, point, px};
 #[cfg(any(feature = "inputs", feature = "feedback"))]
 use gpui_material_foundation::{OverlayMotion, color, elevation_shadows, resolve_edges};
-use gpui_material_theme::{ColorRole, CornerShape, Elevation, LogicalEdges};
+use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Elevation, LogicalEdges};
 #[cfg(any(feature = "inputs", feature = "feedback"))]
-use gpui_material_theme::{CornerRole, Direction, MaterialTheme};
+use gpui_material_theme::{Direction, MaterialTheme};
 
 #[cfg(any(feature = "inputs", feature = "feedback"))]
 pub(crate) fn menu_pivot(menu: Bounds<Pixels>, anchor: Bounds<Pixels>) -> Point<f32> {
@@ -52,6 +52,20 @@ pub struct MenuSurfaceStyle {
     pub padding: Option<LogicalEdges>,
     /// Vertical gap between child items or groups. Defaults to `0 px` for menus and `2 px` for groups.
     pub spacing: Option<Pixels>,
+}
+
+impl MenuSurfaceStyle {
+    /// Material 3 Expressive menu surface preset with [`CornerRole::Large`] (`16 dp`) corners,
+    /// [`ColorRole::SurfaceContainerHigh`] container fill, and [`Elevation::Level3`] (`6 dp`)
+    /// drop shadow.
+    pub fn expressive() -> Self {
+        Self {
+            shape: Some(CornerRole::Large.shape()),
+            container: Some(ColorRole::SurfaceContainerHigh),
+            shadow_elevation: Some(Elevation::Level3),
+            ..Self::default()
+        }
+    }
 }
 
 #[cfg(feature = "inputs")]
@@ -261,5 +275,35 @@ impl Paint<'_> {
                 .padding
                 .unwrap_or_else(|| LogicalEdges::symmetric(0., if group { 4. } else { 8. })),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_surface_style_default_remains_unset() {
+        let style = MenuSurfaceStyle::default();
+        assert_eq!(style.shape, None);
+        assert_eq!(style.container, None);
+        assert_eq!(style.border, None);
+        assert_eq!(style.tonal_elevation, Elevation::Level0);
+        assert_eq!(style.shadow_elevation, None);
+        assert_eq!(style.padding, None);
+        assert_eq!(style.spacing, None);
+    }
+
+    #[test]
+    fn menu_surface_style_expressive_uses_m3_expressive_tokens() {
+        let style = MenuSurfaceStyle::expressive();
+        assert_eq!(style.shape, Some(CornerRole::Large.shape()));
+        assert_eq!(style.shape, Some(CornerShape::Radii([16., 16., 16., 16.])));
+        assert_eq!(style.container, Some(ColorRole::SurfaceContainerHigh));
+        assert_eq!(style.shadow_elevation, Some(Elevation::Level3));
+        assert_eq!(style.border, None);
+        assert_eq!(style.tonal_elevation, Elevation::Level0);
+        assert_eq!(style.padding, None);
+        assert_eq!(style.spacing, None);
     }
 }

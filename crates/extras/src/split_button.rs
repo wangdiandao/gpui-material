@@ -6,7 +6,8 @@ use gpui::{
     Window, div, prelude::FluentBuilder, px,
 };
 use gpui_material_components::{
-    ButtonVariant, ControlSize, Icon, IconName, Menu, MenuItem, SemanticTone,
+    ButtonVariant, ControlSize, Icon, IconName, Menu, MenuColor, MenuItem, MenuSurfaceStyle,
+    SemanticTone,
     button_composition::{ButtonPart, Segment, label_width, split_trailing_size},
 };
 use gpui_material_foundation::{InteractionSource, current_material_theme};
@@ -66,6 +67,8 @@ pub struct SplitButton {
     leading_style: Part,
     trailing_style: Part,
     trailing_action: TrailingAction,
+    menu_appearance: MenuSurfaceStyle,
+    menu_color: MenuColor,
     size: ControlSize,
     variant: ButtonVariant,
     leading_tone: SemanticTone,
@@ -96,6 +99,8 @@ impl SplitButton {
             leading_style: Part::default(),
             trailing_style: Part::default(),
             trailing_action: TrailingAction::Menu(menu.into_iter().collect()),
+            menu_appearance: MenuSurfaceStyle::default(),
+            menu_color: MenuColor::Standard,
             size: ControlSize::default(),
             variant: ButtonVariant::default(),
             leading_tone: SemanticTone::Default,
@@ -164,6 +169,18 @@ impl SplitButton {
     /// Alias for [`Self::trailing_disabled`] when the trailing segment opens a menu.
     pub fn menu_disabled(self, disabled: bool) -> Self {
         self.trailing_disabled(disabled)
+    }
+
+    /// Applies surface styling overrides to the trailing dropdown [`Menu`].
+    pub fn menu_appearance(mut self, appearance: MenuSurfaceStyle) -> Self {
+        self.menu_appearance = appearance;
+        self
+    }
+
+    /// Sets the semantic color preset for the trailing dropdown [`Menu`].
+    pub fn menu_color(mut self, color: MenuColor) -> Self {
+        self.menu_color = color;
+        self
     }
 
     /// Disables the trailing segment (menu trigger, command, or toggle) when `true`.
@@ -346,6 +363,8 @@ impl RenderOnce for SplitButton {
                         })
                         .into_any_element()
                 })
+                .color(self.menu_color)
+                .appearance(self.menu_appearance)
                 .into_any_element()
             }
             TrailingAction::Invoke(command) => trailing(false)
@@ -405,5 +424,25 @@ mod tests {
         assert_eq!(button.accessible_label.as_deref(), Some("Send actions"));
         assert_eq!(button.leading_style.style, leading);
         assert_eq!(button.trailing_style.style, trailing);
+        assert_eq!(button.menu_color, MenuColor::Standard);
+        assert_eq!(button.menu_appearance.shape, None);
+        assert_eq!(button.menu_appearance.container, None);
+        assert_eq!(button.menu_appearance.shadow_elevation, None);
+    }
+
+    #[test]
+    fn split_button_sets_menu_appearance_and_color_overrides() {
+        let appearance = MenuSurfaceStyle::expressive();
+        let button = SplitButton::new("send", "Send", "More send options", [])
+            .menu_appearance(appearance)
+            .menu_color(MenuColor::Vibrant);
+
+        assert_eq!(button.menu_color, MenuColor::Vibrant);
+        assert_eq!(button.menu_appearance.shape, appearance.shape);
+        assert_eq!(button.menu_appearance.container, appearance.container);
+        assert_eq!(
+            button.menu_appearance.shadow_elevation,
+            appearance.shadow_elevation
+        );
     }
 }

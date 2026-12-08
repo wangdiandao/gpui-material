@@ -925,3 +925,131 @@ fn removable_chip_invokes_on_remove_on_backspace_and_delete_when_focused(cx: &mu
         assert_eq!(view.read(cx).disabled_removed, 0);
     });
 }
+
+#[gpui::test]
+fn tonal_chips_paint_resting_surface_fill_and_borderless_outline_across_all_variants(
+    cx: &mut TestAppContext,
+) {
+    use gpui_material::SemanticTone;
+
+    struct TonalShowcase;
+
+    impl Render for TonalShowcase {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_2()
+                .p_4()
+                .child(Chip::assist("tonal-assist", "Tonal assist").tonal(true))
+                .child(Chip::filter("tonal-filter", "Tonal filter").tonal(true))
+                .child(Chip::input("tonal-input", "Tonal input").tonal(true))
+                .child(Chip::suggestion("tonal-suggestion", "Tonal suggestion").tonal(true))
+                .child(
+                    Chip::assist("tonal-disabled", "Disabled tonal")
+                        .tonal(true)
+                        .disabled(true),
+                )
+                .child(
+                    Chip::filter("tonal-danger", "Tonal danger")
+                        .tonal(true)
+                        .tone(SemanticTone::Danger),
+                )
+                .child(Chip::filter("flat-filter", "Flat filter").tonal(false))
+                .child(
+                    Chip::suggestion("tonal-overridden", "Overridden tonal")
+                        .tonal(true)
+                        .colors(ChipColors {
+                            enabled: ChipStateColors {
+                                container: Some(rgb(0x446688).into()),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        })
+                        .border(ControlBorder {
+                            width: px(2.),
+                            color: rgb(0x885522).into(),
+                        }),
+                )
+        }
+    }
+
+    cx.update(|cx| {
+        MaterialRoot::init(MaterialTheme::default(), cx);
+        cx.set_reduce_motion(true);
+    });
+    let (_, cx) = cx.add_window_view(|window, _| {
+        window.activate_window();
+        TonalShowcase
+    });
+    draw(cx);
+
+    cx.update(|window, cx| {
+        let theme = window_material_theme(window, cx);
+        let surface_high = color(theme.colors.color(ColorRole::SurfaceContainerHigh));
+        let disabled_fill = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.12);
+        let danger_fill = color(theme.colors.color(ColorRole::ErrorContainer)).opacity(0.35);
+        let outline_color = color(theme.colors.color(ColorRole::OutlineVariant));
+        let scale = window.scale_factor();
+        let quads = crate::painted_quads(window);
+
+        let chip_quad = |id: &'static str| {
+            let bounds = find(window, &[], &action(id, "activate"))
+                .unwrap_or_else(|| panic!("missing chip {id}"))
+                .bounds()
+                .scale(scale);
+            quads
+                .iter()
+                .find(|quad| quad.bounds.intersects(&bounds))
+                .copied()
+                .unwrap_or_else(|| panic!("missing painted quad for chip {id}"))
+        };
+
+        for id in [
+            "tonal-assist",
+            "tonal-filter",
+            "tonal-input",
+            "tonal-suggestion",
+        ] {
+            let quad = chip_quad(id);
+            assert_eq!(
+                quad.background.as_solid(),
+                Some(surface_high),
+                "{id} must paint non-transparent SurfaceContainerHigh resting fill"
+            );
+            assert_eq!(
+                quad.border_widths.top,
+                px(0.).scale(scale),
+                "{id} must default to 0px border width"
+            );
+            assert_eq!(
+                quad.corner_radii.top_left,
+                px(12.).scale(scale),
+                "{id} must use CornerRole::Medium (12dp) corners"
+            );
+        }
+
+        let disabled_quad = chip_quad("tonal-disabled");
+        assert_eq!(disabled_quad.background.as_solid(), Some(disabled_fill));
+        assert_eq!(disabled_quad.border_widths.top, px(0.).scale(scale));
+
+        let danger_quad = chip_quad("tonal-danger");
+        assert_eq!(danger_quad.background.as_solid(), Some(danger_fill));
+        assert_eq!(danger_quad.border_widths.top, px(0.).scale(scale));
+
+        let flat_quad = chip_quad("flat-filter");
+        assert_eq!(flat_quad.background.as_solid().map(|c| c.a), Some(0.));
+        assert_eq!(flat_quad.border_widths.top, px(1.).scale(scale));
+        assert_eq!(flat_quad.border_color, outline_color);
+        assert_eq!(flat_quad.corner_radii.top_left, px(8.).scale(scale));
+
+        let overridden_quad = chip_quad("tonal-overridden");
+        assert_eq!(
+            overridden_quad.background.as_solid(),
+            Some(rgb(0x446688).into())
+        );
+        assert_eq!(overridden_quad.border_widths.top, px(2.).scale(scale));
+        assert_eq!(overridden_quad.border_color, rgb(0x885522).into());
+    });
+}

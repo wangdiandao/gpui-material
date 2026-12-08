@@ -63,6 +63,44 @@ fn chip_tone_roles(
     }
 }
 
+fn default_idle_container_role(
+    elevated: bool,
+    tonal: bool,
+    tone: SemanticTone,
+    selected_container: ColorRole,
+) -> (ColorRole, f32) {
+    if elevated {
+        (ColorRole::SurfaceContainerLow, 1.)
+    } else if tonal {
+        if tone == SemanticTone::Default {
+            (ColorRole::SurfaceContainerHigh, 1.)
+        } else {
+            (selected_container, 0.35)
+        }
+    } else {
+        (selected_container, 0.)
+    }
+}
+
+fn default_disabled_container_opacity(selected: bool, elevated: bool, tonal: bool) -> f32 {
+    if selected || elevated || tonal {
+        0.12
+    } else {
+        0.
+    }
+}
+
+fn resolve_border_width(
+    border: Option<ControlBorder>,
+    elevated: bool,
+    selected: bool,
+    tonal: bool,
+) -> Pixels {
+    border.map_or(px(f32::from(!elevated && !selected && !tonal)), |border| {
+        finite_length(border.width)
+    })
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct ChipPalette {
     pub(super) foreground: ColorRole,
@@ -120,10 +158,13 @@ pub(super) fn resolve_palette(
             }
         });
         let idle = chip_colors.enabled.container.unwrap_or_else(|| {
-            if elevated {
-                theme_color(SurfaceContainerLow)
+            let (role, opacity) =
+                default_idle_container_role(elevated, tonal, tone, roles.selected_container);
+            let pigment = theme_color(role);
+            if opacity < 1. {
+                pigment.opacity(opacity)
             } else {
-                theme_color(roles.selected_container).opacity(0.)
+                pigment
             }
         });
         let checked = chip_colors
@@ -169,9 +210,11 @@ pub(super) fn resolve_palette(
         0.
     };
     let container = if disabled {
-        colors
-            .container
-            .unwrap_or_else(|| on_surface.opacity(if selected || elevated { 0.12 } else { 0. }))
+        colors.container.unwrap_or_else(|| {
+            on_surface.opacity(default_disabled_container_opacity(
+                selected, elevated, tonal,
+            ))
+        })
     } else if selection == 0. {
         idle
     } else if selection == 1. {
@@ -179,9 +222,7 @@ pub(super) fn resolve_palette(
     } else {
         mix_color(idle, checked, selection)
     };
-    let border_width = border.map_or(px(f32::from(!elevated && !selected)), |border| {
-        finite_length(border.width)
-    });
+    let border_width = resolve_border_width(border, elevated, selected, tonal);
     ChipPalette {
         foreground,
         label,
@@ -221,7 +262,7 @@ pub(super) fn build_chip_style(
             CornerRole::Small
         },
         pressed_corner: CornerRole::Small,
-        selected_corner: if tonal {
+        selected_corner: if tonal && selectable {
             Some(CornerRole::Full)
         } else if selectable && shapes.checked.is_some() {
             Some(CornerRole::Small)
@@ -349,5 +390,278 @@ mod tests {
             assert_eq!(selected.trailing, on_container);
             assert_eq!(selected.selected_container, container);
         }
+    }
+
+    #[test]
+    fn tonal_resting_surface_border_disabled_and_style_defaults() {
+        use ColorRole::*;
+
+        // Tonal non-elevated default tone uses SurfaceContainerHigh with 0px border.
+        assert_eq!(
+            default_idle_container_role(false, true, SemanticTone::Default, SecondaryContainer),
+            (SurfaceContainerHigh, 1.)
+        );
+        assert_eq!(resolve_border_width(None, false, false, true), px(0.));
+        assert_eq!(default_disabled_container_opacity(false, false, true), 0.12);
+
+        // Tonal non-elevated semantic tones use a 35% tint of their semantic container.
+        for (tone, container) in [
+            (SemanticTone::Danger, ErrorContainer),
+            (SemanticTone::Success, SuccessContainer),
+            (SemanticTone::Warning, WarningContainer),
+            (SemanticTone::Info, InfoContainer),
+        ] {
+            assert_eq!(
+                default_idle_container_role(false, true, tone, container),
+                (container, 0.35)
+            );
+        }
+
+        // Non-tonal flat chips keep transparent container, 0 disabled fill, and 1px outline.
+        assert_eq!(
+            default_idle_container_role(false, false, SemanticTone::Default, SecondaryContainer),
+            (SecondaryContainer, 0.)
+        );
+        assert_eq!(resolve_border_width(None, false, false, false), px(1.));
+        assert_eq!(default_disabled_container_opacity(false, false, false), 0.);
+
+        // Elevated chips keep SurfaceContainerLow and 0px border regardless of tonal.
+        for tonal in [false, true] {
+            assert_eq!(
+                default_idle_container_role(true, tonal, SemanticTone::Default, SecondaryContainer),
+                (SurfaceContainerLow, 1.)
+            );
+            assert_eq!(resolve_border_width(None, true, false, tonal), px(0.));
+            assert_eq!(default_disabled_container_opacity(false, true, tonal), 0.12);
+        }
+
+        // Explicit ControlBorder overrides tonal, elevated, and selected borderless defaults.
+        let custom = Some(ControlBorder {
+            width: px(2.),
+            color: gpui::rgb(0x112233).into(),
+        });
+        assert_eq!(resolve_border_width(custom, false, false, true), px(2.));
+        assert_eq!(resolve_border_width(custom, true, false, true), px(2.));
+        assert_eq!(resolve_border_width(custom, false, true, true), px(2.));
+
+        // Tonal corner defaults apply across all four ChipVariant values.
+        for (variant, selectable) in [
+            (ChipVariant::Assist, false),
+            (ChipVariant::Filter, true),
+            (ChipVariant::Input, true),
+            (ChipVariant::Suggestion, false),
+        ] {
+            let tonal_style = build_chip_style(
+                variant,
+                selectable,
+                false,
+                true,
+                false,
+                ControlShapes::default(),
+                OnSurface,
+            );
+            assert_eq!(tonal_style.corner, CornerRole::Medium);
+            assert_eq!(
+                tonal_style.selected_corner,
+                selectable.then_some(CornerRole::Full)
+            );
+
+            let flat_style = build_chip_style(
+                variant,
+                selectable,
+                false,
+                false,
+                false,
+                ControlShapes::default(),
+                OnSurface,
+            );
+            assert_eq!(flat_style.corner, CornerRole::Small);
+            assert_eq!(flat_style.selected_corner, None);
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn resolve_palette_applies_tonal_surface_borderless_defaults_and_overrides(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::{cell::Cell, rc::Rc};
+
+        use crate::chip::ChipStateColors;
+        use gpui::{Render, div, rgb};
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        struct PaletteProbe(Rc<Cell<bool>>);
+
+        impl Render for PaletteProbe {
+            fn render(
+                &mut self,
+                window: &mut Window,
+                cx: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                let theme = current_material_theme(window, cx);
+                let surface_high = color(theme.colors.color(ColorRole::SurfaceContainerHigh));
+                let surface_low = color(theme.colors.color(ColorRole::SurfaceContainerLow));
+                let on_surface_disabled =
+                    color(theme.colors.color(ColorRole::OnSurface)).opacity(0.12);
+                let danger_resting =
+                    color(theme.colors.color(ColorRole::ErrorContainer)).opacity(0.35);
+
+                // All four ChipVariant values honor tonal resting fill and 0px border.
+                for (ix, variant) in [
+                    ChipVariant::Assist,
+                    ChipVariant::Filter,
+                    ChipVariant::Input,
+                    ChipVariant::Suggestion,
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let selectable = matches!(variant, ChipVariant::Filter | ChipVariant::Input);
+                    let id = ElementId::from(("tonal-variant", ix));
+                    let palette = resolve_palette(
+                        &id,
+                        variant,
+                        selectable,
+                        false,
+                        true,
+                        SemanticTone::Default,
+                        false,
+                        false,
+                        ChipColors::default(),
+                        None,
+                        window,
+                        cx,
+                    );
+                    assert!(
+                        palette.container.a > 0.,
+                        "{variant:?} tonal chip must have non-transparent resting container"
+                    );
+                    assert_eq!(palette.container, surface_high);
+                    assert_eq!(palette.border_width, px(0.));
+
+                    // Disabled tonal chip gets OnSurface 12% fill and 0px border.
+                    let disabled_id = ElementId::from(("tonal-disabled", ix));
+                    let disabled_palette = resolve_palette(
+                        &disabled_id,
+                        variant,
+                        selectable,
+                        false,
+                        true,
+                        SemanticTone::Default,
+                        false,
+                        true,
+                        ChipColors::default(),
+                        None,
+                        window,
+                        cx,
+                    );
+                    assert_eq!(disabled_palette.container, on_surface_disabled);
+                    assert_eq!(disabled_palette.border_width, px(0.));
+
+                    // Non-tonal flat chip preserves transparent container and 1px border.
+                    let flat_id = ElementId::from(("flat-variant", ix));
+                    let flat_palette = resolve_palette(
+                        &flat_id,
+                        variant,
+                        selectable,
+                        false,
+                        false,
+                        SemanticTone::Default,
+                        false,
+                        false,
+                        ChipColors::default(),
+                        None,
+                        window,
+                        cx,
+                    );
+                    assert_eq!(flat_palette.container.a, 0.);
+                    assert_eq!(flat_palette.border_width, px(1.));
+                }
+
+                // Semantic tonal chip gets tinted resting container and 0px border.
+                let semantic_palette = resolve_palette(
+                    &ElementId::from("tonal-danger"),
+                    ChipVariant::Filter,
+                    true,
+                    false,
+                    true,
+                    SemanticTone::Danger,
+                    false,
+                    false,
+                    ChipColors::default(),
+                    None,
+                    window,
+                    cx,
+                );
+                assert_eq!(semantic_palette.container, danger_resting);
+                assert_eq!(semantic_palette.border_width, px(0.));
+
+                // Elevated tonal chip preserves SurfaceContainerLow fill and 0px border.
+                let elevated_palette = resolve_palette(
+                    &ElementId::from("tonal-elevated"),
+                    ChipVariant::Filter,
+                    true,
+                    false,
+                    true,
+                    SemanticTone::Default,
+                    true,
+                    false,
+                    ChipColors::default(),
+                    None,
+                    window,
+                    cx,
+                );
+                assert_eq!(elevated_palette.container, surface_low);
+                assert_eq!(elevated_palette.border_width, px(0.));
+
+                // Explicit .colors() and .border() override tonal defaults.
+                let custom_bg: Hsla = rgb(0x336699).into();
+                let custom_border_color: Hsla = rgb(0x994422).into();
+                let overridden = resolve_palette(
+                    &ElementId::from("tonal-override"),
+                    ChipVariant::Assist,
+                    false,
+                    false,
+                    true,
+                    SemanticTone::Default,
+                    false,
+                    false,
+                    ChipColors {
+                        enabled: ChipStateColors {
+                            container: Some(custom_bg),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                    Some(ControlBorder {
+                        width: px(2.),
+                        color: custom_border_color,
+                    }),
+                    window,
+                    cx,
+                );
+                assert_eq!(overridden.container, custom_bg);
+                assert_eq!(overridden.border_width, px(2.));
+                assert_eq!(overridden.border_color, custom_border_color);
+
+                self.0.set(true);
+                div()
+            }
+        }
+
+        let verified = Rc::new(Cell::new(false));
+        let flag = verified.clone();
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            cx.set_reduce_motion(true);
+        });
+        let (_, cx) = cx.add_window_view(move |_, _| PaletteProbe(flag));
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        assert!(verified.get());
     }
 }

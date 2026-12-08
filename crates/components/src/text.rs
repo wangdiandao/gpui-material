@@ -12,7 +12,8 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
-    ShapedText, color, current_material_theme, font_cache_revision, shape_text, wrapped_text,
+    ShapedText, color, current_material_theme, font_cache_revision, monospace_font_family,
+    shape_text_with_family, wrapped_text_with_family,
 };
 use gpui_material_theme::{
     ColorRole, Direction, TypeRole, TypeStyle, Typography, TypographyEmphasis,
@@ -27,6 +28,7 @@ struct EllipsisKey {
     width: Pixels,
     style: TypeStyle,
     typography: Typography,
+    font_family: Option<SharedString>,
     font_scale: f32,
     scale_factor: f32,
     font_revision: u64,
@@ -43,6 +45,7 @@ impl EllipsisKey {
         self.style.tracking.to_bits().hash(&mut hasher);
         self.style.weight.hash(&mut hasher);
         std::mem::discriminant(&self.style.typeface).hash(&mut hasher);
+        self.font_family.hash(&mut hasher);
         self.font_scale.to_bits().hash(&mut hasher);
         self.scale_factor.to_bits().hash(&mut hasher);
         self.font_revision.hash(&mut hasher);
@@ -100,11 +103,14 @@ pub struct Text {
     role: TypeRole,
     emphasis: TypographyEmphasis,
     font_scale: f32,
+    monospace: bool,
+    font_family: Option<SharedString>,
     color: Option<ColorRole>,
     color_override: Option<Hsla>,
     align: Option<TextAlign>,
     max_lines: Option<usize>,
     max_width: Option<gpui::Pixels>,
+    truncate_to_container: bool,
     wrap: bool,
 }
 
@@ -117,11 +123,14 @@ impl Text {
             role: TypeRole::BodyLarge,
             emphasis: TypographyEmphasis::Baseline,
             font_scale: 1.,
+            monospace: false,
+            font_family: None,
             color: None,
             color_override: None,
             align: None,
             max_lines: None,
             max_width: None,
+            truncate_to_container: false,
             wrap: false,
         }
     }
@@ -232,6 +241,27 @@ impl Text {
         self
     }
 
+    /// Switches to the resolved system monospace font family when `true`, while
+    /// preserving the active Material type role's size, line height, weight, tracking,
+    /// color, and fallback families.
+    ///
+    /// An explicit non-blank [`Self::font_family`] takes precedence over `.monospace(true)`.
+    pub fn monospace(mut self, monospace: bool) -> Self {
+        self.monospace = monospace;
+        self
+    }
+
+    /// Overrides the primary font family explicitly while preserving the active
+    /// Material type role's size, line height, weight, tracking, color, and fallbacks.
+    ///
+    /// Takes precedence over [`Self::monospace`] when non-blank; blank strings clear
+    /// the explicit override.
+    pub fn font_family(mut self, family: impl Into<SharedString>) -> Self {
+        let family = family.into();
+        self.font_family = (!family.trim().is_empty()).then_some(family);
+        self
+    }
+
     /// Resolves the text color from the window theme's semantic color role.
     pub fn color(mut self, role: ColorRole) -> Self {
         self.color = Some(role);
@@ -265,6 +295,20 @@ impl Text {
     /// Limits single-line text to `max_width` logical pixels, ellipsizing overflow and disabling wrapping.
     pub fn truncate(mut self, max_width: gpui::Pixels) -> Self {
         self.max_width = Some(max_width.max(px(0.)));
+        self.truncate_to_container = false;
+        self.wrap = false;
+        self
+    }
+
+    /// Enables container-aware single-line ellipsization constrained by the parent
+    /// container's laid-out width, disabling wrapping and clearing any fixed pixel cap.
+    ///
+    /// Unlike [`Self::truncate`], no hardcoded pixel width is needed: the text fills
+    /// its parent width flexibly (`w_full().min_w_0()`) and dynamically ellipsizes
+    /// whenever the shaped line exceeds the laid-out container bounds.
+    pub fn truncate_to_container(mut self) -> Self {
+        self.truncate_to_container = true;
+        self.max_width = None;
         self.wrap = false;
         self
     }
@@ -275,6 +319,7 @@ impl Text {
     pub fn wrap(mut self) -> Self {
         self.wrap = true;
         self.max_width = None;
+        self.truncate_to_container = false;
         self
     }
 }
@@ -287,12 +332,17 @@ impl RenderOnce for Text {
                 |role| color(current_material_theme(window, cx).colors.color(role)),
             )
         });
+        let family_override = self
+            .font_family
+            .filter(|family| !family.trim().is_empty())
+            .or_else(|| self.monospace.then(|| monospace_font_family(cx)));
         let text = if self.wrap {
-            wrapped_text(
+            wrapped_text_with_family(
                 self.value.clone(),
                 self.role.style(self.emphasis),
                 self.font_scale,
                 tint,
+                family_override.as_ref(),
                 window,
                 cx,
             )
@@ -306,8 +356,19 @@ impl RenderOnce for Text {
                 self.role.style(self.emphasis),
                 self.font_scale,
                 tint,
-                (self.max_width, 1., 1.),
-                self.align,
+                SingleLineOptions {
+                    width: if self.truncate_to_container {
+                        SingleLineWidth::Container
+                    } else {
+                        SingleLineWidth::Natural {
+                            max_width: self.max_width,
+                            expansion: 1.,
+                        }
+                    },
+                    opacity: 1.,
+                    align_override: self.align,
+                    family_override,
+                },
                 window,
                 cx,
             )
@@ -404,6 +465,22 @@ fn clean_line(value: SharedString) -> SharedString {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum SingleLineWidth {
+    Natural {
+        max_width: Option<Pixels>,
+        expansion: f32,
+    },
+    Container,
+}
+
+struct SingleLineOptions {
+    width: SingleLineWidth,
+    opacity: f32,
+    align_override: Option<TextAlign>,
+    family_override: Option<SharedString>,
+}
+
 pub(crate) fn shape_single_line(
     value: SharedString,
     style: TypeStyle,
@@ -412,44 +489,54 @@ pub(crate) fn shape_single_line(
     window: &Window,
     cx: &App,
 ) -> Option<(SharedString, ShapedText)> {
+    shape_single_line_with_family(value, style, font_scale, tint, None, window, cx)
+}
+
+fn shape_single_line_with_family(
+    value: SharedString,
+    style: TypeStyle,
+    font_scale: f32,
+    tint: Hsla,
+    family_override: Option<&SharedString>,
+    window: &Window,
+    cx: &App,
+) -> Option<(SharedString, ShapedText)> {
     let clean = clean_line(value);
     let theme = current_material_theme(window, cx);
-    let shaped = shape_text(
+    let shaped = shape_text_with_family(
         clean.clone(),
         style,
         &theme.typography,
         font_scale,
         tint,
+        family_override,
         window,
         cx,
     )?;
     Some((clean, shaped))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn single_line_aligned(
     value: SharedString,
     style: TypeStyle,
     font_scale: f32,
     tint: Hsla,
-    (max_width, expansion, opacity): (Option<Pixels>, f32, f32),
-    align_override: Option<TextAlign>,
+    options: SingleLineOptions,
     window: &Window,
     cx: &App,
 ) -> gpui::Div {
-    let Some(shaped) = shape_single_line(value, style, font_scale, tint, window, cx) else {
-        return div().min_w_0();
-    };
-    single_line_with_shaped_and_align(
-        shaped,
+    let Some(shaped) = shape_single_line_with_family(
+        value,
         style,
         font_scale,
         tint,
-        (max_width, expansion, opacity),
-        align_override,
+        options.family_override.as_ref(),
         window,
         cx,
-    )
+    ) else {
+        return div().min_w_0();
+    };
+    single_line_with_shaped_and_align(shaped, style, font_scale, tint, options, window, cx)
 }
 
 pub(crate) fn single_line(
@@ -466,8 +553,15 @@ pub(crate) fn single_line(
         style,
         font_scale,
         tint,
-        (max_width, expansion, opacity),
-        None,
+        SingleLineOptions {
+            width: SingleLineWidth::Natural {
+                max_width,
+                expansion,
+            },
+            opacity,
+            align_override: None,
+            family_override: None,
+        },
         window,
         cx,
     )
@@ -487,47 +581,64 @@ pub(crate) fn single_line_with_shaped(
         style,
         font_scale,
         tint,
-        (max_width, expansion, opacity),
-        None,
+        SingleLineOptions {
+            width: SingleLineWidth::Natural {
+                max_width,
+                expansion,
+            },
+            opacity,
+            align_override: None,
+            family_override: None,
+        },
         window,
         cx,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn single_line_with_shaped_and_align(
     (clean, shaped): (SharedString, ShapedText),
     style: TypeStyle,
     font_scale: f32,
     tint: Hsla,
-    (max_width, expansion, opacity): (Option<Pixels>, f32, f32),
-    align_override: Option<TextAlign>,
+    options: SingleLineOptions,
     window: &Window,
     cx: &App,
 ) -> gpui::Div {
     let theme = current_material_theme(window, cx);
     let typography = theme.typography.clone();
-    let align = align_override.unwrap_or(if theme.layout.direction == Direction::Rtl {
-        TextAlign::Right
-    } else {
-        TextAlign::Left
-    });
+    let align = options
+        .align_override
+        .unwrap_or(if theme.layout.direction == Direction::Rtl {
+            TextAlign::Right
+        } else {
+            TextAlign::Left
+        });
     let width = shaped.line().width.ceil();
     let height = shaped.line_height();
     let container = div().min_w_0();
-    let container = if align_override.is_some() {
-        match max_width {
-            Some(max) => container.w(max * expansion),
-            None => container.w_full(),
+    let (container, expansion) = match options.width {
+        SingleLineWidth::Container => (container.w_full(), 1.),
+        SingleLineWidth::Natural {
+            max_width,
+            expansion,
+        } => {
+            let container = if options.align_override.is_some() {
+                match max_width {
+                    Some(max) => container.w(max * expansion),
+                    None => container.w_full(),
+                }
+            } else {
+                container.w(max_width.map_or(width, |max| width.min(max)) * expansion)
+            };
+            (container, expansion)
         }
-    } else {
-        container.w(max_width.map_or(width, |max| width.min(max)) * expansion)
     };
+    let font_family = options.family_override;
     container
         .max_w_full()
         .h(height)
         .overflow_hidden()
-        .opacity(opacity)
+        .opacity(options.opacity)
         .child(
             canvas(
                 move |bounds, window, cx| {
@@ -540,6 +651,7 @@ fn single_line_with_shaped_and_align(
                         width: maximum,
                         style,
                         typography,
+                        font_family,
                         font_scale,
                         scale_factor: window.scale_factor(),
                         font_revision: font_cache_revision(cx),
@@ -597,12 +709,13 @@ fn ellipsize(
     cx: &App,
 ) -> Option<ShapedText> {
     let shape = |value: SharedString| {
-        shape_text(
+        shape_text_with_family(
             value,
             key.style,
             &key.typography,
             key.font_scale,
             key.tint,
+            key.font_family.as_ref(),
             window,
             cx,
         )
@@ -640,6 +753,7 @@ mod tests {
             width: px(120.),
             style: TypeRole::BodyLarge.style(TypographyEmphasis::Baseline),
             typography: Typography::default(),
+            font_family: None,
             font_scale: 1.,
             scale_factor: 1.,
             font_revision: 0,
@@ -655,6 +769,10 @@ mod tests {
         for changed in [
             EllipsisKey {
                 width: px(121.),
+                ..key()
+            },
+            EllipsisKey {
+                font_family: Some("JetBrains Mono".into()),
                 ..key()
             },
             EllipsisKey {
@@ -735,5 +853,283 @@ mod tests {
         let muted = Text::body_medium("hint").muted();
         assert_eq!(muted.role, TypeRole::BodyMedium);
         assert_eq!(muted.color, Some(ColorRole::OnSurfaceVariant));
+    }
+
+    #[test]
+    fn truncate_to_container_monospace_and_font_family_builders_update_state() {
+        let t = Text::new("host.internal")
+            .wrap()
+            .truncate_to_container()
+            .monospace(true);
+        assert!(t.truncate_to_container);
+        assert!(!t.wrap);
+        assert_eq!(t.max_width, None);
+        assert!(t.monospace);
+        assert_eq!(t.font_family, None);
+
+        let t = t.font_family("JetBrains Mono");
+        assert_eq!(t.font_family, Some("JetBrains Mono".into()));
+
+        let t = t.font_family("   ");
+        assert_eq!(t.font_family, None);
+
+        let t = t.truncate(px(96.));
+        assert!(!t.truncate_to_container);
+        assert!(!t.wrap);
+        assert_eq!(t.max_width, Some(px(96.)));
+
+        let t = t.truncate_to_container().wrap();
+        assert!(!t.truncate_to_container);
+        assert!(t.wrap);
+        assert_eq!(t.max_width, None);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn truncate_to_container_constrains_layout_in_flex_and_fixed_containers(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext, Context, Render, WindowOptions, size};
+        use gpui_base::test_support::find;
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        const LONG_FLEX: &str =
+            "production-eu-west-1-primary-database-cluster-node-0042.internal.example.com";
+        const LONG_FIXED: &str =
+            "staging-us-east-2-analytics-worker-pool-instance-0099.internal.example.com";
+        const SHORT_TEXT: &str = "ok";
+
+        struct Example;
+        impl Render for Example {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex()
+                            .w(px(140.))
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Text::new(LONG_FLEX)
+                                        .id("flex-truncated")
+                                        .truncate_to_container(),
+                                ),
+                            )
+                            .child(
+                                div()
+                                    .id("flex-sibling")
+                                    .test_support()
+                                    .w(px(36.))
+                                    .h(px(20.))
+                                    .flex_shrink_0(),
+                            ),
+                    )
+                    .child(
+                        div().w(px(120.)).child(
+                            Text::new(LONG_FIXED)
+                                .id("fixed-truncated")
+                                .truncate_to_container(),
+                        ),
+                    )
+                    .child(
+                        div().w(px(200.)).child(
+                            Text::new(SHORT_TEXT)
+                                .id("short-container")
+                                .truncate_to_container(),
+                        ),
+                    )
+            }
+        }
+
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let handle = cx.update(|cx| {
+                MaterialRoot::init(MaterialTheme::default().direction(direction), cx);
+                MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
+                    .unwrap()
+            });
+            cx.simulate_window_resize(handle.into(), size(px(400.), px(300.)));
+            cx.update_window(handle.into(), |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+
+                let flex_text = find(window, &[], &"flex-truncated".into()).unwrap();
+                let sibling = find(window, &[], &"flex-sibling".into()).unwrap();
+                let fixed_text = find(window, &[], &"fixed-truncated".into()).unwrap();
+                let short_text = find(window, &[], &"short-container".into()).unwrap();
+
+                assert_eq!(flex_text.label(), Some(LONG_FLEX));
+                assert!(
+                    flex_text.bounds().size.width > px(0.)
+                        && flex_text.bounds().size.width <= px(104.5),
+                    "expected flex-truncated width <= 104px (direction={direction:?}), got {:?}",
+                    flex_text.bounds().size.width
+                );
+                assert!(
+                    sibling.bounds().right() <= px(140.5),
+                    "sibling pushed past 140px container: {:?}",
+                    sibling.bounds()
+                );
+
+                assert_eq!(fixed_text.label(), Some(LONG_FIXED));
+                assert!(
+                    fixed_text.bounds().size.width > px(0.)
+                        && fixed_text.bounds().size.width <= px(120.5),
+                    "expected fixed-truncated width <= 120px, got {:?}",
+                    fixed_text.bounds().size.width
+                );
+
+                assert_eq!(short_text.label(), Some(SHORT_TEXT));
+
+                let cache = cx.global::<EllipsisCache>().0.borrow();
+                for (expected_text, max_width) in [
+                    (LONG_FLEX, flex_text.bounds().size.width),
+                    (LONG_FIXED, fixed_text.bounds().size.width),
+                ] {
+                    let entry = cache
+                        .iter()
+                        .flatten()
+                        .find(|(key, _)| key.text.as_ref() == expected_text)
+                        .unwrap_or_else(|| {
+                            panic!("expected ellipsized cache entry for {expected_text}")
+                        });
+                    let shaped = entry
+                        .1
+                        .as_ref()
+                        .expect("long text should produce an ellipsized ShapedText");
+                    assert!(
+                        shaped.line().text.ends_with('…'),
+                        "expected trailing ellipsis, got {:?}",
+                        shaped.line().text
+                    );
+                    assert!(
+                        shaped.line().width <= max_width,
+                        "ellipsized line width {:?} exceeded container width {:?}",
+                        shaped.line().width,
+                        max_width
+                    );
+                }
+                assert!(
+                    !cache
+                        .iter()
+                        .flatten()
+                        .any(|(key, _)| key.text.as_ref() == SHORT_TEXT),
+                    "short text should not trigger ellipsization"
+                );
+            })
+            .unwrap();
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn monospace_and_font_family_render_in_single_line_truncated_and_wrapped_modes(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext, Context, Render, WindowOptions, size};
+        use gpui_base::test_support::find;
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        const MONO_LONG: &str = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15";
+        const CUSTOM_LONG: &str = "postgres://admin@db-replica-03.internal:5432/analytics_prod";
+        const WRAP_SAMPLE: &str = "monospace wrapped paragraph with long tokens and multiple words that should wrap onto several lines inside a narrow container";
+
+        struct Example;
+        impl Render for Example {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .w(px(120.))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        Text::body_medium("127.0.0.1:8080")
+                            .id("mono-single")
+                            .monospace(true),
+                    )
+                    .child(
+                        Text::body_medium(MONO_LONG)
+                            .id("mono-truncate-container")
+                            .monospace(true)
+                            .truncate_to_container(),
+                    )
+                    .child(
+                        Text::body_medium(CUSTOM_LONG)
+                            .id("custom-truncate")
+                            .monospace(true)
+                            .font_family("JetBrains Mono")
+                            .truncate(px(110.)),
+                    )
+                    .child(
+                        Text::body_medium(WRAP_SAMPLE)
+                            .id("mono-wrap")
+                            .monospace(true)
+                            .wrap(),
+                    )
+                    .child(
+                        Text::body_medium(WRAP_SAMPLE)
+                            .id("custom-wrap-clamped")
+                            .font_family("JetBrains Mono")
+                            .wrap()
+                            .max_lines(2),
+                    )
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Example))
+                .unwrap()
+        });
+        cx.simulate_window_resize(handle.into(), size(px(360.), px(480.)));
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+
+            let mono_single = find(window, &[], &"mono-single".into()).unwrap();
+            let mono_trunc = find(window, &[], &"mono-truncate-container".into()).unwrap();
+            let custom_trunc = find(window, &[], &"custom-truncate".into()).unwrap();
+            let mono_wrap = find(window, &[], &"mono-wrap".into()).unwrap();
+            let custom_wrap_clamped = find(window, &[], &"custom-wrap-clamped".into()).unwrap();
+
+            assert_eq!(mono_single.label(), Some("127.0.0.1:8080"));
+            assert!(mono_single.bounds().size.width > px(0.));
+
+            assert!(
+                mono_trunc.bounds().size.width > px(0.)
+                    && mono_trunc.bounds().size.width <= px(120.5)
+            );
+            assert!(
+                custom_trunc.bounds().size.width > px(0.)
+                    && custom_trunc.bounds().size.width <= px(110.5)
+            );
+            assert!(
+                custom_wrap_clamped.bounds().size.height < mono_wrap.bounds().size.height,
+                "max_lines(2) with custom font_family should clamp wrapped height"
+            );
+
+            let expected_mono = monospace_font_family(cx);
+            let cache = cx.global::<EllipsisCache>().0.borrow();
+            let mono_entry = cache
+                .iter()
+                .flatten()
+                .find(|(key, _)| key.text.as_ref() == MONO_LONG)
+                .expect("expected ellipsized entry for monospace text");
+            assert_eq!(mono_entry.0.font_family.as_ref(), Some(&expected_mono));
+
+            let custom_entry = cache
+                .iter()
+                .flatten()
+                .find(|(key, _)| key.text.as_ref() == CUSTOM_LONG)
+                .expect("expected ellipsized entry for custom font_family text");
+            assert_eq!(
+                custom_entry.0.font_family.as_deref(),
+                Some("JetBrains Mono")
+            );
+        })
+        .unwrap();
     }
 }

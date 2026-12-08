@@ -1,10 +1,10 @@
-use std::{cell::RefCell, ops::Range, sync::Arc, time::Duration};
+use std::{ops::Range, sync::Arc, time::Duration};
 
 use gpui::{
-    App, AppContext, ClickEvent, Context, ElementId, Empty, Entity, FontWeight, Global,
-    HighlightStyle, Hsla, InteractiveElement, IntoElement, ParentElement, Refineable, Rems, Render,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
-    Subscription, TextAlign, Window, div, px, rems,
+    App, AppContext, ClickEvent, Context, ElementId, Empty, Entity, FontWeight, HighlightStyle,
+    Hsla, InteractiveElement, IntoElement, ParentElement, Refineable, Rems, Render, RenderOnce,
+    Role, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Subscription,
+    TextAlign, Window, div, px, rems,
 };
 use gpui_base::{
     SelectionFormat as BaseSelectionFormat, TaskToggleEvent as BaseTaskToggleEvent, TestSupportExt,
@@ -12,7 +12,7 @@ use gpui_base::{
     TextViewState as BaseTextViewState, TextViewStyle as BaseTextViewStyle,
 };
 use gpui_material_foundation::{
-    color, current_material_theme, font_cache_revision, font_for_style,
+    color, current_material_theme, font_for_style, monospace_font_family,
 };
 use gpui_material_theme::{
     Appearance, ColorRole, CornerRole, Direction, LayoutPolicy, MaterialTheme, TypeRole,
@@ -342,9 +342,6 @@ impl Styled for RichText {
 
 impl RenderOnce for RichText {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        if !cx.has_global::<MonospaceCache>() {
-            cx.set_global(MonospaceCache(RefCell::new(None)));
-        }
         let theme = current_material_theme(window, cx);
         let rtl = theme.layout.direction == Direction::Rtl;
         let body_type = LayoutPolicy::scale_text(
@@ -445,7 +442,7 @@ fn project_text_view_style(
     let code_family = overrides
         .code_font_family
         .clone()
-        .unwrap_or_else(|| resolve_monospace_family(cx));
+        .unwrap_or_else(|| monospace_font_family(cx));
 
     let heading_roles = [
         TypeRole::HeadlineLarge,
@@ -544,43 +541,6 @@ fn project_text_view_style(
         .with_table_head(table_head_style)
         .with_table_row_hover(table_row_hover)
         .with_dark(is_dark)
-}
-
-struct MonospaceCache(RefCell<Option<(u64, SharedString)>>);
-
-impl Global for MonospaceCache {}
-
-fn resolve_monospace_family(cx: &App) -> SharedString {
-    const CANDIDATES: [&str; 6] = [
-        "Cascadia Mono",
-        "JetBrains Mono",
-        "Consolas",
-        "SF Mono",
-        "DejaVu Sans Mono",
-        "Liberation Mono",
-    ];
-    let revision = font_cache_revision(cx);
-    if let Some(cache) = cx.try_global::<MonospaceCache>()
-        && let Some((cached_rev, family)) = cache.0.borrow().as_ref()
-        && *cached_rev == revision
-    {
-        return family.clone();
-    }
-    let installed = cx.text_system().all_font_names();
-    let resolved = CANDIDATES
-        .iter()
-        .find(|candidate| {
-            installed
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(candidate))
-        })
-        .copied()
-        .map(SharedString::new_static)
-        .unwrap_or_else(|| SharedString::new_static("monospace"));
-    if let Some(cache) = cx.try_global::<MonospaceCache>() {
-        *cache.0.borrow_mut() = Some((revision, resolved.clone()));
-    }
-    resolved
 }
 
 #[cfg(test)]

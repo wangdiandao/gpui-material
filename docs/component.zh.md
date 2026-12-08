@@ -99,7 +99,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 | 组件 | 支持的变体与行为 | Material 3 |
 | --- | --- | --- |
-| `Text`、`Icon` | 主题排版（提供全部 15 个 Material 字阶快捷构造器 `display_large`–`label_small`、`.muted()`、`.align(TextAlign)`、`.max_lines(usize)` 与 `.color_override(Hsla)`）、可替换图标（支持 `.inherit_color()`、`.color_override(Hsla)`）和随库提供的 Material Symbols。 | [排版](https://m3.material.io/styles/typography/overview) · [图标](https://m3.material.io/styles/icons/overview) |
+| `Text`、`Icon` | 主题排版（提供全部 15 个 Material 字阶快捷构造器 `display_large`–`label_small`、`.muted()`、`.align(TextAlign)`、`.truncate(Pixels)`、`.truncate_to_container()`、`.max_lines(usize)`、`.monospace(bool)`、`.font_family(name)` 与 `.color_override(Hsla)`）、可替换图标（支持 `.inherit_color()`、`.color_override(Hsla)`）和随库提供的 Material Symbols。 | [排版](https://m3.material.io/styles/typography/overview) · [图标](https://m3.material.io/styles/icons/overview) |
 | `Surface` | 支持静态、可点击、可选及可勾选表面，提供主题内容颜色与层级。 | [层级](https://m3.material.io/styles/elevation/overview) |
 | `Card` | Elevated、Filled、Outlined，支持静态或可操作的卡片及独立外观配置。 | [卡片](https://m3.material.io/components/cards/specs) |
 | `List`、`ListItem`、`ListSection`、`SwitchTile`、`CheckboxTile`、`RadioTile`、`SliderTile`、`ChoiceTile` | Standard 和 Segmented 列表及带标题的列表分组，支持自定义插槽、受控行操作、各状态外观，以及开关、复选框、单选框、滑块与锚定选项菜单等设置项快捷行。 | [列表](https://m3.material.io/components/lists/overview) |

@@ -13,6 +13,7 @@ See [versioning and releases](docs/release.md) for the release process.
 - Add `MenuSurfaceStyle::expressive()` in `gpui-material-components` (`CornerRole::Large` 16 dp corners, `ColorRole::SurfaceContainerHigh`, `Elevation::Level3` shadow) and add `SplitButton::menu_appearance(MenuSurfaceStyle)` and `SplitButton::menu_color(MenuColor)` in `gpui-material-extras` (`expressive-groups`).
 - Add `LoadingIndicator::size(Pixels)` and `LoadingIndicator::active_size(Pixels)` for custom/compact indicator sizing, and add `ButtonLoadingStyle` (`Auto`, `Circular`, `Expressive`) with `.loading_style(...)` on `Button`, `ToggleButton`, `IconButton`, and `IconToggleButton` (automatically switching to the M3 Expressive 7-shape morphing loader under `MotionScheme::Expressive`).
 - Fix `Chip::tonal(true)` in `gpui-material-components` (`selection`) to apply across all four chip variants (`Assist`, `Filter`, `Input`, `Suggestion`) with a resting tonal surface container fill and `0 px` border width when unselected and non-elevated, while preserving explicit `.colors(...)` and `.border(...)` overrides.
+- Add `Text::truncate_to_container()`, `Text::monospace(bool)`, and `Text::font_family(name)` in `gpui-material-components` (`display`), backed by shared `monospace_font_family` and `*_with_family` typography helpers in `gpui-material-foundation` (reused by `RichText`).
 
 ## 0.4.3 - 2026-12-01
 

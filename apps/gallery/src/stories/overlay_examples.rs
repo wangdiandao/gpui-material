@@ -262,7 +262,7 @@ impl ModalExamples {
                     "standard",
                     &sheet.standard,
                     "Project notes",
-                    "The project name is used in the activity log.",
+                    Text::new("The project name is used in the activity log.").wrap(),
                 )
                 .extent(px(160.))
                 .expandable(sheet.expanded, move |expanded, _, cx| {
@@ -279,8 +279,7 @@ impl ModalExamples {
                     "activity-sheet",
                     &self.primary,
                     "Project activity",
-                    stack()
-                        .children((1..=20).map(|entry| div().child(format!("Revision {entry}")))),
+                    stack().children((1..=20).map(|entry| Text::new(format!("Revision {entry}")))),
                 )
                 .mode(SheetMode::Modal)
                 .extent(px(300.)),
@@ -290,7 +289,7 @@ impl ModalExamples {
                     "details-sheet",
                     &self.secondary,
                     "Project details",
-                    "Visible to project members",
+                    Text::new("Visible to project members").wrap(),
                 )
                 .edge(SheetEdge::End)
                 .mode(SheetMode::Modal)
@@ -334,7 +333,8 @@ impl ModalExamples {
                             "project-inspector",
                             &sheet.standard_side,
                             "Project inspector",
-                            "Inspect the active project while its tasks stay available.",
+                            Text::new("Inspect the active project while its tasks stay available.")
+                                .wrap(),
                         )
                         .edge(SheetEdge::End)
                         .extent(px(260.))
@@ -367,7 +367,7 @@ impl ModalExamples {
                             },
                         ))
                         .children(
-                            (1..=15).map(|index| div().child(format!("Project option {index}"))),
+                            (1..=15).map(|index| Text::new(format!("Project option {index}"))),
                         ),
                 )
                 .edge(SheetEdge::Start)
@@ -568,7 +568,7 @@ impl MenuTooltipExamples {
                             MenuItem::group("display", "Display"),
                             MenuItem::new("labels", "Show labels")
                                 .checked(self.labels)
-                                .supporting(|| "Show names next to each icon")
+                                .supporting(|| Text::new("Show names next to each icon"))
                                 .on_checked_change(move |checked, _, cx| {
                                     let _ = label_owner.update(cx, |state, cx| {
                                         state.labels = checked;
@@ -603,6 +603,7 @@ impl MenuTooltipExamples {
                 Menu::new(
                     "vibrant-options",
                     gpui_base::Button::new("open-vibrant")
+                        .accessibility_label("Share settings")
                         .px_3()
                         .py_2()
                         .rounded_sm()

@@ -22,6 +22,7 @@ fn probe(id: &'static str, width: f32, height: f32, state: Capture) -> impl Into
         .test_support()
         .role(Role::Label)
         .aria_label(id)
+        .aria_value(id)
         .w(px(width))
         .h(px(height))
         .child(

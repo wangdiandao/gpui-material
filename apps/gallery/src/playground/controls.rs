@@ -22,7 +22,6 @@ impl ComponentPageView {
         let theme = window_material_theme(window, cx);
         let outline = color(theme.colors.color(ColorRole::OutlineVariant));
         let card_bg = color(theme.colors.color(ColorRole::SurfaceContainerLow));
-        let on_surface_variant = color(theme.colors.color(ColorRole::OnSurfaceVariant));
         let owner = cx.weak_entity();
         let is_default = self.config == Config::defaults(self.playground);
 
@@ -61,7 +60,11 @@ impl ComponentPageView {
                                 .flex()
                                 .flex_col()
                                 .gap_1()
-                                .child(div().text_xs().text_color(on_surface_variant).child(label))
+                                .child(
+                                    Text::new(label)
+                                        .role(TypeRole::LabelMedium)
+                                        .color(ColorRole::OnSurfaceVariant),
+                                )
                                 .child(div().flex().flex_wrap().gap_1().children(
                                     options.iter().enumerate().map(|(opt_ix, &opt)| {
                                         let owner = owner.clone();
@@ -97,7 +100,12 @@ impl ComponentPageView {
                                 .items_center()
                                 .justify_between()
                                 .gap_2()
-                                .child(div().flex_1().min_w_0().text_sm().child(label))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(Text::new(label).role(TypeRole::BodyMedium).wrap()),
+                                )
                                 .child(
                                     Switch::new(
                                         (ElementId::from("cfg-switch"), id),
@@ -130,16 +138,14 @@ impl ComponentPageView {
                                         .items_center()
                                         .justify_between()
                                         .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(on_surface_variant)
-                                                .child(label),
+                                            Text::new(label)
+                                                .role(TypeRole::LabelMedium)
+                                                .color(ColorRole::OnSurfaceVariant),
                                         )
                                         .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(on_surface_variant)
-                                                .child(format!("{value:.1}")),
+                                            Text::new(format!("{value:.1}"))
+                                                .role(TypeRole::LabelMedium)
+                                                .color(ColorRole::OnSurfaceVariant),
                                         ),
                                 )
                                 .child(
@@ -223,10 +229,9 @@ impl ComponentPageView {
                         .flex_col()
                         .gap_1()
                         .child(
-                            div()
-                                .text_xs()
-                                .text_color(on_surface_variant)
-                                .child("Scenarios"),
+                            Text::new("Scenarios")
+                                .role(TypeRole::LabelMedium)
+                                .color(ColorRole::OnSurfaceVariant),
                         )
                         .child(div().flex().flex_wrap().gap_1().children(scenario_chips)),
                 )

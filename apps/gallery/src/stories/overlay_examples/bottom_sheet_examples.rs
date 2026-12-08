@@ -42,7 +42,7 @@ impl Render for BottomSheetExamples {
                             .bottom_sheet(
                                 Sheet::bottom(
                                     "package-bottom-sheet", &self.standard, "Build packages",
-                                    "Build output stays available while the workbench remains interactive.",
+                                    Text::new("Build output stays available while the workbench remains interactive.").wrap(),
                                 )
                                 .extent(px(230.))
                                 .peek_height(px(64.))
@@ -55,7 +55,7 @@ impl Render for BottomSheetExamples {
             .child(
                 Sheet::bottom(
                     "retained-modal-sheet", &self.modal, "Build history",
-                    stack().children((1..=12).map(|build| div().child(format!("Build {build}")))),
+                    stack().children((1..=12).map(|build| Text::new(format!("Build {build}")))),
                 )
                 .mode(SheetMode::Modal)
                 .extent(px(380.))

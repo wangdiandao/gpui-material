@@ -38,6 +38,8 @@ impl Gallery {
 
         div()
             .id((ElementId::from("gallery-story-pane"), self.current.id()))
+            .role(Role::Main)
+            .aria_label(self.current.name())
             .track_focus(&self.content_focus)
             .test_support()
             .flex()
@@ -83,11 +85,11 @@ impl Gallery {
                                             .bg(color(
                                                 theme.colors.color(ColorRole::SecondaryContainer),
                                             ))
-                                            .text_xs()
-                                            .text_color(color(
-                                                theme.colors.color(ColorRole::OnSecondaryContainer),
-                                            ))
-                                            .child(group_title),
+                                            .child(
+                                                Text::new(group_title)
+                                                    .role(TypeRole::LabelMedium)
+                                                    .color(ColorRole::OnSecondaryContainer),
+                                            ),
                                     )
                                     .children(width_badge.map(|badge| {
                                         div()
@@ -97,11 +99,11 @@ impl Gallery {
                                             .bg(color(
                                                 theme.colors.color(ColorRole::TertiaryContainer),
                                             ))
-                                            .text_xs()
-                                            .text_color(color(
-                                                theme.colors.color(ColorRole::OnTertiaryContainer),
-                                            ))
-                                            .child(badge)
+                                            .child(
+                                                Text::new(badge)
+                                                    .role(TypeRole::LabelMedium)
+                                                    .color(ColorRole::OnTertiaryContainer),
+                                            )
                                     })),
                             )
                             .child(

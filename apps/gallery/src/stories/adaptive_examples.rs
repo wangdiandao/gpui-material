@@ -2,7 +2,8 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, ScrollHandle, SharedString, Styled, Window, canvas, div, px,
+    ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Window, canvas, div, px,
 };
 use gpui_base::TestSupportExt;
 use gpui_material::{
@@ -112,12 +113,16 @@ impl AdaptiveExamples {
             "inbox-layout",
             width,
             isolated_scroll("inbox-scroll", &self.inbox_scroll)
+                .role(Role::Region)
+                .aria_label("Documents list")
                 .test_support()
                 .track_focus(&self.inbox_focus)
                 .flex_1()
                 .p_4()
                 .child(list),
             isolated_scroll("document-scroll", &self.detail_scroll)
+                .role(Role::Region)
+                .aria_label("Document details")
                 .test_support()
                 .track_focus(&self.detail_focus)
                 .flex_1()
@@ -133,12 +138,16 @@ impl AdaptiveExamples {
             "activity-layout",
             width,
             isolated_scroll("activity-scroll", &self.activity_scroll)
+                .role(Role::Region)
+                .aria_label("Recent activity")
                 .test_support()
                 .track_focus(&self.activity_focus)
                 .flex_1()
                 .p_4()
                 .children(lines("Recent change")),
             isolated_scroll("support-scroll", &self.support_scroll)
+                .role(Role::Region)
+                .aria_label("Workspace details")
                 .test_support()
                 .track_focus(&self.support_focus)
                 .flex_1()

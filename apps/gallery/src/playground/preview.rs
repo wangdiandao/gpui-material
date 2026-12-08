@@ -1,6 +1,7 @@
 use gpui::{
     ClipboardItem, Context, Font, FontFallbacks, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black,
+    Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    transparent_black,
 };
 use gpui_material::{
     Button, ButtonVariant, ControlSize, Icon, IconButton, IconName, NavigationItem,
@@ -191,6 +192,9 @@ impl ComponentPageView {
             .child(
                 div()
                     .id("playground-code-scroll")
+                    .when(!code.trim().is_empty(), |el| {
+                        el.role(Role::Label).aria_value(code.clone())
+                    })
                     .w_full()
                     .overflow_x_scroll()
                     .p_4()

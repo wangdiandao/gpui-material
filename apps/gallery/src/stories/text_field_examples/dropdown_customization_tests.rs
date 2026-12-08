@@ -1,11 +1,14 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
-    AppContext, Bounds, ElementId, EntityInputHandler as _, FocusHandle, ListAlignment, ListOffset,
-    ListState, Modifiers, Pixels, Point, Role, TestAppContext, VisualTestContext, WindowOptions,
-    point, rgb, size,
+    AppContext, Bounds, ElementId, EntityInputHandler as _, FocusHandle, InteractiveElement,
+    ListAlignment, ListOffset, ListState, Modifiers, Pixels, Point, Role, TestAppContext,
+    VisualTestContext, WindowOptions, point, rgb, size,
 };
-use gpui_base::test_support::{ElementSnapshot, find};
+use gpui_base::{
+    TestSupportExt,
+    test_support::{ElementSnapshot, find},
+};
 use gpui_material::MaterialRoot;
 
 use super::*;

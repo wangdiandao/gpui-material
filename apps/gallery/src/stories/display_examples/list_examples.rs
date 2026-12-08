@@ -156,12 +156,10 @@ impl Render for ListExamples {
                                 swipe
                                     .enable_start_to_end(false)
                                     .background(
-                                        div()
-                                            .size_full()
-                                            .p_4()
-                                            .bg(secondary_container)
-                                            .text_color(color_on_secondary)
-                                            .child("Removing download"),
+                                        div().size_full().p_4().bg(secondary_container).child(
+                                            Text::new("Removing download")
+                                                .color(ColorRole::OnSecondaryContainer),
+                                        ),
                                     )
                                     .on_dismiss(move |_, _, cx| {
                                         dismissed.update(cx, |this, cx| {

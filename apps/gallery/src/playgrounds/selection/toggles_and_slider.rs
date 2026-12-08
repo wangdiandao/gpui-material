@@ -1,8 +1,8 @@
 use gpui::{AppContext, Axis, ElementId, Entity, IntoElement, ParentElement, Styled, div, px};
 use gpui_material::{
-    Checkbox, CheckboxState, ControlSize, Radio, RadioGroup, Slider, SliderState, Switch,
+    Checkbox, CheckboxState, ControlSize, Radio, RadioGroup, Slider, SliderState, Switch, Text,
     foundation::{color, window_material_theme},
-    theme::ColorRole,
+    theme::{ColorRole, TypeRole},
 };
 
 use crate::playground::{Control, Playground, Scenario, Section, Set};
@@ -88,10 +88,9 @@ pub static CHECKBOX: Playground = Playground {
                     }),
             )
             .child(
-                div()
-                    .text_xs()
-                    .text_color(color(theme.colors.color(ColorRole::OnSurfaceVariant)))
-                    .child(format!("Current state: {}", cfg.option("state"))),
+                Text::new(format!("Current state: {}", cfg.option("state")))
+                    .role(TypeRole::BodySmall)
+                    .color(ColorRole::OnSurfaceVariant),
             )
             .into_any_element()
     },
@@ -164,10 +163,9 @@ pub static RADIO: Playground = Playground {
             .border_color(color(theme.colors.color(ColorRole::OutlineVariant)))
             .bg(color(theme.colors.color(ColorRole::SurfaceContainerLow)))
             .child(
-                div()
-                    .text_xs()
-                    .text_color(color(theme.colors.color(ColorRole::OnSurfaceVariant)))
-                    .child("Workspace density"),
+                Text::new("Workspace density")
+                    .role(TypeRole::LabelMedium)
+                    .color(ColorRole::OnSurfaceVariant),
             )
             .child(
                 RadioGroup::new("pg-radio-group", "Density")
@@ -275,16 +273,18 @@ pub static SLIDER: Playground = Playground {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_sm().child("Audio volume"))
+                    .child(Text::new("Audio volume").role(TypeRole::BodyMedium))
                     .child(
                         div()
                             .px_2()
                             .py(px(2.))
                             .rounded_full()
                             .bg(color(theme.colors.color(ColorRole::SecondaryContainer)))
-                            .text_xs()
-                            .text_color(color(theme.colors.color(ColorRole::OnSecondaryContainer)))
-                            .child(format!("{live:.0}%")),
+                            .child(
+                                Text::new(format!("{live:.0}%"))
+                                    .role(TypeRole::LabelMedium)
+                                    .color(ColorRole::OnSecondaryContainer),
+                            ),
                     ),
             )
             .child(
@@ -357,12 +357,15 @@ pub static SWITCH: Playground = Playground {
                     .flex()
                     .flex_col()
                     .gap_1()
-                    .child(div().text_sm().child(cfg.text("label").to_owned()))
                     .child(
-                        div()
-                            .text_xs()
-                            .text_color(color(theme.colors.color(ColorRole::OnSurfaceVariant)))
-                            .child(if checked { "Enabled" } else { "Muted" }),
+                        Text::new(cfg.text("label").to_owned())
+                            .role(TypeRole::BodyMedium)
+                            .wrap(),
+                    )
+                    .child(
+                        Text::new(if checked { "Enabled" } else { "Muted" })
+                            .role(TypeRole::BodySmall)
+                            .color(ColorRole::OnSurfaceVariant),
                     ),
             )
             .child(

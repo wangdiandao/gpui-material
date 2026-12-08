@@ -4,7 +4,7 @@ use gpui::{
 };
 use gpui_material::{
     ControlSize, Icon, IconName, InteractionSource, RangeThumb, Slider, SliderColors, SliderKind,
-    SliderState, SliderThumbStyle, SliderTrackStyle,
+    SliderState, SliderThumbStyle, SliderTrackStyle, Text,
     foundation::{color, window_material_theme},
     theme::ColorRole,
 };
@@ -59,7 +59,7 @@ impl Render for SliderExamples {
             .child(
                 section("Discrete")
                     .description("Adjust the level in single-step increments.")
-                    .child(div().child(format!("Level {level}")))
+                    .child(Text::new(format!("Level {level}")))
                     .child(
                         Slider::new("level", "Level", &self.level)
                             .tick_intervals(10)
@@ -69,7 +69,11 @@ impl Render for SliderExamples {
             )
             .child(
                 section("Styled range")
-                    .child(div().child(format!("Range {}–{}", range.start(), range.end())))
+                    .child(Text::new(format!(
+                        "Range {}–{}",
+                        range.start(),
+                        range.end()
+                    )))
                     .child(
                         Slider::range(
                             "material-range",
@@ -155,7 +159,7 @@ impl Render for SliderExamples {
             )
             .child(
                 section("Centered, vertical")
-                    .child(div().child(format!("Balance {balance:.2}")))
+                    .child(Text::new(format!("Balance {balance:.2}")))
                     .child(
                         Slider::new("balance", "Balance", &self.centered)
                             .kind(SliderKind::Centered)
@@ -175,7 +179,7 @@ impl Render for SliderExamples {
                     .enumerate()
                     .map(|(index, size)| {
                         let name = format!("{size:?} level");
-                        div().child(name.clone()).child(
+                        div().child(Text::new(name.clone())).child(
                             Slider::new(("slider-size", index), name, &self.sizes[index])
                                 .size(size)
                                 .icon(Icon::new(IconName::Add))

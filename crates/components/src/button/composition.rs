@@ -84,6 +84,11 @@ impl ButtonPart {
         self
     }
 
+    pub fn height(mut self, height: Pixels) -> Self {
+        self.common.height = crate::action::sanitize_positive_pixels(height);
+        self
+    }
+
     pub fn segment(mut self, segment: Option<Segment>) -> Self {
         self.segment = segment;
         self
@@ -292,6 +297,7 @@ impl RenderOnce for ButtonPart {
             ActionLayout {
                 segment,
                 width: self.width,
+                height: self.common.height,
                 tab_stop: self.tab_stop,
                 appearance: self.common.appearance,
                 presentation_selected: self.presentation_selected,

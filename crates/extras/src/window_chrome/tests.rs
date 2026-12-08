@@ -425,6 +425,7 @@ mod gpui_tests {
                     set_window_material_theme(Some(theme), window, cx);
                     window.render_frame(cx);
 
+                    let bar = window.find("centered-bar");
                     let drag_start = window.find(drag_start_id.clone());
                     let drag_end = window.find(drag_end_id.clone());
                     let center = window.find("center-pill");
@@ -440,12 +441,20 @@ mod gpui_tests {
                         drag_end.bounds()
                     );
                     assert!(
-                        (drag_start.bounds().size.width - drag_end.bounds().size.width).abs()
-                            <= px(1.),
-                        "drag regions should have symmetric widths in {direction:?} (show_title={show_title}): start={:?}, end={:?}",
-                        drag_start.bounds().size.width,
-                        drag_end.bounds().size.width
+                        (center.bounds().center().x - bar.bounds().center().x).abs() <= px(0.5),
+                        "center slot should stay centered on TitleBar midpoint in {direction:?} (show_title={show_title}, with_side_slots={with_side_slots}): center_x={:?}, bar_center_x={:?}",
+                        center.bounds().center().x,
+                        bar.bounds().center().x
                     );
+                    if !with_side_slots {
+                        assert!(
+                            (drag_start.bounds().size.width - drag_end.bounds().size.width).abs()
+                                <= px(1.),
+                            "drag regions should have symmetric widths without asymmetric side slots in {direction:?}: start={:?}, end={:?}",
+                            drag_start.bounds().size.width,
+                            drag_end.bounds().size.width
+                        );
+                    }
                     assert_eq!(window.try_find(title_id.clone()).is_some(), show_title);
 
                     if direction == Direction::Ltr {
@@ -646,6 +655,173 @@ mod gpui_tests {
                 window.try_find(title_id.clone()).is_none(),
                 "whitespace-only title must not emit a title node"
             );
+        })
+        .unwrap();
+    }
+
+    #[gpui::test]
+    fn center_slot_stays_centered_with_asymmetric_wings_in_ltr_and_rtl(cx: &mut TestAppContext) {
+        struct AsymmetricCenteredChrome {
+            platform: ChromePlatform,
+            show_title: bool,
+        }
+
+        impl Render for AsymmetricCenteredChrome {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().flex().flex_col().size_full().child(
+                    TitleBar::new("asym-bar")
+                        .platform(self.platform)
+                        .show_title(self.show_title)
+                        .title("Workspace Title")
+                        .traffic_light_padding(px(84.))
+                        .leading(
+                            div()
+                                .id("asym-leading")
+                                .w(px(32.))
+                                .h(px(28.))
+                                .test_support(),
+                        )
+                        .center(
+                            div()
+                                .id("asym-center")
+                                .w(px(180.))
+                                .h(px(28.))
+                                .test_support(),
+                        )
+                        .trailing(
+                            div()
+                                .id("asym-trailing")
+                                .w(px(96.))
+                                .h(px(28.))
+                                .test_support(),
+                        ),
+                )
+            }
+        }
+
+        let (handle, view) = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
+            cx.set_reduce_motion(true);
+            let mut entity = None;
+            let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                let created = cx.new(|_| AsymmetricCenteredChrome {
+                    platform: ChromePlatform::Windows,
+                    show_title: false,
+                });
+                entity = Some(created.clone());
+                created
+            })
+            .unwrap();
+            (handle, entity.unwrap())
+        });
+        cx.simulate_window_resize(handle.into(), size(px(900.), px(400.)));
+
+        let drag_start_id = ElementId::from((ElementId::from("asym-bar"), "drag-region"));
+        let drag_end_id = ElementId::from((ElementId::from("asym-bar"), "drag-region-end"));
+
+        // Strongly asymmetric Windows chrome (32 px leading vs 96 px trailing + 138 px captions)
+        // and macOS chrome (84 px physical-left traffic lights + 32 px leading vs 96 px trailing)
+        // must keep the center slot within <= 0.5 px of the TitleBar midpoint in both LTR and RTL.
+        for (platform, show_title) in [
+            (ChromePlatform::Windows, false),
+            (ChromePlatform::Windows, true),
+            (ChromePlatform::MacOs, false),
+        ] {
+            view.update(cx, |this, cx| {
+                this.platform = platform;
+                this.show_title = show_title;
+                cx.notify();
+            });
+
+            for direction in [Direction::Ltr, Direction::Rtl] {
+                cx.update_window(handle.into(), |_, window, cx| {
+                    let mut theme = MaterialTheme::baseline(Appearance::Light);
+                    theme.layout.direction = direction;
+                    set_window_material_theme(Some(theme), window, cx);
+                    window.render_frame(cx);
+
+                    let bar = window.find("asym-bar");
+                    let leading = window.find("asym-leading");
+                    let center = window.find("asym-center");
+                    let trailing = window.find("asym-trailing");
+                    let drag_start = window.find(drag_start_id.clone());
+                    let drag_end = window.find(drag_end_id.clone());
+
+                    let delta = (center.bounds().center().x - bar.bounds().center().x).abs();
+                    assert!(
+                        delta <= px(0.5),
+                        "expected true symmetric centering for {platform:?} {direction:?} (show_title={show_title}): delta={delta:?}, center={:?}, bar={:?}",
+                        center.bounds(),
+                        bar.bounds()
+                    );
+                    assert!(
+                        drag_start.bounds().size.width > px(0.)
+                            && drag_end.bounds().size.width > px(0.),
+                        "both wings must retain positive drag regions for {platform:?} {direction:?}"
+                    );
+                    if direction == Direction::Ltr {
+                        assert!(leading.bounds().right() <= center.bounds().left() + px(0.5));
+                        assert!(center.bounds().right() <= trailing.bounds().left() + px(0.5));
+                        if platform == ChromePlatform::MacOs {
+                            assert!(leading.bounds().left() >= px(84.));
+                        }
+                    } else {
+                        assert!(trailing.bounds().right() <= center.bounds().left() + px(0.5));
+                        assert!(center.bounds().right() <= leading.bounds().left() + px(0.5));
+                        if platform == ChromePlatform::MacOs {
+                            assert!(trailing.bounds().left() >= px(84.));
+                        }
+                    }
+                })
+                .unwrap();
+            }
+        }
+
+        // Narrow width where trailing + captions (234 px) exceeds half of (520 - 180) = 170 px
+        // must degrade gracefully without overlapping leading, center, trailing, or captions.
+        view.update(cx, |this, cx| {
+            this.platform = ChromePlatform::Windows;
+            this.show_title = true;
+            cx.notify();
+        });
+        cx.simulate_window_resize(handle.into(), size(px(520.), px(400.)));
+        cx.update_window(handle.into(), |_, window, cx| {
+            let mut theme = MaterialTheme::baseline(Appearance::Light);
+            theme.layout.direction = Direction::Ltr;
+            set_window_material_theme(Some(theme), window, cx);
+            window.render_frame(cx);
+
+            let leading = window.find("asym-leading");
+            let center = window.find("asym-center");
+            let trailing = window.find("asym-trailing");
+            let minimize = window.find("minimize");
+
+            assert!(
+                leading.bounds().right() <= center.bounds().left() + px(0.5),
+                "narrow width must not overlap leading ({:?}) and center ({:?})",
+                leading.bounds(),
+                center.bounds()
+            );
+            assert!(
+                center.bounds().right() <= trailing.bounds().left() + px(0.5),
+                "narrow width must not overlap center ({:?}) and trailing ({:?})",
+                center.bounds(),
+                trailing.bounds()
+            );
+            assert!(
+                trailing.bounds().right() <= minimize.bounds().left() + px(0.5),
+                "narrow width must not overlap trailing ({:?}) and captions ({:?})",
+                trailing.bounds(),
+                minimize.bounds()
+            );
+        })
+        .unwrap();
+
+        // Ultra-narrow width below combined content width must not panic.
+        cx.simulate_window_resize(handle.into(), size(px(280.), px(400.)));
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find("asym-center").visible());
         })
         .unwrap();
     }

@@ -145,10 +145,13 @@ impl TitleBar {
         self
     }
 
-    /// Places centered client-area content flanked by symmetric drag regions.
+    /// Places centered client-area content inside a symmetric `1fr auto 1fr`
+    /// row layout.
     ///
-    /// Useful for a floating navigation pill or segmented switcher centered in
-    /// the title bar while preserving drag areas on both sides.
+    /// Useful for a floating navigation pill or segmented switcher kept centered
+    /// horizontally across the title bar regardless of asymmetric leading,
+    /// trailing, or caption button widths, while preserving drag regions in
+    /// both wings.
     pub fn center(mut self, content: impl IntoElement) -> Self {
         self.center = Some(content.into_any_element());
         self
@@ -285,33 +288,44 @@ impl RenderOnce for TitleBar {
             .with_show_override(self.show_caption_buttons)
             .with_close_handler(self.on_close);
 
-        let mut content_row = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_stretch()
-            .when(rtl, |row| row.flex_row_reverse())
-            .when_some(self.leading, |row, leading| {
-                row.child(
-                    div()
-                        .flex()
-                        .flex_shrink_0()
-                        .items_center()
-                        .when(!show_traffic_light_inset && !rtl, |slot| slot.pl(px(8.)))
-                        .when(rtl, |slot| slot.pr(px(8.)))
-                        .child(leading),
-                )
-            });
+        let traffic_light_inset = show_traffic_light_inset.then(|| {
+            div()
+                .id((self.id.clone(), "traffic-light-inset"))
+                .w(self.traffic_light_padding)
+                .h_full()
+                .flex_shrink_0()
+                .test_support()
+        });
 
-        if let Some(center) = self.center {
-            // Keep padding on an inner flex wrapper so both flex_1 drag regions
-            // share identical outer flex basis and stay symmetric even with a title.
+        let leading_slot = self.leading.map(|leading| {
+            div()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .when(!show_traffic_light_inset && !rtl, |slot| slot.pl(px(8.)))
+                .when(rtl, |slot| slot.pr(px(8.)))
+                .child(leading)
+        });
+
+        let (outer_traffic_light_inset, content_row) = if let Some(center) = self.center {
+            // True `1fr auto 1fr` centering: both wings share identical `flex_1()`
+            // basis (`0%`) while preserving each wing's minimum non-drag content
+            // width so narrow windows never overlap the centered slot.
+            // On macOS, placing the physical-left traffic-light inset inside the
+            // physical-left wing keeps `center` aligned to the full title bar midpoint.
+            let (start_traffic_light, end_traffic_light) = if rtl {
+                (None, traffic_light_inset)
+            } else {
+                (traffic_light_inset, None)
+            };
+
             let left_drag_region = drag_region(
                 (self.id.clone(), "drag-region").into(),
-                px(16.),
+                px(0.),
                 platform,
                 fullscreen,
             )
+            .overflow_hidden()
             .when_some(title_element, |region, title| {
                 region.child(
                     div()
@@ -328,20 +342,54 @@ impl RenderOnce for TitleBar {
             })
             .test_support();
 
-            let center_wrapper = div().flex().flex_shrink_0().items_center().child(center);
+            let start_wing = div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .items_stretch()
+                .when(rtl, |wing| wing.flex_row_reverse())
+                .when_some(start_traffic_light, |wing, inset| wing.child(inset))
+                .when_some(leading_slot, |wing, slot| wing.child(slot))
+                .child(left_drag_region);
+
+            let center_slot = div().flex().flex_none().items_center().child(center);
 
             let right_drag_region = drag_region(
                 (self.id.clone(), "drag-region-end").into(),
-                px(16.),
+                px(0.),
                 platform,
                 fullscreen,
             )
             .test_support();
 
-            content_row = content_row
-                .child(left_drag_region)
-                .child(center_wrapper)
-                .child(right_drag_region);
+            let end_wing = div()
+                .flex()
+                .flex_1()
+                .items_stretch()
+                .justify_end()
+                .when(rtl, |wing| wing.flex_row_reverse())
+                .child(right_drag_region)
+                .when_some(self.content, |wing, content| {
+                    wing.child(div().flex().flex_shrink_0().items_center().child(content))
+                })
+                .when_some(self.trailing, |wing, trailing| {
+                    wing.child(div().flex().flex_shrink_0().items_center().child(trailing))
+                })
+                .child(caption_buttons)
+                .when_some(end_traffic_light, |wing, inset| wing.child(inset));
+
+            let content_row = div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_stretch()
+                .when(rtl, |row| row.flex_row_reverse())
+                .child(start_wing)
+                .child(center_slot)
+                .child(end_wing);
+
+            (None, content_row)
         } else {
             let single_drag_region = drag_region(
                 (self.id.clone(), "drag-region").into(),
@@ -354,17 +402,24 @@ impl RenderOnce for TitleBar {
             .when_some(title_element, |region, title| region.child(title))
             .test_support();
 
-            content_row = content_row.child(single_drag_region);
-        }
+            let content_row = div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .items_stretch()
+                .when(rtl, |row| row.flex_row_reverse())
+                .when_some(leading_slot, |row, slot| row.child(slot))
+                .child(single_drag_region)
+                .when_some(self.content, |row, content| {
+                    row.child(div().flex().min_w_0().items_center().child(content))
+                })
+                .when_some(self.trailing, |row, trailing| {
+                    row.child(div().flex().min_w_0().items_center().child(trailing))
+                })
+                .child(caption_buttons);
 
-        let content_row = content_row
-            .when_some(self.content, |row, content| {
-                row.child(div().flex().min_w_0().items_center().child(content))
-            })
-            .when_some(self.trailing, |row, trailing| {
-                row.child(div().flex().min_w_0().items_center().child(trailing))
-            })
-            .child(caption_buttons);
+            (traffic_light_inset, content_row)
+        };
 
         // Keep the outer bar in physical LTR order so macOS traffic-light padding
         // always stays on the physical left, even when the logical content row is RTL.
@@ -381,16 +436,7 @@ impl RenderOnce for TitleBar {
             .when_some(self.colors.border, |bar, border| {
                 bar.border_b_1().border_color(border)
             })
-            .when(show_traffic_light_inset, |bar| {
-                bar.child(
-                    div()
-                        .id((self.id.clone(), "traffic-light-inset"))
-                        .w(self.traffic_light_padding)
-                        .h_full()
-                        .flex_shrink_0()
-                        .test_support(),
-                )
-            })
+            .when_some(outer_traffic_light_inset, |bar, inset| bar.child(inset))
             .child(content_row)
             .test_support()
     }

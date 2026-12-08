@@ -77,6 +77,8 @@ impl Gallery {
 
         div()
             .id("gallery-catalog-pane")
+            .role(Role::Navigation)
+            .aria_label("Component catalog")
             .key_context("GalleryCatalog")
             .test_support()
             .track_focus(&self.catalog_focus)

@@ -3,9 +3,9 @@ use std::{collections::HashMap, f32::consts::FRAC_PI_2, rc::Rc};
 use gpui::{
     AnyElement, App, AppContext as _, Axis, ClickEvent, Context, CursorStyle, ElementId, Entity,
     EventEmitter, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    Pixels, RenderOnce, ScrollStrategy, SharedString, StatefulInteractiveElement, StyleRefinement,
-    Styled, Subscription, UniformListScrollHandle, Window, canvas, div, prelude::FluentBuilder, px,
-    radians, transparent_black,
+    Pixels, RenderOnce, Role, ScrollStrategy, SharedString, StatefulInteractiveElement,
+    StyleRefinement, Styled, Subscription, UniformListScrollHandle, Window, canvas, div,
+    prelude::FluentBuilder, px, radians, transparent_black,
 };
 use gpui_base::{
     StyledExt as _, TestSupportExt as _, Tree as BaseTree, TreeEntry, TreeEvent as BaseTreeEvent,
@@ -1249,7 +1249,10 @@ impl RenderOnce for Tree {
         let mut container = div()
             .id(self.id.clone())
             .test_support()
-            .aria_label(default_label)
+            .role(Role::Region)
+            .when(!default_label.trim().is_empty(), |el| {
+                el.aria_label(default_label)
+            })
             .track_focus(&container_focus)
             .tab_stop(false)
             .relative()
@@ -1427,5 +1430,66 @@ mod tests {
         assert!(compact < standard);
         assert!(standard < comfortable);
         assert_eq!(tree_row_height(Density::Compact, Some(px(48.))), px(48.));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn tree_container_exposes_region_role_and_accessible_label(cx: &mut gpui::TestAppContext) {
+        use gpui::{Render, WindowOptions, size};
+        use gpui_material_foundation::{MaterialRoot, test::TestWindowExt as _};
+        use gpui_material_theme::{Appearance, MaterialTheme};
+
+        struct Fixture {
+            labeled: Entity<TreeState>,
+            default_labeled: Entity<TreeState>,
+        }
+
+        impl Render for Fixture {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .size_full()
+                    .child(Tree::new("files-tree", &self.labeled).accessible_label("Files"))
+                    .child(Tree::new("default-tree", &self.default_labeled))
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
+            cx.set_reduce_motion(true);
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                let sample = || {
+                    vec![
+                        TreeNode::new("src", "src")
+                            .expanded(true)
+                            .child(TreeNode::new("lib", "lib.rs")),
+                    ]
+                };
+                let labeled = cx.new(|cx| TreeState::new(cx).items(sample(), cx));
+                let default_labeled = cx.new(|cx| TreeState::new(cx).items(sample(), cx));
+                cx.new(|_| Fixture {
+                    labeled,
+                    default_labeled,
+                })
+            })
+            .unwrap()
+        });
+        cx.simulate_window_resize(handle.into(), size(px(500.), px(500.)));
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+
+            let files = window.find("files-tree");
+            assert_eq!(files.role(), Some(Role::Region));
+            assert_eq!(files.label(), Some("Files"));
+
+            let default_tree = window.find("default-tree");
+            assert_eq!(default_tree.role(), Some(Role::Region));
+            assert_eq!(default_tree.label(), Some("Navigation"));
+        })
+        .unwrap();
     }
 }

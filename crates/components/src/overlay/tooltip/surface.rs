@@ -1,5 +1,5 @@
 use gpui::{
-    AccessibleAction, AnyElement, App, InteractiveElement, IntoElement, ParentElement,
+    AccessibleAction, AnyElement, App, InteractiveElement, IntoElement, ParentElement, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use gpui_base::{Link, TestSupportExt};
@@ -14,16 +14,23 @@ use super::{ActivateTooltipAction, Tooltip, TooltipAction};
 pub(super) fn tooltip_surface(
     tooltip: &mut Tooltip,
     open: bool,
+    expose_a11y: bool,
     style: SurfaceStyle,
     motion: OverlayMotion,
     window: &Window,
     cx: &App,
 ) -> gpui::Div {
+    enum TitlePart {
+        Text(SharedString),
+        Custom(AnyElement),
+    }
+
     // Preserve custom rich content during exit animation to avoid layout/content flicker.
     let title = tooltip
         .title_content
         .take()
-        .or_else(|| tooltip.title.take().map(IntoElement::into_any_element));
+        .map(TitlePart::Custom)
+        .or_else(|| tooltip.title.take().map(TitlePart::Text));
     let body = tooltip
         .body_content
         .take()
@@ -69,10 +76,16 @@ pub(super) fn tooltip_surface(
     let direction = current_material_theme(window, cx).layout.direction;
     let shortcut = tooltip.shortcut.take().filter(|text| !text.is_empty());
     let shortcut_pill = |text: SharedString| {
+        let non_blank = !text.trim().is_empty();
         super::super::text_style(
             div()
                 .id("tooltip-shortcut")
                 .test_support()
+                .when(expose_a11y && non_blank, |el| {
+                    el.role(Role::Label)
+                        .aria_value(text.clone())
+                        .aria_label(text.clone())
+                })
                 .flex_none()
                 .px(motion.px(4.))
                 .rounded(motion.px(4.))
@@ -85,6 +98,40 @@ pub(super) fn tooltip_surface(
             cx,
         )
     };
+    let build_title = |title: TitlePart, min_w_0: bool| match title {
+        TitlePart::Text(text) => {
+            let non_blank = !text.trim().is_empty();
+            super::super::text_style(
+                div()
+                    .id("tooltip-title")
+                    .test_support()
+                    .when(min_w_0, Styled::min_w_0)
+                    .when(expose_a11y && non_blank, |el| {
+                        el.role(Role::Label)
+                            .aria_value(text.clone())
+                            .aria_label(text.clone())
+                    })
+                    .text_color(style.title)
+                    .child(text),
+                TypeRole::TitleSmall,
+                motion.scale,
+                window,
+                cx,
+            )
+            .into_any_element()
+        }
+        TitlePart::Custom(content) => super::super::text_style(
+            div()
+                .when(min_w_0, Styled::min_w_0)
+                .text_color(style.title)
+                .child(content),
+            TypeRole::TitleSmall,
+            motion.scale,
+            window,
+            cx,
+        )
+        .into_any_element(),
+    };
     let (title_row, body_shortcut) = match (title, shortcut) {
         (Some(title), Some(shortcut)) => (
             Some(
@@ -94,27 +141,13 @@ pub(super) fn tooltip_surface(
                     .justify_between()
                     .gap(motion.px(8.))
                     .when(direction == Direction::Rtl, Styled::flex_row_reverse)
-                    .child(super::super::text_style(
-                        div().min_w_0().text_color(style.title).child(title),
-                        TypeRole::TitleSmall,
-                        motion.scale,
-                        window,
-                        cx,
-                    ))
-                    .child(shortcut_pill(shortcut)),
+                    .child(build_title(title, true))
+                    .child(shortcut_pill(shortcut))
+                    .into_any_element(),
             ),
             None,
         ),
-        (Some(title), None) => (
-            Some(super::super::text_style(
-                div().text_color(style.title).child(title),
-                TypeRole::TitleSmall,
-                motion.scale,
-                window,
-                cx,
-            )),
-            None,
-        ),
+        (Some(title), None) => (Some(build_title(title, false)), None),
         (None, shortcut) => (None, shortcut),
     };
     let body_row = if let Some(shortcut) = body_shortcut {

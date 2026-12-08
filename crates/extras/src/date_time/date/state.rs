@@ -798,4 +798,101 @@ mod tests {
         .unwrap();
         assert_eq!(*closed.borrow(), [DialogCloseReason::Escape]);
     }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn calendar_day_cells_set_today_description_only_for_today(cx: &mut gpui::TestAppContext) {
+        use gpui::{ElementId, IntoElement, Render, Role, WindowOptions, px, size};
+        use gpui_material_foundation::{
+            MaterialRoot,
+            test::{TestQueryExt as _, TestWindowExt as _},
+        };
+        use gpui_material_theme::MaterialTheme;
+
+        use crate::date_time::date::DatePicker;
+
+        struct Fixture {
+            state: Entity<DatePickerState>,
+            today: Date,
+        }
+
+        impl Render for Fixture {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                DatePicker::new(
+                    "today-desc-picker",
+                    "Pick date",
+                    &self.state,
+                    DateSelection::Single(Some(self.today)),
+                )
+                .variant(DatePickerVariant::Docked)
+            }
+        }
+
+        let mut state = None;
+        let mut today = None;
+        let window: gpui::AnyWindowHandle = cx
+            .update(|cx| {
+                MaterialRoot::init(MaterialTheme::default(), cx);
+                gpui_material_components::init_components(cx);
+                cx.set_reduce_motion(true);
+                MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+                    let picker = cx.new(|cx| DatePickerState::new(window, cx));
+                    let current_today = picker.read(cx).calendar.read(cx).today();
+                    state = Some(picker.clone());
+                    today = Some(current_today);
+                    cx.new(|cx| {
+                        cx.observe(&picker, |_, _, cx| cx.notify()).detach();
+                        Fixture {
+                            state: picker,
+                            today: current_today,
+                        }
+                    })
+                })
+                .unwrap()
+            })
+            .into();
+        let state = state.unwrap();
+        let today = today.unwrap();
+        cx.simulate_window_resize(window, size(px(640.), px(640.)));
+
+        cx.update_window(window, |_, window, cx| {
+            state.update(cx, |picker, cx| {
+                picker.open(
+                    DateSelection::Single(Some(today)),
+                    DatePickerVariant::Docked,
+                    &DatePickerLocale::default(),
+                    window,
+                    cx,
+                );
+            });
+            window.render_frame(cx);
+
+            let grid_id = ElementId::from((ElementId::from("today-desc-picker"), "calendar-grid"));
+            let options = window.within(grid_id).find_all_by_role(Role::ListBoxOption);
+            assert!(
+                options.len() >= 28,
+                "expected full month of day cells, got {}",
+                options.len()
+            );
+
+            let today_id = ElementId::from((
+                ElementId::from("today-desc-picker"),
+                SharedString::from(format!("day-{today}")),
+            ));
+            let today_cell = window.find(today_id);
+            assert_eq!(today_cell.description(), Some("Today"));
+
+            let with_description: Vec<_> = options
+                .iter()
+                .filter(|cell| cell.description().is_some())
+                .collect();
+            assert_eq!(
+                with_description.len(),
+                1,
+                "only today's cell should set aria_description; non-today cells must omit it"
+            );
+            assert_eq!(with_description[0].description(), Some("Today"));
+        })
+        .unwrap();
+    }
 }

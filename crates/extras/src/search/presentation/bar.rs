@@ -515,6 +515,7 @@ fn render_inline_bar(
         .or_else(|| state_placeholder.is_empty().then(|| inline.label.clone()))
         .filter(|hint| !hint.is_empty());
 
+    let bar_label = inline.label.clone();
     let mut field = TextField::filled((id.clone(), "inline-input"), inline.label, &inline.input)
         .show_label(false)
         .clearable(inline.clear_button)
@@ -647,6 +648,10 @@ fn render_inline_bar(
     let bar = div()
         .id((id.clone(), "inline-bar"))
         .test_support()
+        .role(Role::Search)
+        .when(!bar_label.trim().is_empty(), |bar| {
+            bar.aria_label(bar_label)
+        })
         .min_w_0()
         .when_else(
             width.is_some(),

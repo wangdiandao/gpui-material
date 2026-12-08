@@ -444,7 +444,9 @@ impl NavigationExamples {
                     AppBar::new("two-row-app-bar", "Project workspace")
                         .variant(AppBarVariant::TwoRows)
                         .title_max_lines(2)
-                        .subtitle_content(div().child("Design and engineering"))
+                        .subtitle_content(
+                            Text::new("Design and engineering").role(TypeRole::BodyMedium),
+                        )
                         .subtitle_alignment(AppBarAlignment::End)
                         .expanded_height(px(152.))
                         .logo(Icon::new(IconName::Description).size(px(22.)))

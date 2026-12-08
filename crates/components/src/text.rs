@@ -1,13 +1,15 @@
 use std::{
     cell::RefCell,
+    collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
+    panic::Location,
     rc::Rc,
 };
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, Global, GlobalElementId, Hsla, InspectorElementId,
     InteractiveElement, IntoElement, LayoutId, ParentElement, Pixels, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, TextAlign, Window, canvas, div,
+    SharedString, StatefulInteractiveElement, Styled, TextAlign, Window, WindowId, canvas, div,
     prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
@@ -94,12 +96,82 @@ impl EllipsisCache {
     }
 }
 
+#[derive(Default)]
+struct WindowAnonymousTextIds {
+    counts: HashMap<u64, u32>,
+    reset_on_next_render: bool,
+    defer_scheduled: bool,
+}
+
+#[derive(Default)]
+struct AnonymousTextIds(RefCell<HashMap<WindowId, WindowAnonymousTextIds>>);
+
+impl Global for AnonymousTextIds {}
+
+fn caller_hash(caller: &'static Location<'static>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    caller.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn anonymous_text_element_id(base_hash: u64, occurrence: u32) -> ElementId {
+    let mut hasher = DefaultHasher::new();
+    base_hash.hash(&mut hasher);
+    occurrence.hash(&mut hasher);
+    ElementId::NamedInteger(
+        SharedString::new_static("__gpui_material_text"),
+        hasher.finish(),
+    )
+}
+
+fn next_anonymous_text_id(
+    window_id: WindowId,
+    caller: &'static Location<'static>,
+    cx: &mut App,
+) -> ElementId {
+    let base_hash = caller_hash(caller);
+    if cx.try_global::<AnonymousTextIds>().is_none() {
+        cx.set_global(AnonymousTextIds::default());
+    }
+    let (occurrence, schedule_defer) = {
+        let mut windows = cx.global::<AnonymousTextIds>().0.borrow_mut();
+        let entry = windows.entry(window_id).or_default();
+        if entry.reset_on_next_render {
+            entry.counts.clear();
+            entry.reset_on_next_render = false;
+        }
+        let count = entry.counts.entry(base_hash).or_insert(0);
+        let occurrence = *count;
+        *count = count.wrapping_add(1);
+        let schedule_defer = !entry.defer_scheduled;
+        entry.defer_scheduled = true;
+        (occurrence, schedule_defer)
+    };
+    if schedule_defer {
+        cx.defer(move |cx| {
+            if let Some(state) = cx.try_global::<AnonymousTextIds>() {
+                state.0.borrow_mut().remove(&window_id);
+            }
+        });
+    }
+    anonymous_text_element_id(base_hash, occurrence)
+}
+
+fn mark_anonymous_text_frame_painted(window_id: WindowId, cx: &App) {
+    if let Some(state) = cx.try_global::<AnonymousTextIds>()
+        && let Some(entry) = state.0.borrow_mut().get_mut(&window_id)
+    {
+        entry.reset_on_next_render = true;
+    }
+}
+
 /// Single-line Material text. Measurement and painting share Foundation's
 /// shaped glyphs, including font fallback and letter spacing.
 #[derive(IntoElement)]
 pub struct Text {
     value: SharedString,
     id: Option<ElementId>,
+    caller: &'static Location<'static>,
     role: TypeRole,
     emphasis: TypographyEmphasis,
     font_scale: f32,
@@ -116,10 +188,12 @@ pub struct Text {
 
 impl Text {
     /// Creates text with the default [`TypeRole::BodyLarge`] typography role.
+    #[track_caller]
     pub fn new(value: impl Into<SharedString>) -> Self {
         Self {
             value: value.into(),
             id: None,
+            caller: Location::caller(),
             role: TypeRole::BodyLarge,
             emphasis: TypographyEmphasis::Baseline,
             font_scale: 1.,
@@ -136,76 +210,91 @@ impl Text {
     }
 
     /// Creates text styled with [`TypeRole::DisplayLarge`].
+    #[track_caller]
     pub fn display_large(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::DisplayLarge)
     }
 
     /// Creates text styled with [`TypeRole::DisplayMedium`].
+    #[track_caller]
     pub fn display_medium(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::DisplayMedium)
     }
 
     /// Creates text styled with [`TypeRole::DisplaySmall`].
+    #[track_caller]
     pub fn display_small(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::DisplaySmall)
     }
 
     /// Creates text styled with [`TypeRole::HeadlineLarge`].
+    #[track_caller]
     pub fn headline_large(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::HeadlineLarge)
     }
 
     /// Creates text styled with [`TypeRole::HeadlineMedium`].
+    #[track_caller]
     pub fn headline_medium(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::HeadlineMedium)
     }
 
     /// Creates text styled with [`TypeRole::HeadlineSmall`].
+    #[track_caller]
     pub fn headline_small(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::HeadlineSmall)
     }
 
     /// Creates text styled with [`TypeRole::TitleLarge`].
+    #[track_caller]
     pub fn title_large(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::TitleLarge)
     }
 
     /// Creates text styled with [`TypeRole::TitleMedium`].
+    #[track_caller]
     pub fn title_medium(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::TitleMedium)
     }
 
     /// Creates text styled with [`TypeRole::TitleSmall`].
+    #[track_caller]
     pub fn title_small(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::TitleSmall)
     }
 
     /// Creates text styled with [`TypeRole::BodyLarge`].
+    #[track_caller]
     pub fn body_large(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::BodyLarge)
     }
 
     /// Creates text styled with [`TypeRole::BodyMedium`].
+    #[track_caller]
     pub fn body_medium(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::BodyMedium)
     }
 
     /// Creates text styled with [`TypeRole::BodySmall`].
+    #[track_caller]
     pub fn body_small(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::BodySmall)
     }
 
     /// Creates text styled with [`TypeRole::LabelLarge`].
+    #[track_caller]
     pub fn label_large(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::LabelLarge)
     }
 
     /// Creates text styled with [`TypeRole::LabelMedium`].
+    #[track_caller]
     pub fn label_medium(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::LabelMedium)
     }
 
     /// Creates text styled with [`TypeRole::LabelSmall`].
+    #[track_caller]
     pub fn label_small(value: impl Into<SharedString>) -> Self {
         Self::new(value).role(TypeRole::LabelSmall)
     }
@@ -374,17 +463,25 @@ impl RenderOnce for Text {
             )
         };
         if let Some(id) = self.id {
+            let non_blank = !self.value.trim().is_empty();
             text.id(id)
                 .test_support()
-                .role(Role::Label)
-                .aria_value(self.value.clone())
-                .aria_label(self.value)
+                .when(non_blank, |text| {
+                    text.role(Role::Label)
+                        .aria_value(self.value.clone())
+                        .aria_label(self.value)
+                })
                 .into_any_element()
-        } else if self.wrap {
-            // GPUI's native wrapped text child already exposes a Role::Label node with value.
+        } else if self.value.trim().is_empty() {
+            // Avoid emitting empty unnamed statictext nodes in platform accessibility trees.
             text.into_any_element()
         } else {
+            let window_id = window.window_handle().window_id();
+            let id = next_anonymous_text_id(window_id, self.caller, cx);
             AccessibleTextElement {
+                id,
+                caller: self.caller,
+                window_id,
                 child: text.into_any_element(),
                 value: self.value,
             }
@@ -393,10 +490,13 @@ impl RenderOnce for Text {
     }
 }
 
-/// Stateless accessible label wrapper for canvas-painted single-line text when no explicit
-/// element ID is supplied. Exposes `Role::Label` and `node.set_value(...)` without assigning a
-/// colliding hardcoded ID.
+/// Accessible label wrapper for single-line and wrapped [`Text`] when no explicit element ID is
+/// supplied. Assigns a caller-derived, per-frame-unique `ElementId` so GPUI's AccessKit builder
+/// (`Drawable::prepaint`) includes the `Role::Label` node instead of skipping it.
 struct AccessibleTextElement {
+    id: ElementId,
+    caller: &'static Location<'static>,
+    window_id: WindowId,
     child: AnyElement,
     value: SharedString,
 }
@@ -406,11 +506,11 @@ impl Element for AccessibleTextElement {
     type PrepaintState = ();
 
     fn id(&self) -> Option<ElementId> {
-        None
+        Some(self.id.clone())
     }
 
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        Some(self.caller)
     }
 
     fn a11y_role(&self) -> Option<Role> {
@@ -453,6 +553,7 @@ impl Element for AccessibleTextElement {
         window: &mut Window,
         cx: &mut App,
     ) {
+        mark_anonymous_text_frame_painted(self.window_id, cx);
         self.child.paint(window, cx);
     }
 }
@@ -1131,5 +1232,192 @@ mod tests {
             );
         })
         .unwrap();
+    }
+
+    #[gpui::test]
+    fn anonymous_text_assigns_stable_unique_a11y_ids_for_single_line_and_wrapped(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext, Context, Render, WindowOptions, accesskit, size};
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        fn make_helper_text(label: &str, wrap: bool) -> Text {
+            let text = Text::body_medium(label);
+            if wrap { text.wrap() } else { text }
+        }
+
+        struct FrameCounterView {
+            count: usize,
+        }
+
+        impl Render for FrameCounterView {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .w(px(240.))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(Text::title_medium(format!("Count: {}", self.count)))
+                    .child(Text::body_medium("Wrapped static paragraph").wrap())
+                    .child(Text::body_medium("   "))
+                    .children((0..3).map(|_| Text::label_medium("Duplicate")))
+            }
+        }
+
+        let handle_a = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| FrameCounterView { count: 1 })
+            })
+            .unwrap()
+        });
+        let handle_b = cx.update(|cx| {
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                cx.new(|_| FrameCounterView { count: 10 })
+            })
+            .unwrap()
+        });
+
+        // 1. Direct render inspection: both single-line and wrapped anonymous Text emit
+        //    AccessibleTextElement with non-None ElementId, Role::Label, and value, while blank
+        //    anonymous Text is omitted.
+        let (single_id_1, wrap_id_1, dup_id_1, dup_id_2) = cx
+            .update_window(handle_a.into(), |_, window, cx| {
+                let mut single = Text::body_medium("Single line")
+                    .render(window, cx)
+                    .into_any_element();
+                let single_el = single
+                    .downcast_mut::<AccessibleTextElement>()
+                    .expect("single-line anonymous Text should use AccessibleTextElement");
+                let single_id = single_el.id().expect("a11y requires non-None ElementId");
+                assert_eq!(single_el.a11y_role(), Some(Role::Label));
+                assert!(single_el.source_location().is_some());
+                let mut node = accesskit::Node::new(Role::Label);
+                single_el.write_a11y_info(&mut node);
+                assert_eq!(node.value(), Some("Single line"));
+
+                let mut wrapped = Text::body_medium("Wrapped line")
+                    .wrap()
+                    .render(window, cx)
+                    .into_any_element();
+                let wrapped_el = wrapped
+                    .downcast_mut::<AccessibleTextElement>()
+                    .expect("wrapped anonymous Text should use AccessibleTextElement");
+                let wrap_id = wrapped_el.id().expect("a11y requires non-None ElementId");
+                assert_eq!(wrapped_el.a11y_role(), Some(Role::Label));
+                let mut wrap_node = accesskit::Node::new(Role::Label);
+                wrapped_el.write_a11y_info(&mut wrap_node);
+                assert_eq!(wrap_node.value(), Some("Wrapped line"));
+                assert_ne!(single_id, wrap_id);
+
+                let mut blank = Text::body_medium("   ")
+                    .render(window, cx)
+                    .into_any_element();
+                assert!(
+                    blank.downcast_mut::<AccessibleTextElement>().is_none(),
+                    "blank anonymous Text should not emit an unnamed Role::Label"
+                );
+
+                // Same call site + identical value in the same frame must not collide.
+                let mut dup_a = make_helper_text("OK", false)
+                    .render(window, cx)
+                    .into_any_element();
+                let mut dup_b = make_helper_text("OK", true)
+                    .render(window, cx)
+                    .into_any_element();
+                let id_a = dup_a
+                    .downcast_mut::<AccessibleTextElement>()
+                    .unwrap()
+                    .id()
+                    .unwrap();
+                let id_b = dup_b
+                    .downcast_mut::<AccessibleTextElement>()
+                    .unwrap()
+                    .id()
+                    .unwrap();
+                assert_ne!(
+                    id_a, id_b,
+                    "same-call-site siblings in one frame must get distinct ElementIds"
+                );
+
+                (single_id, wrap_id, id_a, id_b)
+            })
+            .unwrap();
+
+        // After the effect cycle flushes, AnonymousTextIds must clean up window state so the next
+        // frame starts cleanly with identical IDs (even when text content changes).
+        cx.update(|cx| {
+            assert!(
+                cx.global::<AnonymousTextIds>().0.borrow().is_empty(),
+                "deferred cleanup should remove per-window frame counters after flush"
+            );
+        });
+
+        let (single_id_2, wrap_id_2, dup_id_1_next, dup_id_2_next) = cx
+            .update_window(handle_a.into(), |_, window, cx| {
+                // Use identical helper call sites across frames while changing the displayed value.
+                let mut dup_a = make_helper_text("Updated OK", false)
+                    .render(window, cx)
+                    .into_any_element();
+                let mut dup_b = make_helper_text("Updated OK 2", true)
+                    .render(window, cx)
+                    .into_any_element();
+                let id_a = dup_a
+                    .downcast_mut::<AccessibleTextElement>()
+                    .unwrap()
+                    .id()
+                    .unwrap();
+                let id_b = dup_b
+                    .downcast_mut::<AccessibleTextElement>()
+                    .unwrap()
+                    .id()
+                    .unwrap();
+
+                // Simulate paint finishing and a second render within the same update_window
+                // before cx.defer flushes.
+                mark_anonymous_text_frame_painted(window.window_handle().window_id(), cx);
+                let mut dup_a_redraw = make_helper_text("Redraw OK", false)
+                    .render(window, cx)
+                    .into_any_element();
+                let id_a_redraw = dup_a_redraw
+                    .downcast_mut::<AccessibleTextElement>()
+                    .unwrap()
+                    .id()
+                    .unwrap();
+                assert_eq!(
+                    id_a, id_a_redraw,
+                    "back-to-back redraws after paint should reset and preserve stable ElementIds"
+                );
+
+                (single_id_1.clone(), wrap_id_1.clone(), id_a, id_b)
+            })
+            .unwrap();
+        assert_eq!(single_id_1, single_id_2);
+        assert_eq!(wrap_id_1, wrap_id_2);
+        assert_eq!(dup_id_1, dup_id_1_next);
+        assert_eq!(dup_id_2, dup_id_2_next);
+
+        // 2. Multi-window independence + full draw/paint cycle (including back-to-back draws).
+        cx.simulate_window_resize(handle_a.into(), size(px(360.), px(240.)));
+        cx.simulate_window_resize(handle_b.into(), size(px(360.), px(240.)));
+        cx.update_window(handle_a.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        cx.update_window(handle_b.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        cx.update(|cx| {
+            assert!(
+                cx.global::<AnonymousTextIds>().0.borrow().is_empty(),
+                "per-window counters should be cleared after draw effect flush"
+            );
+        });
     }
 }

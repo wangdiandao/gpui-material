@@ -559,7 +559,7 @@ impl ActionExamples {
     }
 
     fn disabled_icon_buttons_section(&self) -> crate::story::StorySection {
-        section("Disabled").child(
+        section("Disabled icon buttons").child(
             row()
                 .child(
                     IconButton::new(
@@ -652,12 +652,12 @@ impl Render for ActionExamples {
                     .then(|| self.extended_fab_custom_section(cx)),
             )
             .children(self.shows(Story::Button).then(|| {
-                section("Disabled").child(
+                section("Disabled buttons").child(
                     row().child(Button::new("action-disabled", "Unavailable").disabled(true)),
                 )
             }))
             .children(self.shows(Story::ToggleButton).then(|| {
-                section("Disabled").child(row().child(
+                section("Disabled toggle buttons").child(row().child(
                     ToggleButton::new("toggle-disabled", "Unavailable toggle", true).disabled(true),
                 ))
             }))

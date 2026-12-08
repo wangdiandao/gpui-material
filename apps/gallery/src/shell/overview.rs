@@ -584,7 +584,6 @@ impl OverviewView {
         let outline = color(theme.colors.color(ColorRole::OutlineVariant));
         let thumb_bg = color(theme.colors.color(ColorRole::Surface));
         let on_surface = color(theme.colors.color(ColorRole::OnSurface));
-        let on_surface_variant = color(theme.colors.color(ColorRole::OnSurfaceVariant));
         let available = f32::from(self.available_width.get());
         let cols = ((available + 12.) / 252.).floor().clamp(1., 4.) as u16;
 
@@ -649,10 +648,10 @@ impl OverviewView {
                                 .child(page.name()),
                         )
                         .child(
-                            div()
-                                .text_xs()
-                                .text_color(on_surface_variant)
-                                .child(page.description()),
+                            Text::new(page.description())
+                                .role(TypeRole::BodySmall)
+                                .color(ColorRole::OnSurfaceVariant)
+                                .wrap(),
                         ),
                 )
             });

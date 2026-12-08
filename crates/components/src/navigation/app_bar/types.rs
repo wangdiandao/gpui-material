@@ -1,4 +1,8 @@
-use gpui::{AnyElement, Div, Hsla, SharedString, Styled, TextAlign, div, prelude::FluentBuilder};
+use gpui::{
+    AnyElement, Div, ElementId, Hsla, InteractiveElement, IntoElement, Role, SharedString,
+    StatefulInteractiveElement, Styled, TextAlign, div, prelude::FluentBuilder,
+};
+use gpui_base::TestSupportExt as _;
 use gpui_material_foundation::text_style;
 use gpui_material_theme::{Direction, TypeRole, TypographyEmphasis};
 
@@ -109,12 +113,13 @@ impl Heading {
 
     pub(super) fn render(
         self,
+        id: ElementId,
         expanded: bool,
         role: TypeRole,
         style: HeadingStyle,
         window: &gpui::Window,
         cx: &gpui::App,
-    ) -> Option<Div> {
+    ) -> Option<AnyElement> {
         use gpui::ParentElement;
         let alignment = self
             .alignment
@@ -129,15 +134,29 @@ impl Heading {
         )
         .text_color(style.color);
         if let Some(build) = self.content {
-            return Some(aligned_content(alignment).child(label.child(build(expanded))));
+            return Some(
+                aligned_content(alignment)
+                    .child(label.child(build(expanded)))
+                    .into_any_element(),
+            );
         }
         let lines = self.max_lines.unwrap_or(1);
         self.text.map(|text| {
+            let non_blank = !text.trim().is_empty();
             label
+                .id(id)
+                .test_support()
+                .when(non_blank, |label| {
+                    label
+                        .role(Role::Label)
+                        .aria_value(text.clone())
+                        .aria_label(text.clone())
+                })
                 .when_else(lines == 1, Styled::truncate, |label| {
                     label.line_clamp(lines)
                 })
                 .child(text)
+                .into_any_element()
         })
     }
 }

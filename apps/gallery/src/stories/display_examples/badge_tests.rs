@@ -21,6 +21,7 @@ fn badge_content_color_geometry_and_host_focus(cx: &mut TestAppContext) {
                 .id("visual-mark")
                 .role(Role::Label)
                 .aria_label("Decorative detail")
+                .aria_value("Decorative detail")
                 .w(px(12.))
                 .h(px(8.))
                 .bg(window.text_style().color)

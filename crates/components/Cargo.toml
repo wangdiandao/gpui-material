@@ -30,3 +30,7 @@ web-time.workspace = true
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
+
+[[test]]
+name = "a11y"
+required-features = ["full", "test-support"]

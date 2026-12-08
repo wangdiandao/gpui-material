@@ -6,7 +6,7 @@ use gpui::{
     LayoutId, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, Size,
     StatefulInteractiveElement, Style, Styled, Window, div, point, px, relative, size,
 };
-use gpui_base::Button;
+use gpui_base::{Button, TestSupportExt as _};
 use gpui_material_foundation::{current_material_strings, current_material_theme};
 use gpui_material_theme::Direction;
 
@@ -134,6 +134,8 @@ impl AppBarItem {
             ItemContent::Custom { inline, menu } => (
                 div()
                     .id(scoped_id.clone())
+                    .test_support()
+                    .role(Role::Group)
                     .track_focus(&focus)
                     .child(inline)
                     .into_any_element(),

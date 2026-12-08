@@ -142,6 +142,11 @@ fn show_title_false_skips_window_title_fallback() {
         resolve_title_text(true, Some("".into()), || "Live Window Title".into()),
         None
     );
+    assert_eq!(
+        resolve_title_text(true, Some("   \t ".into()), || "Live Window Title".into()),
+        None
+    );
+    assert_eq!(resolve_title_text(true, None, || "   ".into()), None);
 }
 
 #[cfg(feature = "test-support")]
@@ -583,6 +588,64 @@ mod gpui_tests {
             let drag = window.find(drag_id.clone());
             assert!(drag.visible());
             assert!(drag.bounds().size.width > px(100.));
+        })
+        .unwrap();
+    }
+
+    #[gpui::test]
+    fn title_bar_exposes_non_blank_title_as_label_and_omits_whitespace_title(
+        cx: &mut TestAppContext,
+    ) {
+        struct TitleA11yChrome {
+            title: &'static str,
+        }
+
+        impl Render for TitleA11yChrome {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().flex().flex_col().size_full().child(
+                    TitleBar::new("a11y-title-bar")
+                        .platform(ChromePlatform::Windows)
+                        .title(self.title),
+                )
+            }
+        }
+
+        let (handle, view) = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
+            cx.set_reduce_motion(true);
+            let mut entity = None;
+            let handle = MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| {
+                let created = cx.new(|_| TitleA11yChrome {
+                    title: "Workspace Overview",
+                });
+                entity = Some(created.clone());
+                created
+            })
+            .unwrap();
+            (handle, entity.unwrap())
+        });
+        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+
+        let title_id = ElementId::from((ElementId::from("a11y-title-bar"), "title"));
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let title = window.find(title_id.clone());
+            assert_eq!(title.role(), Some(gpui::Role::Label));
+            assert_eq!(title.value(), Some("Workspace Overview"));
+            assert_eq!(title.label(), Some("Workspace Overview"));
+        })
+        .unwrap();
+
+        view.update(cx, |this, cx| {
+            this.title = "   ";
+            cx.notify();
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            assert!(
+                window.try_find(title_id.clone()).is_none(),
+                "whitespace-only title must not emit a title node"
+            );
         })
         .unwrap();
     }

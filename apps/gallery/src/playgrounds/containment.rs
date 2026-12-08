@@ -104,9 +104,11 @@ pub static CARD: Playground = Playground {
                             .py(px(2.))
                             .rounded_full()
                             .bg(color(theme.colors.color(ColorRole::Primary)))
-                            .text_xs()
-                            .text_color(color(theme.colors.color(ColorRole::OnPrimary)))
-                            .child("v0.3"),
+                            .child(
+                                Text::new("v0.3")
+                                    .role(TypeRole::LabelMedium)
+                                    .color(ColorRole::OnPrimary),
+                            ),
                     ),
             );
         }
@@ -230,12 +232,7 @@ pub static CAROUSEL: Playground = Playground {
                             .text_color(color(theme.colors.color(fg)))
                             .child(name),
                     )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(color(theme.colors.color(fg)))
-                            .child(sub),
-                    ),
+                    .child(Text::new(sub).role(TypeRole::BodySmall).color(fg)),
             )
         });
         div()
@@ -397,9 +394,9 @@ pub static DIVIDER: Playground = Playground {
                 .flex()
                 .items_center()
                 .gap_4()
-                .child(div().text_sm().child("Leading pane"))
+                .child(Text::new("Leading pane").role(TypeRole::BodyMedium))
                 .child(div_el)
-                .child(div().text_sm().child("Trailing pane"))
+                .child(Text::new("Trailing pane").role(TypeRole::BodyMedium))
                 .into_any_element();
         }
         let make = || {
@@ -414,11 +411,26 @@ pub static DIVIDER: Playground = Playground {
             .bg(card_bg)
             .flex()
             .flex_col()
-            .child(div().px_4().py_3().text_sm().child("Profile & account"))
+            .child(
+                div()
+                    .px_4()
+                    .py_3()
+                    .child(Text::new("Profile & account").role(TypeRole::BodyMedium)),
+            )
             .child(make())
-            .child(div().px_4().py_3().text_sm().child("Notifications"))
+            .child(
+                div()
+                    .px_4()
+                    .py_3()
+                    .child(Text::new("Notifications").role(TypeRole::BodyMedium)),
+            )
             .child(make())
-            .child(div().px_4().py_3().text_sm().child("Security & sessions"))
+            .child(
+                div()
+                    .px_4()
+                    .py_3()
+                    .child(Text::new("Security & sessions").role(TypeRole::BodyMedium)),
+            )
             .into_any_element()
     },
     code: |cfg| {
@@ -468,8 +480,7 @@ pub static LIST: Playground = Playground {
             },
         ],
     }],
-    preview: |cfg, ctx, window, cx| {
-        let theme = window_material_theme(window, cx);
+    preview: |cfg, ctx, _, cx| {
         let selected = cfg.option("selected");
         let supporting = cfg.bool("supporting");
         let trailing = cfg.bool("trailing");
@@ -490,10 +501,9 @@ pub static LIST: Playground = Playground {
             }
             if trailing {
                 item = item.trailing(
-                    div()
-                        .text_xs()
-                        .text_color(color(theme.colors.color(ColorRole::OnSurfaceVariant)))
-                        .child(count),
+                    Text::new(count)
+                        .role(TypeRole::LabelMedium)
+                        .color(ColorRole::OnSurfaceVariant),
                 );
             }
             list = list.item(item);
@@ -563,7 +573,11 @@ pub static SHEETS: Playground = Playground {
                     "pg-sheet",
                     &state,
                     "Inspector",
-                    "Supplementary details presented without leaving the current screen.",
+                    Text::new(
+                        "Supplementary details presented without leaving the current screen.",
+                    )
+                    .role(TypeRole::BodyMedium)
+                    .wrap(),
                 )
                 .edge(edge)
                 .show_header(cfg.bool("header")),
@@ -730,7 +744,6 @@ pub static VERTICAL_DRAG_HANDLE: Playground = Playground {
         let left_w = cfg.number("split");
         let bg = color(theme.colors.color(ColorRole::SurfaceContainerLow));
         let outline = color(theme.colors.color(ColorRole::OutlineVariant));
-        let muted = color(theme.colors.color(ColorRole::OnSurfaceVariant));
         div()
             .w(px(420.))
             .h(px(164.))
@@ -751,17 +764,11 @@ pub static VERTICAL_DRAG_HANDLE: Playground = Playground {
                     .flex()
                     .flex_col()
                     .justify_between()
+                    .child(Text::new("Navigation").role(TypeRole::LabelMedium))
                     .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .child("Navigation"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(format!("{left_w:.0} px")),
+                        Text::new(format!("{left_w:.0} px"))
+                            .role(TypeRole::BodySmall)
+                            .color(ColorRole::OnSurfaceVariant),
                     ),
             )
             .child(VerticalDragHandle::new("pg-drag-handle"))
@@ -775,13 +782,12 @@ pub static VERTICAL_DRAG_HANDLE: Playground = Playground {
                     .flex()
                     .flex_col()
                     .justify_between()
+                    .child(Text::new("Detail pane").role(TypeRole::LabelMedium))
                     .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .child("Detail pane"),
-                    )
-                    .child(div().text_xs().text_color(muted).child("Flexible width")),
+                        Text::new("Flexible width")
+                            .role(TypeRole::BodySmall)
+                            .color(ColorRole::OnSurfaceVariant),
+                    ),
             )
             .into_any_element()
     },

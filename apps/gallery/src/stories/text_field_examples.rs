@@ -1,8 +1,6 @@
 use gpui::{
-    AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Styled,
-    Window, div, px,
+    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px,
 };
-use gpui_base::TestSupportExt;
 use gpui_material::{
     Icon, IconName, TextAreaState, TextField, TextFieldLabelAlignment, TextFieldLabelPosition,
     TextFieldMaskPattern, TextFieldObfuscationMode, TextFieldState, TextFieldVariant,
@@ -343,8 +341,8 @@ impl Render for TextFieldExamples {
                         .label_content(Text::new("Project budget"))
                         .placeholder_content("Amount", Text::new("0.00"))
                         .leading(Icon::new(IconName::Edit))
-                        .prefix(div().id("currency-prefix").test_support().child("$"))
-                        .suffix(div().id("currency-suffix").test_support().child("USD"))
+                        .prefix(Text::new("$").id("currency-prefix"))
+                        .suffix(Text::new("USD").id("currency-suffix"))
                         .supporting_content("Amount in US dollars", Text::new("US dollars"))
                         .required(true)
                         .character_count(8),

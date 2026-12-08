@@ -6,9 +6,7 @@ use gpui::{
     RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_base::{
-    OtpEvent as BaseOtpEvent, OtpInput as BaseOtpInput, OtpState as BaseOtpState, TestSupportExt,
-};
+use gpui_base::{OtpEvent as BaseOtpEvent, OtpState as BaseOtpState, TestSupportExt};
 use gpui_material_components::Text;
 use gpui_material_foundation::{color, current_material_theme};
 use gpui_material_theme::{ColorRole, CornerRole, Density, Direction, TypeRole};
@@ -233,7 +231,7 @@ impl OtpInputState {
         self.base.update(cx, |base, cx| base.focus(window, cx));
     }
 
-    fn handle_capture_key_down(
+    fn handle_key_down(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
@@ -361,6 +359,18 @@ impl OtpInputState {
             cx.stop_propagation();
             cx.notify();
             return Some((shared, complete));
+        }
+
+        // Handle multi-digit IME commits via paste when key_char contains multiple characters.
+        if let Some(kc) = event.keystroke.key_char.as_deref()
+            && kc.chars().count() > 1
+            && self.paste(kc, window, cx)
+        {
+            window.prevent_default();
+            cx.stop_propagation();
+            let val = self.value(cx);
+            let complete = val.chars().count() == self.length;
+            return Some((val, complete));
         }
 
         None
@@ -598,9 +608,7 @@ impl RenderOnce for OtpInput {
 
         let on_change_cb = self.on_change.clone();
         let on_complete_cb = self.on_complete.clone();
-        let state_for_capture = self.state.clone();
-        let state_for_bubble = self.state.clone();
-        let value_before_key = value.clone();
+        let state_for_key = self.state.clone();
 
         let mut slot_elements =
             Vec::with_capacity(length + usize::from(self.separator_after.is_some()));
@@ -688,8 +696,47 @@ impl RenderOnce for OtpInput {
             slot_elements.push(slot.into_any_element());
         }
 
-        let base_otp = BaseOtpInput::new(&base_entity)
-            .disabled(disabled)
+        let display_value: SharedString = if masked {
+            "•".repeat(chars.len()).into()
+        } else {
+            value
+        };
+
+        let input_row = div()
+            .id((self.id.clone(), "input"))
+            .test_support()
+            .role(if masked {
+                Role::PasswordInput
+            } else {
+                Role::TextInput
+            })
+            .aria_label(self.label.clone())
+            .aria_value(display_value)
+            .a11y_synthetic_children(move |tree| {
+                let node = tree.parent_node();
+                if disabled {
+                    node.set_disabled();
+                }
+                if error_active {
+                    node.set_invalid(gpui::accesskit::Invalid::True);
+                }
+            })
+            .when(!disabled, |this| {
+                this.track_focus(&focus_handle).tab_stop(true).on_key_down(
+                    move |event, window, cx| {
+                        let handled = state_for_key
+                            .update(cx, |state, cx| state.handle_key_down(event, window, cx));
+                        if let Some((next_value, complete)) = handled {
+                            if let Some(cb) = on_change_cb.as_ref() {
+                                cb(next_value.clone(), window, cx);
+                            }
+                            if complete && let Some(cb) = on_complete_cb.as_ref() {
+                                cb(next_value, window, cx);
+                            }
+                        }
+                    },
+                )
+            })
             .flex()
             .flex_row()
             .items_center()
@@ -702,9 +749,6 @@ impl RenderOnce for OtpInput {
             self.supporting
         };
 
-        let on_change_after = on_change_cb.clone();
-        let on_complete_after = on_complete_cb.clone();
-
         div()
             .id(self.id.clone())
             .test_support()
@@ -714,34 +758,6 @@ impl RenderOnce for OtpInput {
             .flex_col()
             .gap_1p5()
             .when(rtl, Styled::items_end)
-            .when(!disabled, |this| {
-                this.capture_key_down(move |event, window, cx| {
-                    let handled = state_for_capture.update(cx, |state, cx| {
-                        state.handle_capture_key_down(event, window, cx)
-                    });
-                    if let Some((next_value, complete)) = handled {
-                        if let Some(cb) = on_change_cb.as_ref() {
-                            cb(next_value.clone(), window, cx);
-                        }
-                        if complete && let Some(cb) = on_complete_cb.as_ref() {
-                            cb(next_value, window, cx);
-                        }
-                    }
-                })
-                .on_key_down(move |_, window, cx| {
-                    let after = state_for_bubble.read(cx).value(cx);
-                    if after != value_before_key {
-                        if let Some(cb) = on_change_after.as_ref() {
-                            cb(after.clone(), window, cx);
-                        }
-                        if after.chars().count() == length
-                            && let Some(cb) = on_complete_after.as_ref()
-                        {
-                            cb(after, window, cx);
-                        }
-                    }
-                })
-            })
             .when(self.show_label, |this| {
                 this.child(
                     Text::new(self.label.clone())
@@ -755,7 +771,7 @@ impl RenderOnce for OtpInput {
                         }),
                 )
             })
-            .child(base_otp)
+            .child(input_row)
             .when_some(caption, |this, text| {
                 this.child(
                     div()
@@ -882,5 +898,155 @@ mod tests {
         assert_eq!(delete_at("1234", 1, 4), Some(("134".to_owned(), 1)));
         assert_eq!(delete_at("1", 0, 4), Some((String::new(), 0)));
         assert_eq!(delete_at("12", 2, 4), None);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn otp_input_exposes_a11y_role_value_and_handles_keyboard_paste_and_masked_modes(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::cell::RefCell;
+
+        use gpui::{ClipboardItem, WindowOptions, size};
+        use gpui_material_foundation::{MaterialRoot, test::TestWindowExt as _};
+        use gpui_material_theme::{Appearance, MaterialTheme};
+
+        struct Fixture {
+            plain: Entity<OtpInputState>,
+            masked: Entity<OtpInputState>,
+            disabled: Entity<OtpInputState>,
+            changes: Rc<RefCell<Vec<String>>>,
+            completed: Rc<RefCell<Vec<String>>>,
+        }
+
+        impl Render for Fixture {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let changes = self.changes.clone();
+                let completed = self.completed.clone();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .p_4()
+                    .size_full()
+                    .child(
+                        OtpInput::new("otp-plain", "Verification code", &self.plain)
+                            .on_change(move |value, _, _| {
+                                changes.borrow_mut().push(value.to_string());
+                            })
+                            .on_complete(move |value, _, _| {
+                                completed.borrow_mut().push(value.to_string());
+                            }),
+                    )
+                    .child(OtpInput::new("otp-pin", "Security PIN", &self.masked).masked(true))
+                    .child(
+                        OtpInput::new("otp-disabled", "Locked code", &self.disabled).disabled(true),
+                    )
+            }
+        }
+
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let completed = Rc::new(RefCell::new(Vec::new()));
+        let mut fixture_entity = None;
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
+            cx.set_reduce_motion(true);
+            MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
+                let plain = cx.new(|cx| OtpInputState::new(4, window, cx));
+                let masked =
+                    cx.new(|cx| OtpInputState::new(4, window, cx).default_value("42", window, cx));
+                let disabled = cx
+                    .new(|cx| OtpInputState::new(4, window, cx).default_value("9081", window, cx));
+                let view = cx.new(|cx| {
+                    cx.observe(&plain, |_, _, cx| cx.notify()).detach();
+                    cx.observe(&masked, |_, _, cx| cx.notify()).detach();
+                    cx.observe(&disabled, |_, _, cx| cx.notify()).detach();
+                    Fixture {
+                        plain,
+                        masked,
+                        disabled,
+                        changes: changes.clone(),
+                        completed: completed.clone(),
+                    }
+                });
+                fixture_entity = Some(view.clone());
+                view
+            })
+            .unwrap()
+        });
+        let view = fixture_entity.unwrap();
+        cx.simulate_window_resize(handle.into(), size(px(640.), px(480.)));
+
+        let part = |parent: &'static str, suffix: &'static str| -> ElementId {
+            (ElementId::from(parent), suffix).into()
+        };
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+
+            let plain_input = window.find(part("otp-plain", "input"));
+            assert_eq!(plain_input.role(), Some(Role::TextInput));
+            assert_eq!(plain_input.label(), Some("Verification code"));
+            assert_eq!(plain_input.value(), Some(""));
+            assert_eq!(plain_input.focused(), Some(false));
+
+            let pin_input = window.find(part("otp-pin", "input"));
+            assert_eq!(pin_input.role(), Some(Role::PasswordInput));
+            assert_eq!(pin_input.label(), Some("Security PIN"));
+            assert_eq!(pin_input.value(), Some("••"));
+
+            let disabled_input = window.find(part("otp-disabled", "input"));
+            assert_eq!(disabled_input.role(), Some(Role::TextInput));
+            assert_eq!(disabled_input.label(), Some("Locked code"));
+            assert_eq!(disabled_input.value(), Some("9081"));
+            assert_eq!(disabled_input.focused(), None);
+
+            // Focus by clicking slot 0, type digits, navigate, replace, delete, and paste.
+            window.click(part("otp-plain", "slot-0"), cx);
+            assert_eq!(
+                window.find(part("otp-plain", "input")).focused(),
+                Some(true)
+            );
+
+            for key in ["1", "2", "3"] {
+                window.press(key, cx);
+            }
+            assert_eq!(window.find(part("otp-plain", "input")).value(), Some("123"));
+
+            window.press("left", cx);
+            window.press("9", cx);
+            assert_eq!(window.find(part("otp-plain", "input")).value(), Some("129"));
+
+            window.press("home", cx);
+            window.press("delete", cx);
+            assert_eq!(window.find(part("otp-plain", "input")).value(), Some("29"));
+
+            cx.write_to_clipboard(ClipboardItem::new_string("76-54".to_owned()));
+            window.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-v"
+                } else {
+                    "ctrl-v"
+                },
+                cx,
+            );
+            assert_eq!(view.read(cx).plain.read(cx).value(cx).as_ref(), "7654");
+            assert_eq!(
+                window.find(part("otp-plain", "input")).value(),
+                Some("7654")
+            );
+
+            // Disabled OTP does not accept click focus or typing.
+            window.blur(cx);
+            window.click(part("otp-disabled", "slot-0"), cx);
+            assert!(window.focused(cx).is_none());
+            window.press("0", cx);
+            assert_eq!(view.read(cx).disabled.read(cx).value(cx).as_ref(), "9081");
+        })
+        .unwrap();
+
+        assert!(changes.borrow().iter().any(|v| v == "7654"));
+        assert_eq!(completed.borrow().as_slice(), &["7654"]);
     }
 }

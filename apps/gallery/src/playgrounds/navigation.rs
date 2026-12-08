@@ -28,20 +28,19 @@ fn app_frame(window: &Window, cx: &gpui::App) -> gpui::Div {
 fn mock_body(title: &str, subtitle: &str, window: &Window, cx: &gpui::App) -> gpui::Div {
     let theme = window_material_theme(window, cx);
     let card_bg = color(theme.colors.color(ColorRole::SurfaceContainerLow));
-    let muted = color(theme.colors.color(ColorRole::OnSurfaceVariant));
     div()
         .flex_1()
         .p_4()
         .flex()
         .flex_col()
         .gap_2()
+        .child(Text::new(title.to_owned()).role(TypeRole::TitleSmall))
         .child(
-            div()
-                .text_sm()
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .child(title.to_owned()),
+            Text::new(subtitle.to_owned())
+                .role(TypeRole::BodySmall)
+                .color(ColorRole::OnSurfaceVariant)
+                .wrap(),
         )
-        .child(div().text_xs().text_color(muted).child(subtitle.to_owned()))
         .child(
             div()
                 .mt_1()

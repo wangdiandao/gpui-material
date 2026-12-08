@@ -125,6 +125,12 @@ pub(super) fn build_popup_content(
     let selected_option = config.selected_option;
     let open = config.open;
     let list_body = if options.is_empty() {
+        let empty_text = SharedString::from(
+            current_material_strings(window, cx)
+                .no_matching_options
+                .clone(),
+        );
+        let non_blank = !empty_text.trim().is_empty();
         div()
             .id(scroll_region_id)
             .test_support()
@@ -132,13 +138,16 @@ pub(super) fn build_popup_content(
             .overflow_hidden()
             .child(
                 div()
+                    .id((config.id.clone(), "empty-options"))
+                    .test_support()
+                    .when(open && non_blank, |el| {
+                        el.role(Role::Label)
+                            .aria_value(empty_text.clone())
+                            .aria_label(empty_text.clone())
+                    })
                     .px(spacing * 0.75)
                     .py(spacing * 0.5)
-                    .child(SharedString::from(
-                        current_material_strings(window, cx)
-                            .no_matching_options
-                            .clone(),
-                    )),
+                    .child(empty_text),
             )
             .into_any_element()
     } else {

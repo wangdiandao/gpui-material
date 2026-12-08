@@ -6,7 +6,8 @@ use std::{
 use gpui::{
     App, Bounds, ElementId, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement,
     MouseButton, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement,
-    Styled, TextAlign, TextStyleRefinement, WhiteSpace, Window, div, px,
+    Styled, TextAlign, TextStyleRefinement, WhiteSpace, Window, div, prelude::FluentBuilder as _,
+    px,
 };
 use gpui_base::{SelectableText as BaseSelectableText, TestSupportExt};
 use gpui_material_foundation::{color, current_material_theme, font_for_style};
@@ -329,24 +330,27 @@ impl RenderOnce for SelectableText {
         }
 
         let accessible_name = self.accessible_label.unwrap_or_else(|| self.value.clone());
-        let focus_handle = window
-            .use_keyed_state((self.id.clone(), "selection-focus"), cx, |_, cx| {
-                cx.focus_handle().tab_stop(false)
-            })
-            .read(cx)
-            .clone();
-        let focus_on_press = focus_handle.clone();
+        let has_accessible_text = !accessible_name.trim().is_empty();
 
         div()
-            .id(self.id)
+            .id(self.id.clone())
             .test_support()
-            .track_focus(&focus_handle)
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                focus_on_press.focus(window, cx);
+            .when(has_accessible_text, |this| {
+                let focus_handle = window
+                    .use_keyed_state((self.id, "selection-focus"), cx, |_, cx| {
+                        cx.focus_handle().tab_stop(false)
+                    })
+                    .read(cx)
+                    .clone();
+                let focus_on_press = focus_handle.clone();
+                this.track_focus(&focus_handle)
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        focus_on_press.focus(window, cx);
+                    })
+                    .role(Role::Label)
+                    .aria_value(accessible_name.clone())
+                    .aria_label(accessible_name)
             })
-            .role(Role::Label)
-            .aria_label(accessible_name)
-            .aria_value(self.value)
             .min_w_0()
             .cursor_text()
             .child(base)
@@ -379,5 +383,79 @@ mod tests {
         let muted = SelectableText::body_small("m", "hint").muted().wrap(false);
         assert_eq!(muted.color, Some(ColorRole::OnSurfaceVariant));
         assert!(!muted.wrap);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn selectable_text_a11y_value_respects_accessible_label_and_omits_blank_nodes(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext as _, Context, Render, WindowOptions, size};
+        use gpui_material_foundation::{MaterialRoot, test::TestWindowExt as _};
+        use gpui_material_theme::{Appearance, MaterialTheme};
+
+        struct Fixture;
+
+        impl Render for Fixture {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .flex()
+                    .flex_col()
+                    .size_full()
+                    .child(SelectableText::new("plain", "Hello world"))
+                    .child(
+                        SelectableText::new("labeled", "Visible text")
+                            .accessible_label("Custom accessible name"),
+                    )
+                    .child(SelectableText::new("empty", ""))
+                    .child(SelectableText::new("spaces", "   "))
+                    .child(SelectableText::new("blank-override", "Visible").accessible_label("  "))
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx);
+            cx.set_reduce_motion(true);
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Fixture))
+                .unwrap()
+        });
+        cx.simulate_window_resize(handle.into(), size(px(600.), px(400.)));
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+
+            let plain = window.find("plain");
+            assert_eq!(plain.role(), Some(Role::Label));
+            assert_eq!(plain.value(), Some("Hello world"));
+            assert_eq!(plain.label(), Some("Hello world"));
+
+            let labeled = window.find("labeled");
+            assert_eq!(labeled.role(), Some(Role::Label));
+            assert_eq!(labeled.value(), Some("Custom accessible name"));
+            assert_eq!(labeled.label(), Some("Custom accessible name"));
+
+            for id in ["empty", "spaces", "blank-override"] {
+                let blank = window.find(id);
+                assert_eq!(
+                    blank.role(),
+                    None,
+                    "blank SelectableText {id:?} must not emit Role::Label"
+                );
+                assert_eq!(blank.value(), None);
+                assert_eq!(blank.label(), None);
+                assert_eq!(blank.focused(), None);
+            }
+
+            // Clicking blank text must not focus a roleless node.
+            window.click("spaces", cx);
+            assert!(window.focused(cx).is_none());
+
+            // Clicking non-blank text focuses its labeled node.
+            window.click("plain", cx);
+            assert!(window.focused(cx).is_some());
+            assert_eq!(window.find("plain").focused(), Some(true));
+        })
+        .unwrap();
     }
 }

@@ -7,7 +7,7 @@ use gpui_material::theme::ColorRole;
 use gpui_material::{
     Badge, Button, ButtonVariant, CheckboxTile, ChoiceOption, ChoiceTile, DisplayScrollbar,
     DisplayScrollbarFade, DisplayScrollbarStyle, Icon, IconName, List, ListItem, ListSection,
-    ListVariant, RadioTile, SliderState, SliderTile, SwitchTile,
+    ListVariant, RadioTile, SliderState, SliderTile, SwitchTile, Text,
 };
 
 use super::DisplayExamples;
@@ -231,9 +231,14 @@ impl DisplayExamples {
                         .id("wide-files-scroll")
                         .overflow_x_scroll()
                         .track_scroll(&self.wide_scroll)
-                        .child(div().flex().w(px(1008.)).h(px(52.)).children(
-                            (1..=12).map(|file| div().flex_1().p_2().child(format!("File {file}"))),
-                        )),
+                        .child(div().flex().w(px(1008.)).h(px(52.)).children((1..=12).map(
+                            |file| {
+                                div()
+                                    .flex_1()
+                                    .p_2()
+                                    .child(Text::new(format!("File {file}")))
+                            },
+                        ))),
                 )
                 .child(
                     DisplayScrollbar::new(

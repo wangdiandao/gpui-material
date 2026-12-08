@@ -723,6 +723,8 @@ mod tests {
         // Renders directly inline with no overlay trigger/dialog and fills container width.
         let leading_center = cx.update(|window, _| {
             let bar = find(window, &[], &bar_id).expect("inline-bar rendered");
+            assert_eq!(bar.role(), Some(Role::Search));
+            assert_eq!(bar.label(), Some("Paste URL"));
             assert_eq!(bar.bounds().size.width, px(420.));
             let input_node = find(window, &[], &input_id).expect("inline-input rendered");
             assert_eq!(input_node.role(), Some(Role::TextInput));
@@ -879,10 +881,10 @@ mod tests {
 
         // Unfocused width uses collapsed width, custom input prefix renders, and LTR places leading left of trailing.
         cx.update(|window, _| {
-            assert_eq!(
-                find(window, &[], &bar_id).unwrap().bounds().size.width,
-                px(220.)
-            );
+            let bar = find(window, &[], &bar_id).unwrap();
+            assert_eq!(bar.role(), Some(gpui::Role::Search));
+            assert_eq!(bar.label(), Some("Filter records"));
+            assert_eq!(bar.bounds().size.width, px(220.));
             assert!(find(window, &[], &"inline-prefix".into()).is_some());
             let leading = find(window, &[], &leading_id).unwrap().bounds();
             let trailing = find(window, &[], &trailing_id).unwrap().bounds();

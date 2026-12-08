@@ -6,8 +6,8 @@ mod platform;
 mod tests;
 
 use gpui::{
-    AnyElement, App, ElementId, Font, Hsla, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window,
+    AnyElement, App, Div, ElementId, Font, Hsla, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, Pixels, RenderOnce, SharedString, Stateful, Styled, Window,
     WindowControlArea, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt as _;
@@ -40,18 +40,20 @@ pub struct TitleBarColors {
 }
 
 /// Cross-platform client-drawn title bar with a drag region, customizable title
-/// typography, optional leading/content/trailing slots, macOS traffic-light
+/// typography, optional leading/center/content/trailing slots, macOS traffic-light
 /// spacing, and platform-appropriate window controls.
 #[derive(IntoElement)]
 pub struct TitleBar {
     id: ElementId,
     title: Option<SharedString>,
+    show_title: bool,
     height: Pixels,
     title_role: TypeRole,
     title_font: Option<Font>,
     title_font_family: Option<SharedString>,
     title_font_size: Option<Pixels>,
     leading: Option<AnyElement>,
+    center: Option<AnyElement>,
     content: Option<AnyElement>,
     trailing: Option<AnyElement>,
     traffic_light_padding: Pixels,
@@ -70,12 +72,14 @@ impl TitleBar {
         Self {
             id: id.into(),
             title: None,
+            show_title: true,
             height: DEFAULT_TITLE_BAR_HEIGHT,
             title_role: TypeRole::TitleSmall,
             title_font: None,
             title_font_family: None,
             title_font_size: None,
             leading: None,
+            center: None,
             content: None,
             trailing: None,
             traffic_light_padding: DEFAULT_MACOS_TRAFFIC_LIGHT_PADDING,
@@ -92,6 +96,15 @@ impl TitleBar {
     /// Sets an explicit title string. When omitted, reads the live window title.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
+        self
+    }
+
+    /// Shows or hides the title text inside the drag region. Defaults to `true`.
+    ///
+    /// When `false`, title text rendering is suppressed without falling back to
+    /// the live window title, while keeping the drag region active.
+    pub fn show_title(mut self, show: bool) -> Self {
+        self.show_title = show;
         self
     }
 
@@ -129,6 +142,15 @@ impl TitleBar {
     /// before the title/drag region.
     pub fn leading(mut self, content: impl IntoElement) -> Self {
         self.leading = Some(content.into_any_element());
+        self
+    }
+
+    /// Places centered client-area content flanked by symmetric drag regions.
+    ///
+    /// Useful for a floating navigation pill or segmented switcher centered in
+    /// the title bar while preserving drag areas on both sides.
+    pub fn center(mut self, content: impl IntoElement) -> Self {
+        self.center = Some(content.into_any_element());
         self
     }
 
@@ -220,69 +242,36 @@ impl RenderOnce for TitleBar {
                 .unwrap_or_else(|| tone(ColorRole::OnSurfaceVariant))
         };
 
-        let type_style = theme
-            .typography
-            .style(self.title_role, TypographyEmphasis::Baseline);
-        let mut resolved_font = self
-            .title_font
-            .unwrap_or_else(|| font_for_style(&theme.typography, type_style, cx));
-        if let Some(family) = self.title_font_family {
-            resolved_font.family = family;
-        }
-        let font_size = self.title_font_size.map_or(px(type_style.size), |size| {
-            sanitize_positive(size, px(type_style.size))
-        });
-
-        let title_text = self.title.unwrap_or_else(|| read_window_title(window));
         let fullscreen = window.is_fullscreen();
         let show_traffic_light_inset = platform.uses_traffic_lights() && !fullscreen;
         let has_leading = self.leading.is_some();
         let start_has_inset = (!rtl && show_traffic_light_inset) || has_leading;
         let title_start_pad = if start_has_inset { px(8.) } else { px(16.) };
 
-        let drag_region = div()
-            .flex()
-            .flex_1()
-            .min_w(px(32.))
-            .items_center()
-            .when(rtl, |title| title.flex_row_reverse().pr(title_start_pad))
-            .when(!rtl, |title| title.pl(title_start_pad))
-            .when(!fullscreen, |title| {
-                let title = title.window_control_area(WindowControlArea::Drag);
-                match platform {
-                    ChromePlatform::MacOs => title.on_mouse_down(
-                        MouseButton::Left,
-                        |event: &MouseDownEvent, window, _| {
-                            if event.click_count == 2 {
-                                window.titlebar_double_click();
-                            }
-                        },
-                    ),
-                    ChromePlatform::Linux => title
-                        .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-                            if event.click_count == 2 {
-                                if window.is_resizable() && window.window_controls().maximize {
-                                    window.zoom_window();
-                                }
-                            } else {
-                                window.start_window_move();
-                            }
-                        })
-                        .on_mouse_down(MouseButton::Right, |event: &MouseDownEvent, window, _| {
-                            if window.window_controls().window_menu {
-                                window.show_window_menu(event.position);
-                            }
-                        }),
-                    ChromePlatform::Windows => title,
-                }
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .font(resolved_font)
-                    .text_size(font_size)
-                    .child(title_text),
+        let title_element =
+            resolve_title_text(self.show_title, self.title, || read_window_title(window)).map(
+                |title_text| {
+                    let type_style = theme
+                        .typography
+                        .style(self.title_role, TypographyEmphasis::Baseline);
+                    let mut resolved_font = self
+                        .title_font
+                        .unwrap_or_else(|| font_for_style(&theme.typography, type_style, cx));
+                    if let Some(family) = self.title_font_family {
+                        resolved_font.family = family;
+                    }
+                    let font_size = self.title_font_size.map_or(px(type_style.size), |size| {
+                        sanitize_positive(size, px(type_style.size))
+                    });
+                    div()
+                        .id((self.id.clone(), "title"))
+                        .min_w_0()
+                        .truncate()
+                        .font(resolved_font)
+                        .text_size(font_size)
+                        .child(title_text)
+                        .test_support()
+                },
             );
 
         let caption_buttons = CaptionButtons::new((self.id.clone(), "caption-buttons"))
@@ -293,7 +282,7 @@ impl RenderOnce for TitleBar {
             .with_show_override(self.show_caption_buttons)
             .with_close_handler(self.on_close);
 
-        let content_row = div()
+        let mut content_row = div()
             .flex()
             .flex_1()
             .min_w_0()
@@ -309,8 +298,63 @@ impl RenderOnce for TitleBar {
                         .when(rtl, |slot| slot.pr(px(8.)))
                         .child(leading),
                 )
+            });
+
+        if let Some(center) = self.center {
+            // Keep padding on an inner flex wrapper so both flex_1 drag regions
+            // share identical outer flex basis and stay symmetric even with a title.
+            let left_drag_region = drag_region(
+                (self.id.clone(), "drag-region").into(),
+                px(16.),
+                platform,
+                fullscreen,
+            )
+            .when_some(title_element, |region, title| {
+                region.child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .when(rtl, |slot| {
+                            slot.flex_row_reverse().pr(title_start_pad).pl(px(8.))
+                        })
+                        .when(!rtl, |slot| slot.pl(title_start_pad).pr(px(8.)))
+                        .child(title),
+                )
             })
-            .child(drag_region)
+            .test_support();
+
+            let center_wrapper = div().flex().flex_shrink_0().items_center().child(center);
+
+            let right_drag_region = drag_region(
+                (self.id.clone(), "drag-region-end").into(),
+                px(16.),
+                platform,
+                fullscreen,
+            )
+            .test_support();
+
+            content_row = content_row
+                .child(left_drag_region)
+                .child(center_wrapper)
+                .child(right_drag_region);
+        } else {
+            let single_drag_region = drag_region(
+                (self.id.clone(), "drag-region").into(),
+                px(32.),
+                platform,
+                fullscreen,
+            )
+            .when(rtl, |region| region.flex_row_reverse().pr(title_start_pad))
+            .when(!rtl, |region| region.pl(title_start_pad))
+            .when_some(title_element, |region, title| region.child(title))
+            .test_support();
+
+            content_row = content_row.child(single_drag_region);
+        }
+
+        let content_row = content_row
             .when_some(self.content, |row, content| {
                 row.child(div().flex().min_w_0().items_center().child(content))
             })
@@ -347,4 +391,58 @@ impl RenderOnce for TitleBar {
             .child(content_row)
             .test_support()
     }
+}
+
+fn resolve_title_text(
+    show_title: bool,
+    explicit: Option<SharedString>,
+    window_title: impl FnOnce() -> SharedString,
+) -> Option<SharedString> {
+    if !show_title {
+        return None;
+    }
+    let text = explicit.unwrap_or_else(window_title);
+    (!text.is_empty()).then_some(text)
+}
+
+fn drag_region(
+    id: ElementId,
+    min_width: Pixels,
+    platform: ChromePlatform,
+    fullscreen: bool,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .flex_1()
+        .min_w(min_width)
+        .items_center()
+        .when(!fullscreen, |region| {
+            let region = region.window_control_area(WindowControlArea::Drag);
+            match platform {
+                ChromePlatform::MacOs => {
+                    region.on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+                        if event.click_count == 2 {
+                            window.titlebar_double_click();
+                        }
+                    })
+                }
+                ChromePlatform::Linux => region
+                    .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+                        if event.click_count == 2 {
+                            if window.is_resizable() && window.window_controls().maximize {
+                                window.zoom_window();
+                            }
+                        } else {
+                            window.start_window_move();
+                        }
+                    })
+                    .on_mouse_down(MouseButton::Right, |event: &MouseDownEvent, window, _| {
+                        if window.window_controls().window_menu {
+                            window.show_window_menu(event.position);
+                        }
+                    }),
+                ChromePlatform::Windows => region,
+            }
+        })
 }

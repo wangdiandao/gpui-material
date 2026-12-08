@@ -52,26 +52,7 @@ impl ZLayer {
 
 /// Derives a finite presence duration in milliseconds from a Material [`MotionSpec`].
 pub(crate) fn motion_duration_ms(spec: MotionSpec) -> u64 {
-    match spec {
-        MotionSpec::Instant => 0,
-        MotionSpec::Tween { duration_ms, .. } => u64::from(duration_ms),
-        MotionSpec::Spring(spring) => {
-            if !spring.stiffness.is_finite()
-                || !spring.damping_ratio.is_finite()
-                || spring.stiffness <= 0.
-                || spring.damping_ratio <= 0.
-            {
-                return 200;
-            }
-            let decay = spring.damping_ratio * spring.stiffness.sqrt();
-            let secs = 4.6 / decay;
-            if secs.is_finite() {
-                (secs * 1000.).round().clamp(80., 800.) as u64
-            } else {
-                200
-            }
-        }
-    }
+    gpui_material_foundation::motion_duration(spec).as_millis() as u64
 }
 
 /// Physical presentation rectangle resolved from window viewport size and logical insets.

@@ -4,6 +4,12 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Theme, foundation, and components
+
+- Project Material 3 corner radii (`CornerRole::Full` pill thumb rounding and full `RadiusTokens` scale), M3 state-layer scrollbar colors (`OnSurfaceVariant` thumb expansion from 4 dp to 8 dp and `OnSurface` `StateLayer::Hover`/`StateLayer::Pressed` track washes), and `MotionScheme` (`Standard` / `Expressive`) `ScrollbarMotion` timing in `project_base_theme` / `current_base_theme` (collapsing to zero-duration under reduced motion and staying in sync with `set_reduce_motion_preference` / `sync_system_reduce_motion`).
+- Add interactive Material 3 `Scrollbar` (with `ScrollbarAxis`, `ScrollbarMode`, `ScrollbarPlacement`, `ScrollbarColors`, and `ScrollbarStyle`) wrapping `gpui_base::Scrollbar` in `gpui-material-components` (`display`, re-exported at `gpui_material` root) alongside read-only `DisplayScrollbar`, with RTL `Logical` placement mirroring, `ThemeScope` local styling, and 0 fps protection when hidden (`!window.is_visible()`), clipped off-screen, non-overflowing, or under reduced motion.
+- Attach default interactive vertical `Scrollbar` overlays to self-scrolling Material components (`Menu`, `Dialog`, `Sheet` side/bottom sheets, `NavigationDrawer`, `ExposedDropdown`, `Feed`, owned-viewport `PullToRefresh`, `CommandPalette`, `SearchView`, and `FabMenu`).
+
 ### Dependencies and API migration
 
 - Upgrade `gpui-base` to `=0.13.0` and paired `gpui-pre` / `gpui-pre-platform` / `gpui-pre-web` snapshots to `=0.3.16` (tracking [GPUI Kit v0.13.0](https://github.com/longbridge/gpui-kit/releases/tag/v0.13.0)), and optimize `gpui-pre-d3d11` under `[profile.dev.package]`. Downstream apps that import GPUI or Base directly must match the new pins.

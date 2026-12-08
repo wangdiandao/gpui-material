@@ -6,7 +6,7 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_base::{Button, TestSupportExt};
-use gpui_material_components::Text;
+use gpui_material_components::{Scrollbar, Text};
 use gpui_material_foundation::move_roving_focus;
 use gpui_material_theme::{Direction, TypeRole};
 
@@ -154,7 +154,8 @@ impl FabMenu {
 
         let key_handles = handles.to_vec();
         let key_scroll = state.scroll.clone();
-        div()
+        let scrollbar_id = (menu_id.clone(), "scrollbar");
+        let actions = div()
             .id((menu_id.clone(), "actions"))
             .test_support()
             .role(Role::Menu)
@@ -222,7 +223,11 @@ impl FabMenu {
                     ),
                     style.anchor,
                 )
-            }))
+            }));
+        div()
+            .relative()
+            .child(actions)
+            .child(Scrollbar::vertical(scrollbar_id, &state.scroll))
             .into_any_element()
     }
 }

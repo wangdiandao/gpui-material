@@ -42,7 +42,7 @@ pub use feedback::{
 pub use gpui_material_theme::{AppearanceMode, MaterialShape, MaterialStrings};
 pub use motion::{
     LoopClock, MotionSample, MotionStatus, OverlayMotion, RetargetTransition, ScaledOverlay,
-    animate, animate_with_status, is_bounds_visible, sanitize_overlay_scale,
+    animate, animate_with_status, is_bounds_visible, motion_duration, sanitize_overlay_scale,
 };
 pub use shape::{PolygonMorph, Shape, ShapeFit, ShapeMorph, ShapeMorphSequence, ShapePolygon};
 

@@ -7,7 +7,7 @@ use gpui_material::theme::ColorRole;
 use gpui_material::{
     Badge, Button, ButtonVariant, CheckboxTile, ChoiceOption, ChoiceTile, DisplayScrollbar,
     DisplayScrollbarFade, DisplayScrollbarStyle, Icon, IconName, List, ListItem, ListSection,
-    ListVariant, RadioTile, SliderState, SliderTile, SwitchTile, Text,
+    ListVariant, RadioTile, Scrollbar, ScrollbarMode, SliderState, SliderTile, SwitchTile, Text,
 };
 
 use super::DisplayExamples;
@@ -223,42 +223,71 @@ impl DisplayExamples {
         cx: &Context<Self>,
     ) -> StorySection {
         let colors = &window_material_theme(window, cx).colors;
-        section("Horizontal scrolling").child(
-            div()
-                .relative()
-                .child(
-                    div()
-                        .id("wide-files-scroll")
-                        .overflow_x_scroll()
-                        .track_scroll(&self.wide_scroll)
-                        .child(div().flex().w(px(1008.)).h(px(52.)).children((1..=12).map(
-                            |file| {
-                                div()
-                                    .flex_1()
-                                    .p_2()
-                                    .child(Text::new(format!("File {file}")))
-                            },
-                        ))),
-                )
-                .child(
-                    DisplayScrollbar::new(
-                        "wide-files-indicator",
-                        Axis::Horizontal,
-                        &self.wide_scroll,
+        section("Scrollbars (interactive Scrollbar & read-only DisplayScrollbar)")
+            .description(
+                "Draggable Material 3 Scrollbar (hover expansion, track jump, RTL mirroring) alongside read-only DisplayScrollbar.",
+            )
+            .child(
+                div()
+                    .relative()
+                    .h(px(160.))
+                    .child(
+                        div()
+                            .id("interactive-scrollbar-demo")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.interactive_scroll)
+                            .child(List::new("interactive-scrollbar-rows").items(
+                                (1usize..=16).map(|row| {
+                                    ListItem::new(
+                                        ("interactive-row", row),
+                                        format!("Interactive item {row}"),
+                                    )
+                                    .supporting("Drag thumb or click track to scroll")
+                                }),
+                            )),
                     )
-                    .style(DisplayScrollbarStyle {
-                        thumb_color: Some(color(colors.color(ColorRole::Primary))),
-                        track_color: Some(color(colors.color(ColorRole::SecondaryContainer))),
-                        thickness: px(5.),
-                        main_axis_track_inset: px(8.),
-                        cross_axis_track_inset: px(3.),
-                        ..Default::default()
-                    })
-                    .fade(DisplayScrollbarFade {
-                        enabled: false,
-                        ..Default::default()
-                    }),
-                ),
-        )
+                    .child(
+                        Scrollbar::vertical("interactive-scrollbar-bar", &self.interactive_scroll)
+                            .mode(ScrollbarMode::Always),
+                    ),
+            )
+            .child(
+                div()
+                    .relative()
+                    .child(
+                        div()
+                            .id("wide-files-scroll")
+                            .overflow_x_scroll()
+                            .track_scroll(&self.wide_scroll)
+                            .child(div().flex().w(px(1008.)).h(px(52.)).children((1..=12).map(
+                                |file| {
+                                    div()
+                                        .flex_1()
+                                        .p_2()
+                                        .child(Text::new(format!("File {file}")))
+                                },
+                            ))),
+                    )
+                    .child(
+                        DisplayScrollbar::new(
+                            "wide-files-indicator",
+                            Axis::Horizontal,
+                            &self.wide_scroll,
+                        )
+                        .style(DisplayScrollbarStyle {
+                            thumb_color: Some(color(colors.color(ColorRole::Primary))),
+                            track_color: Some(color(colors.color(ColorRole::SecondaryContainer))),
+                            thickness: px(5.),
+                            main_axis_track_inset: px(8.),
+                            cross_axis_track_inset: px(3.),
+                            ..Default::default()
+                        })
+                        .fade(DisplayScrollbarFade {
+                            enabled: false,
+                            ..Default::default()
+                        }),
+                    ),
+            )
     }
 }

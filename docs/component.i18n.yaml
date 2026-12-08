@@ -27,8 +27,8 @@
   en: "18dddf64bf87f344"
   zh: "7b4d5bf5ec517a89"
 /components/content-and-feedback:
-  en: "524f315c319285fd"
-  zh: "54decab49d35d229"
+  en: "09527b219a971e91"
+  zh: "e688affba4a80b9d"
 /components/content-and-feedback/surfaces:
   en: "7feb209dff6db717"
   zh: "555fa8b02f788c1b"
@@ -77,9 +77,9 @@
 /components/content-and-feedback/snackbars:
   en: "7c1f74a1a16d4a34"
   zh: "42cafeddfc783563"
-/components/content-and-feedback/display-only-scrollbar:
-  en: "652d4f4f4421dc47"
-  zh: "efa23e7600bab5f0"
+/components/content-and-feedback/scrollbars-scrollbar-and-displayscrollbar:
+  en: "ce076e0a972eeb4c"
+  zh: "2baa23436407868f"
 /components/input-and-overlays:
   en: "34f8aa4dcc1bf717"
   zh: "877a86185413b439"
@@ -147,8 +147,8 @@
   en: "a9f65f19836e4b8a"
   zh: "b34085a5fd68678f"
 /components/optional-components:
-  en: "a3067232bd8296ac"
-  zh: "18dfc0dc6d60bdf8"
+  en: "fe182bc94b7daf92"
+  zh: "d1d419399c6a2f0c"
 /components/optional-components/window-chrome:
   en: "dc7eebae71f946af"
   zh: "ee0d6e5bd699d806"

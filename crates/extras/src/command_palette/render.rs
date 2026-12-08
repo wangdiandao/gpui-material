@@ -10,7 +10,7 @@ use gpui_base::{
     input::{Enter as InputEnter, MoveDown, MoveEnd, MoveHome, MoveUp},
 };
 use gpui_material_components::{
-    ControlSize, Dialog, Divider, Icon, IconButton, IconName, Text, TextField,
+    ControlSize, Dialog, Divider, Icon, IconButton, IconName, Scrollbar, Text, TextField,
     TextFieldColorOverrides, TextFieldColors,
 };
 use gpui_material_foundation::{
@@ -398,11 +398,21 @@ impl RenderOnce for CommandPalette {
                     list = list.child(row);
                 }
 
-                isolated_scroll(results_id, &scroll)
-                    .test_support()
+                let scrollbar_id = (results_id.clone(), "scrollbar");
+                div()
+                    .relative()
                     .w_full()
-                    .max_h(max_results_height)
-                    .child(list)
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        isolated_scroll(results_id, &scroll)
+                            .test_support()
+                            .w_full()
+                            .max_h(max_results_height)
+                            .child(list),
+                    )
+                    .child(Scrollbar::vertical(scrollbar_id, &scroll))
                     .into_any_element()
             };
 

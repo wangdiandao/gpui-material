@@ -14,6 +14,35 @@ pub use overlay::{OverlayMotion, ScaledOverlay, sanitize_overlay_scale};
 const SPRING_EPSILON: f32 = 0.001;
 const TARGET_EPSILON: f32 = 1e-5;
 
+/// Derives a finite transition duration from a Material [`MotionSpec`].
+///
+/// [`MotionSpec::Instant`] resolves to [`Duration::ZERO`], [`MotionSpec::Tween`]
+/// uses its configured millisecond duration, and [`MotionSpec::Spring`] estimates
+/// the 99% settling time clamped to `80..=800 ms` (defaulting to `200 ms` for
+/// invalid spring parameters).
+pub fn motion_duration(spec: MotionSpec) -> Duration {
+    match spec {
+        MotionSpec::Instant => Duration::ZERO,
+        MotionSpec::Tween { duration_ms, .. } => Duration::from_millis(u64::from(duration_ms)),
+        MotionSpec::Spring(spring) => {
+            if !spring.stiffness.is_finite()
+                || !spring.damping_ratio.is_finite()
+                || spring.stiffness <= 0.
+                || spring.damping_ratio <= 0.
+            {
+                return Duration::from_millis(200);
+            }
+            let decay = spring.damping_ratio * spring.stiffness.sqrt();
+            let secs = 4.6 / decay;
+            if secs.is_finite() {
+                Duration::from_millis((secs * 1000.).round().clamp(80., 800.) as u64)
+            } else {
+                Duration::from_millis(200)
+            }
+        }
+    }
+}
+
 /// Lifecycle status of a Material motion channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MotionStatus {

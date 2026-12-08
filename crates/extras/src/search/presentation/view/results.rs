@@ -5,7 +5,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
-use gpui_material_components::{Icon, ListItem, LoadingIndicator, Text};
+use gpui_material_components::{Icon, ListItem, LoadingIndicator, Scrollbar, Text};
 use gpui_material_foundation::current_material_strings;
 use gpui_material_theme::TypeRole;
 
@@ -148,10 +148,13 @@ fn provider_results(
     let keys = state.clone();
     let row_state = state.clone();
     let view_id = id.clone();
+    let scrollbar_id = (id.clone(), "results-scrollbar");
+    let scrollbar_handle = scroll.clone();
     div()
         .id((id.clone(), "result-list"))
         .role(Role::List)
         .track_focus(&results_scope)
+        .relative()
         .flex_1()
         .min_h_0()
         .overflow_hidden()
@@ -261,4 +264,5 @@ fn provider_results(
             })
             .size_full(),
         )
+        .child(Scrollbar::vertical(scrollbar_id, &scrollbar_handle))
 }

@@ -163,9 +163,12 @@ pub(super) fn build_popup_content(
             min_height: dp(48.),
             horizontal_padding: spacing * 0.75,
         });
+        let scrollbar_handle = config.scroll.clone();
+        let scrollbar_id = (config.id.clone(), "options-scrollbar");
         div()
             .id(scroll_region_id)
             .test_support()
+            .relative()
             .max_h(scroll_height)
             .overflow_hidden()
             .child(
@@ -178,6 +181,9 @@ pub(super) fn build_popup_content(
                 .w_full()
                 .max_h(scroll_height),
             )
+            .when(open, |region| {
+                region.child(crate::Scrollbar::vertical(scrollbar_id, &scrollbar_handle))
+            })
             .into_any_element()
     };
     let bounds = config.bounds;

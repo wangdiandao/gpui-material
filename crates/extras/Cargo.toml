@@ -45,6 +45,7 @@ disclosure = [
 ]
 expressive-groups = [
     "dep:gpui",
+    "dep:gpui-base",
     "dep:gpui-material-components",
     "gpui-material-components/actions",
     "gpui-material-components/feedback",

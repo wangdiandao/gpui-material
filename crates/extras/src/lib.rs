@@ -37,8 +37,8 @@ pub use disclosure::{
 mod groups;
 #[cfg(feature = "expressive-groups")]
 pub use groups::{
-    ButtonGroup, ButtonGroupConnectedShapes, ButtonGroupItem, ButtonGroupSelection,
-    ButtonGroupVariant, ButtonGroupVerticalAlignment, ButtonSegmentStyle,
+    ButtonGroup, ButtonGroupConnectedShapes, ButtonGroupItem, ButtonGroupRole,
+    ButtonGroupSelection, ButtonGroupVariant, ButtonGroupVerticalAlignment, ButtonSegmentStyle,
 };
 #[cfg(feature = "expressive-groups")]
 mod split_button;

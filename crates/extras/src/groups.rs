@@ -119,6 +119,27 @@ pub enum ButtonGroupSelection {
     MultipleRequired,
 }
 
+/// Accessibility role semantics for a [`ButtonGroup`] container and its selectable members.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonGroupRole {
+    /// Generic button group container (`Role::Group`).
+    ///
+    /// Single-selection members ([`ButtonGroupSelection::Single`] or
+    /// [`ButtonGroupSelection::SingleRequired`]) expose `Role::RadioButton` with toggled state
+    /// and set position; multi-selection and standalone toggle members remain toggle buttons;
+    /// pure actions expose `Role::Button`.
+    #[default]
+    Group,
+    /// Radio group container (`Role::RadioGroup`).
+    ///
+    /// Single-selection members expose `Role::RadioButton` with toggled state and set position.
+    RadioGroup,
+    /// Tab list container (`Role::TabList`).
+    ///
+    /// Selectable members expose `Role::Tab` with selected state and set position.
+    TabList,
+}
+
 impl ButtonGroupSelection {
     fn next(self, selection: &[SharedString], id: &SharedString) -> Option<Vec<SharedString>> {
         let contains = selection.contains(id);
@@ -315,6 +336,7 @@ pub struct ButtonGroup {
     label: SharedString,
     items: Vec<ButtonGroupItem>,
     variant: ButtonGroupVariant,
+    role: ButtonGroupRole,
     appearance: ButtonVariant,
     tone: SemanticTone,
     size: ControlSize,
@@ -346,6 +368,7 @@ impl ButtonGroup {
             label: label.into(),
             items: items.into_iter().collect(),
             variant: ButtonGroupVariant::default(),
+            role: ButtonGroupRole::default(),
             appearance: ButtonVariant::default(),
             tone: SemanticTone::Default,
             size: ControlSize::default(),
@@ -378,6 +401,12 @@ impl ButtonGroup {
     /// Sets whether members are rendered as separate (`Standard`) or adjoining (`Connected`) buttons.
     pub fn variant(mut self, variant: ButtonGroupVariant) -> Self {
         self.variant = variant;
+        self
+    }
+
+    /// Sets the accessibility [`ButtonGroupRole`] for the group container and its selectable members.
+    pub fn role(mut self, role: ButtonGroupRole) -> Self {
+        self.role = role;
         self
     }
 
@@ -571,5 +600,13 @@ mod tests {
         assert_eq!(optional_empty.selection, ButtonGroupSelection::Single);
         assert!(optional_empty.selected.is_empty());
         assert!(optional_empty.on_change.is_some());
+        assert_eq!(optional_empty.role, ButtonGroupRole::Group);
+
+        let tabs = ButtonGroup::connected("tabs", "Tabs", []).role(ButtonGroupRole::TabList);
+        assert_eq!(tabs.role, ButtonGroupRole::TabList);
+
+        let radios =
+            ButtonGroup::connected("radios", "Radios", []).role(ButtonGroupRole::RadioGroup);
+        assert_eq!(radios.role, ButtonGroupRole::RadioGroup);
     }
 }

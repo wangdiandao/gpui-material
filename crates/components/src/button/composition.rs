@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
+    AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
     Styled, Window, div, px,
 };
 use gpui_material_foundation::current_material_theme;
@@ -36,6 +36,8 @@ pub struct ButtonPart {
     common: Common,
     variant: ButtonVariant,
     selected: Option<bool>,
+    selection_role: Option<Role>,
+    set_position: Option<(usize, usize)>,
     presentation_selected: Option<bool>,
     on_activate: Option<InvokeAction>,
     on_change: Option<Change>,
@@ -53,6 +55,8 @@ impl ButtonPart {
             common: Common::new(id, label),
             variant: ButtonVariant::default(),
             selected: None,
+            selection_role: None,
+            set_position: None,
             presentation_selected: None,
             on_activate: None,
             on_change: None,
@@ -87,6 +91,16 @@ impl ButtonPart {
 
     pub fn selected(mut self, selected: Option<bool>) -> Self {
         self.selected = selected;
+        self
+    }
+
+    pub fn selection_role(mut self, role: Option<Role>) -> Self {
+        self.selection_role = role;
+        self
+    }
+
+    pub fn set_position(mut self, position: Option<(usize, usize)>) -> Self {
+        self.set_position = position;
         self
     }
 
@@ -233,15 +247,32 @@ impl RenderOnce for ButtonPart {
                 .render(self.common.label.clone(), metrics, 1., window, tint, cx)
         };
         let action = if let Some(selected) = self.selected {
-            Action::Toggle {
-                selected,
-                on_change: self.on_change.or_else(|| {
-                    self.on_activate.map(|action| {
-                        let callback = action.into_callback();
-                        Rc::new(move |_, window: &mut Window, cx: &mut App| callback(window, cx))
-                            as Change
-                    })
-                }),
+            if let Some(role) = self.selection_role {
+                Action::Select {
+                    role,
+                    selected,
+                    set_position: self.set_position,
+                    on_activate: self.on_activate.or_else(|| {
+                        self.on_change.map(|on_change| {
+                            let next = !selected;
+                            InvokeAction::Full(Rc::new(move |window, cx| {
+                                on_change(next, window, cx)
+                            }))
+                        })
+                    }),
+                }
+            } else {
+                Action::Toggle {
+                    selected,
+                    on_change: self.on_change.or_else(|| {
+                        self.on_activate.map(|action| {
+                            let callback = action.into_callback();
+                            Rc::new(move |_, window: &mut Window, cx: &mut App| {
+                                callback(window, cx)
+                            }) as Change
+                        })
+                    }),
+                }
             }
         } else {
             Action::Invoke(self.on_activate)
@@ -351,5 +382,95 @@ pub fn split_trailing_size(size: ControlSize) -> (f32, f32) {
         ControlSize::Medium => (26., 56.),
         ControlSize::Large => (38., 96.),
         ControlSize::ExtraLarge => (50., 136.),
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use gpui::{AppContext as _, Context, Render, TestAppContext, WindowOptions};
+    use gpui_base::test_support::find;
+    use gpui_material_foundation::MaterialRoot;
+    use gpui_material_theme::MaterialTheme;
+
+    use super::*;
+
+    #[gpui::test]
+    fn selectable_button_part_exposes_radio_and_tab_semantics(cx: &mut TestAppContext) {
+        struct Probe;
+
+        impl Render for Probe {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        ButtonPart::new("r1", "Rule", px(80.))
+                            .selected(Some(true))
+                            .selection_role(Some(Role::RadioButton))
+                            .set_position(Some((1, 3))),
+                    )
+                    .child(
+                        ButtonPart::new("r2", "Global", px(80.))
+                            .selected(Some(false))
+                            .selection_role(Some(Role::RadioButton))
+                            .set_position(Some((2, 3)))
+                            .on_activate(|_, _| {}),
+                    )
+                    .child(
+                        ButtonPart::new("r3", "Direct", px(80.))
+                            .selected(Some(false))
+                            .selection_role(Some(Role::RadioButton))
+                            .set_position(Some((3, 3)))
+                            .disabled(true)
+                            .on_activate(|_, _| {}),
+                    )
+                    .child(
+                        ButtonPart::new("t1", "Overview", px(90.))
+                            .selected(Some(true))
+                            .selection_role(Some(Role::Tab))
+                            .set_position(Some((1, 2))),
+                    )
+                    .child(
+                        ButtonPart::new("t2", "Details", px(90.))
+                            .selected(Some(false))
+                            .selection_role(Some(Role::Tab))
+                            .set_position(Some((2, 2)))
+                            .on_activate(|_, _| {}),
+                    )
+            }
+        }
+
+        let handle = cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Probe))
+                .unwrap()
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+            let r1 = find(window, &[], &"r1".into()).expect("r1 snapshot");
+            let r2 = find(window, &[], &"r2".into()).expect("r2 snapshot");
+            let r3 = find(window, &[], &"r3".into()).expect("r3 snapshot");
+            let t1 = find(window, &[], &"t1".into()).expect("t1 snapshot");
+            let t2 = find(window, &[], &"t2".into()).expect("t2 snapshot");
+
+            assert_eq!(r1.role(), Some(Role::RadioButton));
+            assert_eq!(r1.checked(), Some(true));
+            assert_eq!(r1.selected(), None);
+
+            assert_eq!(r2.role(), Some(Role::RadioButton));
+            assert_eq!(r2.checked(), Some(false));
+
+            assert_eq!(r3.role(), Some(Role::RadioButton));
+            assert_eq!(r3.disabled(), Some(true));
+
+            assert_eq!(t1.role(), Some(Role::Tab));
+            assert_eq!(t1.selected(), Some(true));
+            assert_eq!(t1.checked(), None);
+
+            assert_eq!(t2.role(), Some(Role::Tab));
+            assert_eq!(t2.selected(), Some(false));
+            assert_eq!(t2.checked(), None);
+        })
+        .unwrap();
     }
 }

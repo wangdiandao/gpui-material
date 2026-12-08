@@ -6,7 +6,7 @@ use crate::action::{Action, InvokeAction};
 
 use super::{
     appearance::button_appearance,
-    appearance_builders, common_builders, slot_builders,
+    appearance_builders, common_builders, labeled_button_builders, slot_builders,
     slots::{Slots, loading_overlay},
     types::{ButtonLoadingStyle, ButtonVariant, Common},
 };
@@ -15,9 +15,9 @@ use super::{
 /// accessibility behavior and invokes the application callback once.
 #[derive(IntoElement)]
 pub struct Button {
-    common: Common,
+    pub(super) common: Common,
     pub(super) variant: ButtonVariant,
-    slots: Slots,
+    pub(super) slots: Slots,
     on_activate: Option<InvokeAction>,
     scale: f32,
 }
@@ -62,6 +62,7 @@ impl Button {
     common_builders!();
     appearance_builders!();
     slot_builders!();
+    labeled_button_builders!();
 
     /// Sets the visual emphasis variant. Defaults to [`ButtonVariant::Filled`].
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
@@ -131,7 +132,10 @@ impl RenderOnce for Button {
             .colors
             .content(self.common.disabled, false)
             .unwrap_or_else(|| style.foreground(self.common.disabled, window, cx));
-        let resting_content = self.slots.render(
+        let full_width = self.common.full_width;
+        let mut slots = self.slots;
+        slots.full_width = full_width;
+        let resting_content = slots.render(
             self.common.label.clone(),
             metrics,
             self.scale,
@@ -146,6 +150,7 @@ impl RenderOnce for Button {
                 metrics.icon * self.scale,
                 tint,
                 self.common.loading_style,
+                full_width,
                 window,
                 cx,
             )

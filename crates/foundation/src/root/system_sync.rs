@@ -1,7 +1,7 @@
 use gpui::{App, Subscription, Window, WindowAppearance};
 use gpui_material_theme::{Appearance, AppearanceMode, MaterialTheme};
 
-use crate::root::{set_material_theme, set_window_material_theme};
+use crate::root::{set_material_theme, set_window_material_theme, sync_base_theme_motion};
 
 /// The source and value of the application's reduced-motion preference.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -35,6 +35,7 @@ impl ReduceMotionPreference {
 /// without querying the host platform.
 pub fn set_reduce_motion_preference(preference: ReduceMotionPreference, cx: &mut App) {
     gpui_base::set_reduce_motion_preference(preference.to_base(), cx);
+    sync_base_theme_motion(cx);
 }
 
 /// Maps a GPUI [`WindowAppearance`] to a Material [`Appearance`].
@@ -67,6 +68,7 @@ pub fn system_appearance(cx: &App) -> Appearance {
 /// is never queried.
 pub fn sync_system_reduce_motion(cx: &mut App) {
     gpui_base::apply_system_reduce_motion(cx);
+    sync_base_theme_motion(cx);
 }
 
 struct AppearanceTracker<F> {

@@ -9,7 +9,8 @@ use gpui_material_theme::{Density, Direction, MaterialStrings, MaterialTheme};
 
 use crate::{
     root::{
-        cached_window_base_theme, project_base_theme, window_override_handle, window_theme_handle,
+        cached_window_base_theme, project_base_theme_with_motion, window_override_handle,
+        window_theme_handle,
     },
     strings::app_strings_handle,
     typography::font_cache_revision,
@@ -20,7 +21,7 @@ type ScopeKey = (*const App, WindowId);
 struct ScopeEntry {
     key: ScopeKey,
     material: Option<Rc<MaterialTheme>>,
-    projected: RefCell<Option<(u64, Theme)>>,
+    projected: RefCell<Option<((u64, bool), Theme)>>,
     strings: Option<Rc<MaterialStrings>>,
 }
 
@@ -144,20 +145,23 @@ pub fn current_material_strings(
 /// [`ThemeScope`] entries so repeated lookups do not re-project on every frame.
 pub fn current_base_theme(window: &Window, cx: &App) -> Theme {
     let key = scope_key(window, cx);
-    let revision = font_cache_revision(cx);
+    let cache_key = (
+        font_cache_revision(cx),
+        window.is_visible() && !cx.reduce_motion(),
+    );
     let scoped = SCOPES.with_borrow(|scopes| {
         scopes.iter().rev().find_map(|entry| {
             if entry.key != key {
                 return None;
             }
             let material = entry.material.as_ref()?;
-            if let Some((cached_rev, cached_theme)) = entry.projected.borrow().as_ref()
-                && *cached_rev == revision
+            if let Some((cached_key, cached_theme)) = entry.projected.borrow().as_ref()
+                && *cached_key == cache_key
             {
                 return Some(cached_theme.clone());
             }
-            let projected = project_base_theme(material, cx);
-            *entry.projected.borrow_mut() = Some((revision, projected.clone()));
+            let projected = project_base_theme_with_motion(material, cx, cache_key.1);
+            *entry.projected.borrow_mut() = Some((cache_key, projected.clone()));
             Some(projected)
         })
     });

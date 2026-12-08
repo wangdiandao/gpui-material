@@ -376,6 +376,8 @@ impl RenderOnce for Sheet {
             geometry.rtl,
         );
         let surface = build_surface(
+            &self.id,
+            open,
             SurfaceParts {
                 handle,
                 header,

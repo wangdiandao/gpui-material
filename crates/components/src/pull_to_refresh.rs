@@ -163,6 +163,8 @@ impl RenderOnce for PullToRefresh {
         if owned {
             body = body.overflow_y_scroll().track_scroll(&scroll);
         }
+        let scrollbar_handle = scroll.clone();
+        let scrollbar_id = (self.id.clone(), "scrollbar");
         let driver = RefreshDriver {
             state: self.state.downgrade(),
             viewport,
@@ -225,6 +227,9 @@ impl RenderOnce for PullToRefresh {
                     .child(RefreshViewport {
                         driver,
                         body: body.into_any_element(),
+                    })
+                    .when(owned, |viewport| {
+                        viewport.child(crate::Scrollbar::vertical(scrollbar_id, &scrollbar_handle))
                     })
                     .children(indicator),
             )

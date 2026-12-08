@@ -303,17 +303,29 @@ impl RenderOnce for Feed {
             line.extend((len..columns).map(|_| div().flex_1().min_w_0().into_any_element()));
             Some(line)
         });
-        gpui_material_foundation::isolated_scroll(self.id, &self.scroll)
-            .test_support()
-            .role(Role::List)
-            .when_some(self.accessible_label, |feed, label| feed.aria_label(label))
+        let scrollbar_id = (self.id.clone(), "scrollbar");
+        div()
+            .relative()
             .flex_1()
             .w_full()
             .min_w_0()
+            .min_h_0()
             .flex()
             .flex_col()
-            .gap(px(16.))
-            .p(px(16.))
-            .children(rows)
+            .child(
+                gpui_material_foundation::isolated_scroll(self.id, &self.scroll)
+                    .test_support()
+                    .role(Role::List)
+                    .when_some(self.accessible_label, |feed, label| feed.aria_label(label))
+                    .flex_1()
+                    .w_full()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(16.))
+                    .p(px(16.))
+                    .children(rows),
+            )
+            .child(crate::Scrollbar::vertical(scrollbar_id, &self.scroll))
     }
 }

@@ -552,7 +552,19 @@ impl RenderOnce for NavigationDrawer {
                     .pb(px(8.))
                     .child(header)
             }))
-            .child(destination_list)
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(destination_list)
+                    .child(crate::Scrollbar::vertical(
+                        (self.id.clone(), "drawer-scrollbar"),
+                        &scroll,
+                    )),
+            )
             .children(self.footer.map(|footer| {
                 div()
                     .id((self.id.clone(), "drawer-footer"))

@@ -227,6 +227,8 @@ pub(super) struct SurfaceParts {
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_surface(
+    id: &ElementId,
+    open: bool,
     parts: SurfaceParts,
     theme: &MaterialTheme,
     edge: SheetEdge,
@@ -296,19 +298,33 @@ pub(super) fn build_surface(
         .children(show_chrome.then_some(parts.header).flatten())
         .when(show_chrome && (expanded || height > collapsed), |surface| {
             surface.child(
-                isolated_scroll("sheet-content", &parts.scroll)
-                    .test_support()
+                div()
+                    .relative()
                     .flex_1()
-                    .child(if content_insets == LogicalEdges::ZERO {
-                        parts.content
-                    } else {
-                        div()
-                            .pt(body_insets.top)
-                            .pr(body_insets.right)
-                            .pb(body_insets.bottom)
-                            .pl(body_insets.left)
-                            .child(parts.content)
-                            .into_any_element()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        isolated_scroll("sheet-content", &parts.scroll)
+                            .test_support()
+                            .flex_1()
+                            .child(if content_insets == LogicalEdges::ZERO {
+                                parts.content
+                            } else {
+                                div()
+                                    .pt(body_insets.top)
+                                    .pr(body_insets.right)
+                                    .pb(body_insets.bottom)
+                                    .pl(body_insets.left)
+                                    .child(parts.content)
+                                    .into_any_element()
+                            }),
+                    )
+                    .when(open, |wrapper| {
+                        wrapper.child(crate::Scrollbar::vertical(
+                            (id.clone(), "sheet-scrollbar"),
+                            &parts.scroll,
+                        ))
                     }),
             )
         })

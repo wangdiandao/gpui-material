@@ -108,7 +108,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 | `Divider`、`Badge`、`Avatar`、`AvatarGroup` | 横向与纵向分隔线支持逻辑内缩、粗细和单独配色。徽标支持独立或附着显示，可使用圆点、文本、计数、自定义内容和单独配色。头像支持圆形或圆角，可呈现首字母、图标、带回退内容的图片或自定义元素；`AvatarGroup` 支持重叠堆叠、表面色镂空环与 `+N` 溢出计数。 | [分隔线](https://m3.material.io/components/divider/overview) · [徽标](https://m3.material.io/components/badges/overview) |
 | `EmptyView` | 纯展示型的 Material 3 Expressive 空状态布局外壳，支持可选装饰图标或自定义视觉插槽（`MaterialShape` 或 `CornerShape` 衬底）、标题、辅助说明及居中操作槽位。 | [空状态](https://m3.material.io/foundations/content-design/overview) |
 | `Skeleton` | 基于 `SurfaceContainerHigh`/`SurfaceContainerHighest` 的 M3 脉冲骨架占位（`rect`、`text_line`、`circle` 与 `shape`），视口外零帧调度并在低动效下保持静态。 | [加载与进度](https://m3.material.io/components/progress-indicators/overview) |
-| `DisplayScrollbar` | 根据视口状态绘制任一方向的滚动位置，支持自定义尺寸、配色和淡出。 | [Compose 显示型滚动条](https://developer.android.com/reference/kotlin/androidx/compose/material3/nonInteractiveScrollbar.composable) |
+| `Scrollbar`、`DisplayScrollbar` | 包装 `gpui_base::Scrollbar` 的可交互 Material 3 滚动条（悬停展开、滑块拖拽、轨道点击跳转、RTL 镜像、`MotionScheme` 动效及可见性/低动效 0 fps 保护），与只读 `DisplayScrollbar` 并列。 | [Compose 显示型滚动条](https://developer.android.com/reference/kotlin/androidx/compose/material3/nonInteractiveScrollbar.composable) |
 | `LinearProgress`、`CircularProgress` | 确定和不确定进度，支持可配置的直线和波浪样式。 | [进度指示器](https://m3.material.io/components/progress-indicators/overview) |
 | `LoadingIndicator` | Default 和 Contained 样式，支持确定与不确定进度、自定义形状序列和实例配色。 | [加载指示器](https://m3.material.io/components/loading-indicator/overview) |
 | `PullToRefresh` | 支持手势与无障碍操作的受控刷新，提供可配置的指示器和滚动接管状态。 | [加载指示器](https://m3.material.io/components/loading-indicator/guidelines) |
@@ -241,9 +241,13 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 使用 `SnackbarHost::renderer(|message, parts, window, cx| ...)` 可在自定义容器中布局 `SnackbarParts`。放置 `parts.message` 可保留实时状态，放置 `parts.action` 和 `parts.dismiss` 可保留具名控件。计时、完成、动效和退场内容仍由宿主管理。退场期间，插槽以静态内容显示。渲染器可读取 `scale` 让自定义尺寸随动效缩放。
 
-### 显示型滚动条
+### 滚动条（`Scrollbar` 与 `DisplayScrollbar`）
 
-将已绑定视口的 `ScrollHandle`、`UniformListScrollHandle` 或 `ListState` 传给 `DisplayScrollbar::new(id, axis, &handle)`。这些类型均实现 Base 的 `ScrollbarHandle`。将滚动条放在视口之后，作为同一相对定位父元素的叠加子元素。滚动状态、焦点和输入由视口管理，指示器只负责绘制。横向进度从逻辑起始侧移动到尾侧，纵向轨道位于逻辑尾侧，两者随窗口的 RTL 方向镜像。
+使用 `Scrollbar::vertical(id, &handle)`、`Scrollbar::horizontal(id, &handle)`、`Scrollbar::both(id, &handle)` 或 `Scrollbar::new(id, axis, &handle)` 挂载包装 `gpui_base::Scrollbar` 的可交互 Material 3 滚动条；需要只读位置指示器时使用 `DisplayScrollbar::new(id, axis, &handle)`。两者均接收实现 Base `ScrollbarHandle` 的句柄（`ScrollHandle`、`UniformListScrollHandle`、`ListState` 或 `VirtualListScrollHandle`），并作为视口之后的叠加兄弟元素放入同一个 `relative()` 父容器。
+
+`Scrollbar` 从 `project_base_theme` / `current_base_theme` 继承 M3 胶囊圆角（`CornerRole::Full`）、M3 状态层轨道与滑块配色（静止 4 dp、悬停/拖拽展开至 8 dp 的 `OnSurfaceVariant` 滑块，以及 `OnSurface` 的 `StateLayer::Hover`/`StateLayer::Pressed` 轨道态层）和 `MotionScheme` 显隐/展开动效，同时完整支持窗口主题覆盖与局部 `ThemeScope`。可通过 `.mode(ScrollbarMode)`（`Scrolling`、`Hover`、`Always`）、`.placement(ScrollbarPlacement)`（默认 `Logical`，在 RTL 下自动将纵向滚动条镜像到左侧）、`.colors(ScrollbarColors)`、`.style(ScrollbarStyle)`、`.scroll_size(...)`、`.viewport_bounds(...)`、`.viewport_from_layout()` 与 `.max_fps(...)` 进行定制。当窗口不可见（`!window.is_visible()`）、视口被裁切离屏、内容未溢出或开启减少动态效果时，`Scrollbar` 自动维持 0 fps，不调度空闲动画帧。自带内部滚动的 Material 组件（包括 `Menu`、`Dialog`、`Sheet` 侧边/底部面板、`NavigationDrawer`、`ExposedDropdown`、`Feed`、自管视口的 `PullToRefresh`、`CommandPalette`、`SearchView` 与 `FabMenu`）默认挂载可交互纵向 `Scrollbar`。
+
+只读指示器可使用 `DisplayScrollbar::new(id, axis, &handle)`。滚动状态、焦点和输入由视口管理，指示器只负责绘制。横向进度从逻辑起始侧移动到尾侧，纵向轨道位于逻辑尾侧，两者随窗口的 RTL 方向镜像。
 
 通过 `.style(DisplayScrollbarStyle)` 设置 `thumb_color`、`track_color`、`thickness`、`thumb_min_length`、`thumb_max_length_fraction`、`main_axis_track_inset` 和 `cross_axis_track_inset`。滑块默认使用不透明度为 70% 的窗口 Outline，轨道默认透明。默认厚度为 4 个逻辑像素，滑块最短为 24 个逻辑像素，最长为扣除内缩后的轨道长度的 90%。主轴两端各内缩 2 个逻辑像素，交叉轴默认无内缩。内容可完全显示或轨道无法容纳最短滑块时隐藏。通过 `.offset(point(dx, dy))` 按物理方向和逻辑像素移动绘制位置，视口仍负责裁剪。
 
@@ -472,11 +476,11 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ## 可选组件
 
-核心组件默认通过 `full` 全部启用。在 `gpui-material` 上关闭默认特性并启用 `display`（或在 `gpui-material-components` 上关闭默认特性），仅编译轻量展示核心（`Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt` 及 `init_components`）和所选分组；在 `gpui-material` 上仅启用 `carousel`、`rich-text` 或 `window-chrome` 时完全不编译 `gpui-material-components` 及其内嵌 SVG：
+核心组件默认通过 `full` 全部启用。在 `gpui-material` 上关闭默认特性并启用 `display`（或在 `gpui-material-components` 上关闭默认特性），仅编译轻量展示核心（`Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`Scrollbar`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt` 及 `init_components`）和所选分组；在 `gpui-material` 上仅启用 `carousel`、`rich-text` 或 `window-chrome` 时完全不编译 `gpui-material-components` 及其内嵌 SVG：
 
 | 核心特性 | 组件 | 隐含分组 |
 | --- | --- | --- |
-| `display` | `Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt`、`init_components` | — |
+| `display` | `Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`Scrollbar`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone`、`MaterialElementExt`、`init_components` | — |
 | `actions` | `Button`、`ToggleButton`、`IconButton`、`IconToggleButton`、`Fab`、`ExtendedFab` 及控件样式 | `display` |
 | `selection` | `Checkbox`、`Radio`、`RadioGroup`、`Switch`、`Chip`、`ChipGroup`、`Slider` | `display` |
 | `inputs` | `TextField`、`TextFieldState`、`TextAreaState`、`ExposedDropdown`、`ExposedDropdownState` | `display`、`actions` |

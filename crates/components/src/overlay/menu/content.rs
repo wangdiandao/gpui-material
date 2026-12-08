@@ -211,6 +211,12 @@ pub(super) fn menu_content(
         };
         rows.render(items, palette, false, window, cx)
     };
+    let scrollbar_id = if close_level.is_some() {
+        "submenu-scrollbar"
+    } else {
+        "menu-scrollbar"
+    };
+    let scroll_handle = presentation.scroll.clone();
     let menu = div()
         .id(if close_level.is_some() {
             "submenu-content"
@@ -260,7 +266,11 @@ pub(super) fn menu_content(
                 .children(presentation.decoration.as_ref().map(|build| build()))
                 .children(rendered_rows),
         );
-    super::super::text_style(menu, TypeRole::LabelLarge, motion.scale, window, cx)
+    let container = div()
+        .relative()
+        .child(menu)
+        .child(crate::Scrollbar::vertical(scrollbar_id, &scroll_handle));
+    super::super::text_style(container, TypeRole::LabelLarge, motion.scale, window, cx)
         .into_any_element()
 }
 

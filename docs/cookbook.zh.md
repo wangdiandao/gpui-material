@@ -861,6 +861,6 @@ gpui-material = { version = "0.5.1", default-features = false, features = [
 | `dynamic-color` | 主题特性 | `MaterialTheme::from_seed`、`from_seed_with`、`ThemePreset`、`CustomColorGroup`、`harmonize_color` |
 | `serde` | 主题特性 | `MaterialTheme` 及主题值类型的 `Serialize` / `Deserialize` 支持 |
 
-展示基础原语（`Text`、`Icon`、`Badge`、`Divider`、`Avatar`、`EmptyView`、`Skeleton`、`DisplayScrollbar`、`SemanticTone`）、`foundation` 与 `theme` 始终可用，不受核心组件分组开关影响。
+展示基础原语（`Text`、`Icon`、`Badge`、`Divider`、`Avatar`、`EmptyView`、`Skeleton`、`Scrollbar`、`DisplayScrollbar`、`SemanticTone`）、`foundation` 与 `theme` 始终可用，不受核心组件分组开关影响。
 
 [下游集成](integration.zh.md) · [组件](component.zh.md) · [纯主题](theme/theme.zh.md) · [架构与依赖](architecture.zh.md)

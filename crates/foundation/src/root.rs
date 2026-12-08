@@ -18,7 +18,8 @@ use crate::{
 };
 
 pub use base_projection::project_base_theme;
-use base_projection::{project_base_colors, project_base_metrics};
+pub(crate) use base_projection::project_base_theme_with_motion;
+use base_projection::{material_scrollbar_motion, project_base_colors, project_base_metrics};
 pub use system_sync::{
     ReduceMotionPreference, appearance_from_window, observe_system_appearance,
     observe_window_system_appearance, set_reduce_motion_preference, sync_system_reduce_motion,
@@ -32,7 +33,7 @@ impl Global for ActiveMaterialTheme {}
 
 struct WindowThemeEntry {
     material: Rc<MaterialTheme>,
-    projected: RefCell<Option<(u64, Theme)>>,
+    projected: RefCell<Option<((u64, bool), Theme)>>,
 }
 
 #[derive(Default)]
@@ -132,22 +133,33 @@ pub(crate) fn window_theme_handle<'a>(window: &Window, cx: &'a App) -> &'a Rc<Ma
 }
 
 /// Returns the cached projected `gpui_base::Theme` for `window` without re-projecting when
-/// the window override (or application global) and installed font revision are unchanged.
+/// the window override (or application global), installed font revision, and motion gate
+/// (`window.is_visible() && !cx.reduce_motion()`) are unchanged.
 pub(crate) fn cached_window_base_theme(window: &Window, cx: &App) -> Theme {
+    let allow_motion = window.is_visible() && !cx.reduce_motion();
     let Some(entry) = cx
         .try_global::<WindowMaterialThemes>()
         .and_then(|themes| themes.0.get(&window.window_handle().window_id()))
     else {
-        return Theme::global(cx);
+        let mut projected = Theme::global(cx);
+        let expected_motion = cx
+            .try_global::<ActiveMaterialTheme>()
+            .map(|active| material_scrollbar_motion(active.0.motion, !allow_motion));
+        if let Some(motion) = expected_motion
+            && projected.scrollbar.motion() != motion
+        {
+            projected.scrollbar = projected.scrollbar.with_motion(motion);
+        }
+        return projected;
     };
-    let revision = font_cache_revision(cx);
-    if let Some((cached_rev, cached_theme)) = entry.projected.borrow().as_ref()
-        && *cached_rev == revision
+    let key = (font_cache_revision(cx), allow_motion);
+    if let Some((cached_key, cached_theme)) = entry.projected.borrow().as_ref()
+        && *cached_key == key
     {
         return cached_theme.clone();
     }
-    let projected = project_base_theme(&entry.material, cx);
-    *entry.projected.borrow_mut() = Some((revision, projected.clone()));
+    let projected = project_base_theme_with_motion(&entry.material, cx, allow_motion);
+    *entry.projected.borrow_mut() = Some((key, projected.clone()));
     projected
 }
 
@@ -170,9 +182,13 @@ pub fn set_window_material_theme(theme: Option<MaterialTheme>, window: &mut Wind
         .detach();
     }
     let id = window.window_handle().window_id();
-    let projected = theme
-        .as_ref()
-        .map(|t| (font_cache_revision(cx), project_base_theme(t, cx)));
+    let allow_motion = window.is_visible() && !cx.reduce_motion();
+    let projected = theme.as_ref().map(|t| {
+        (
+            (font_cache_revision(cx), allow_motion),
+            project_base_theme_with_motion(t, cx, allow_motion),
+        )
+    });
     let themes = &mut cx.global_mut::<WindowMaterialThemes>().0;
     if let Some(theme) = theme {
         themes.insert(
@@ -335,9 +351,24 @@ fn apply_palette(colors: ColorScheme, cx: &mut App) {
     }
 }
 
+pub(super) fn sync_base_theme_motion(cx: &mut App) {
+    let Some(scheme) = cx
+        .try_global::<ActiveMaterialTheme>()
+        .map(|active| active.0.motion)
+    else {
+        return;
+    };
+    let motion = material_scrollbar_motion(scheme, cx.reduce_motion());
+    let mut projected = Theme::global(cx);
+    if projected.scrollbar.motion() != motion {
+        projected.scrollbar = projected.scrollbar.with_motion(motion);
+        cx.set_global(projected);
+    }
+}
+
 fn apply_material_theme(theme: MaterialTheme, project_typography: bool, cx: &mut App) {
     let mut projected = Theme::global(cx);
-    project_base_colors(&mut projected, &theme);
+    project_base_colors(&mut projected, &theme, cx.reduce_motion());
     if project_typography {
         project_base_metrics(&mut projected, &theme, cx);
     }

@@ -11,6 +11,8 @@ mod harness;
 #[cfg(feature = "full")]
 mod modal_insets;
 #[cfg(feature = "full")]
+mod scrollbar;
+#[cfg(feature = "full")]
 mod strings;
 mod system_sync;
 #[cfg(feature = "full")]

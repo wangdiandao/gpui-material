@@ -194,6 +194,8 @@ fn populate_structured_surface(
 
 #[allow(clippy::too_many_arguments)]
 fn build_structured_parts(
+    id: &ElementId,
+    open: bool,
     icon: Option<AnyElement>,
     icon_color: Hsla,
     show_title: bool,
@@ -247,15 +249,29 @@ fn build_structured_parts(
             cx,
         )
     });
-    let content = isolated_scroll("dialog-content", scroll)
-        .test_support()
+    let content = div()
+        .relative()
         .min_h_0()
         .flex()
         .flex_col()
-        .gap(px(16.))
-        .when(full_screen, |content| content.flex_1().p(px(24.)))
-        .children(supporting)
-        .children(body)
+        .when(full_screen, Styled::flex_1)
+        .child(
+            isolated_scroll("dialog-content", scroll)
+                .test_support()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap(px(16.))
+                .when(full_screen, |content| content.flex_1().p(px(24.)))
+                .children(supporting)
+                .children(body),
+        )
+        .when(open, |wrapper| {
+            wrapper.child(crate::Scrollbar::vertical(
+                (id.clone(), "dialog-scrollbar"),
+                scroll,
+            ))
+        })
         .into_any_element();
     StructuredDialogParts {
         icon,
@@ -479,6 +495,8 @@ impl RenderOnce for Dialog {
                 full_screen,
             );
             let parts = build_structured_parts(
+                &self.id,
+                open,
                 self.icon,
                 icon_color,
                 self.show_title,

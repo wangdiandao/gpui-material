@@ -73,7 +73,7 @@ Small、Medium、Large 的默认高度分别为 56、80、96 dp。通过 `.expan
 
 Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 请求变更。Assist 和 Suggestion 使用 `.on_activate`。移除只调用移除回调；当启用状态的 Filter 或 Input 标签配置了 `.on_remove(...)` 时，主操作获得焦点时按下无修饰键的 `Backspace` 或 `Delete` 同样会触发移除回调并停止事件冒泡。`.disabled(true)` 同时禁用两个操作。前置和尾部内容以及移除按钮在 RTL 布局中镜像。键盘先访问主操作，再访问移除操作。
 
-`.tonal(true)` 为 Filter、Elevated Filter 和 Input 选用 Expressive Tonal 默认外观。静止圆角为 Medium，选中为 Full，按下为 Small，未选中的前置图标使用主题的 `OnSurfaceVariant`。普通构造器沿用现有的平面 Assist 和 Small 圆角。可通过 `.tone(SemanticTone)` 在启用与选中状态下应用 Material 3 语义容器、标签、图标和边框色，同时保留禁用样式及显式 `.colors(ChipColors)` / `.border(ControlBorder)` 的优先级。用 `.shapes(ControlShapes)` 按状态设置圆角。用 `.colors(ChipColors)` 为启用、选中、禁用或禁用且选中的外观传入 `ChipStateColors`，每组可设置容器、标签、前置、尾部和边框颜色。省略的字段沿用所选变体默认值，禁用且选中的颜色优先回退到禁用覆盖值。
+`.tonal(true)` 为 Assist、Filter、Input 和 Suggestion 芯片选用无边框 Expressive Tonal 默认外观。未选中且非抬升时，tonal 芯片默认使用静止色阶容器底色（默认色调为 `SurfaceContainerHigh`，设置 `.tone(SemanticTone)` 时使用对应语义着色容器）与 `0 px` 描边宽度、Medium 静止圆角、Small 按下圆角、Full 选中圆角（Filter 和 Input），以及 `OnSurfaceVariant` 未选中 Filter 前置图标色。普通构造器沿用现有的平面描边默认外观与 Small 圆角。可通过 `.tone(SemanticTone)` 在启用与选中状态下应用 Material 3 语义容器、标签、图标和边框色，同时保留禁用样式及显式 `.colors(ChipColors)` / `.border(ControlBorder)` 的优先级。用 `.shapes(ControlShapes)` 按状态设置圆角。用 `.colors(ChipColors)` 为启用、选中、禁用或禁用且选中的外观传入 `ChipStateColors`，每组可设置容器、标签、前置、尾部和边框颜色。省略的字段沿用所选变体默认值，禁用且选中的颜色优先回退到禁用覆盖值。
 
 `.border(ControlBorder)` 设置轮廓宽度和回退颜色。零宽度隐藏轮廓。`.elevations(ControlElevations)` 可覆盖静止、按下、焦点、悬停、拖动和禁用时的阴影层级。`.dragged(bool)` 显示由应用持有的拖动状态，同时取消尚未完成的指针激活；手势由应用管理。`.spacing(width)` 设置内容插槽之间的水平间距，`.content_padding(LogicalEdges)` 设置逻辑内边距。默认间距为 8 dp，纯标签边缘为 16 dp，图标侧为 8 dp，头像起始侧为 4 dp。
 

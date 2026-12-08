@@ -192,7 +192,14 @@ impl Chip {
         self
     }
 
-    /// Selects the expressive Tonal defaults for Filter, elevated Filter, and Input.
+    /// Enables the expressive Tonal chip surface across all [`ChipVariant`] categories:
+    /// a borderless resting tonal container fill with
+    /// [`CornerRole::Medium`](gpui_material_theme::CornerRole::Medium) corners (morphing to
+    /// [`CornerRole::Full`](gpui_material_theme::CornerRole::Full) when selected on
+    /// [`ChipVariant::Filter`] and [`ChipVariant::Input`]).
+    ///
+    /// Explicit [`.colors`](Self::colors) and [`.border`](Self::border) overrides still take
+    /// precedence.
     pub fn tonal(mut self, tonal: bool) -> Self {
         self.tonal = tonal;
         self

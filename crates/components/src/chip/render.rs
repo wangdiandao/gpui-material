@@ -122,7 +122,7 @@ impl RenderOnce for Chip {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let selectable = matches!(self.variant, ChipVariant::Filter | ChipVariant::Input);
         let selected = selectable && self.selected;
-        let tonal = selectable && self.tonal;
+        let tonal = self.tonal;
         let elevated = self.elevated && self.variant != ChipVariant::Input;
         let split = selectable && self.remove.is_some();
         let (direction, density) = {

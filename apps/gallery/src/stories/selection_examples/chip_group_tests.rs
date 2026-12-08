@@ -465,3 +465,97 @@ fn chip_group_applies_tonal_elevated_and_disabled_defaults_with_item_overrides(
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn chip_group_tonal_propagates_resting_surface_fill_and_borderless_defaults(
+    cx: &mut TestAppContext,
+) {
+    struct TonalGroupExample;
+
+    impl Render for TonalGroupExample {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .p_3()
+                .child(
+                    ChipGroup::new(
+                        "tonal-filter-group",
+                        "Tonal filters",
+                        [
+                            ChipGroupItem::new("inherited", "Inherited"),
+                            ChipGroupItem::new("opt-out", "Opt out").tonal(false),
+                        ],
+                    )
+                    .tonal(true),
+                )
+                .child(
+                    ChipGroup::new(
+                        "tonal-assist-group",
+                        "Tonal actions",
+                        [ChipGroupItem::new("action", "Quick action")],
+                    )
+                    .variant(ChipVariant::Assist)
+                    .tonal(true),
+                )
+        }
+    }
+
+    let handle = cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+        MaterialRoot::open_window(gpui::WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| TonalGroupExample)
+        })
+        .unwrap()
+        .into()
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.activate_window();
+        window.refresh();
+        window.draw(cx).clear(cx);
+
+        let theme = window_material_theme(window, cx);
+        let surface_high = color(theme.colors.color(ColorRole::SurfaceContainerHigh));
+        let outline_color = color(theme.colors.color(ColorRole::OutlineVariant));
+        let scale = window.scale_factor();
+        let quads = window.painted_quads();
+
+        for (group, item) in [
+            ("tonal-filter-group", "inherited"),
+            ("tonal-assist-group", "action"),
+        ] {
+            let bounds = find(window, &[], &chip_activate_id(group, item))
+                .unwrap()
+                .bounds()
+                .scale(scale);
+            assert!(
+                quads.iter().any(|quad| {
+                    quad.bounds.intersects(&bounds)
+                        && quad.background == surface_high.into()
+                        && quad.border_widths.top == px(0.).scale(scale)
+                        && quad.corner_radii.top_left == px(12.).scale(scale)
+                }),
+                "{group}/{item} must inherit tonal SurfaceContainerHigh fill, 0px border, and Medium corners"
+            );
+        }
+
+        let opt_out = find(window, &[], &chip_activate_id("tonal-filter-group", "opt-out"))
+            .unwrap()
+            .bounds()
+            .scale(scale);
+        assert!(
+            quads.iter().any(|quad| {
+                quad.bounds.intersects(&opt_out)
+                    && quad.background.as_solid().map(|c| c.a) == Some(0.)
+                    && quad.border_widths.top == px(1.).scale(scale)
+                    && quad.border_color == outline_color
+                    && quad.corner_radii.top_left == px(8.).scale(scale)
+            }),
+            "per-item .tonal(false) must restore transparent flat chip with 1px outline"
+        );
+    })
+    .unwrap();
+}

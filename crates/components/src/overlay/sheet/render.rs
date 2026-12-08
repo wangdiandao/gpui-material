@@ -205,7 +205,14 @@ impl RenderOnce for Sheet {
                 cx,
             )
         });
-        let open = !modal || dialog.read(cx).is_open();
+        let standard_presence = !modal && retained_layout.is_none() && self.standard_open.is_some();
+        let open = if modal {
+            dialog.read(cx).is_open()
+        } else {
+            self.standard_open
+                .filter(|_| retained_layout.is_none())
+                .unwrap_or(true)
+        };
         let duration_ms = motion_duration_ms(theme.motion.spec(
             MotionKind::Spatial,
             if open {
@@ -215,7 +222,15 @@ impl RenderOnce for Sheet {
             },
             cx.reduce_motion(),
         ));
-        let presence = (modal && retained_layout.is_none()).then(|| {
+        let standard_scope = standard_presence.then(|| {
+            window
+                .use_keyed_state((self.id.clone(), "standard-sheet-focus"), cx, |_, cx| {
+                    cx.focus_handle().tab_stop(false)
+                })
+                .read(cx)
+                .clone()
+        });
+        let presence = ((modal || standard_presence) && retained_layout.is_none()).then(|| {
             self.presence.unwrap_or_else(|| {
                 crate::overlay::presence(&self.id, open, duration_ms, window, cx)
             })
@@ -225,12 +240,29 @@ impl RenderOnce for Sheet {
             state.target_value() == BottomSheetValue::Hidden && state.visible_height() <= px(0.)
         });
         if hidden || presence.is_some_and(|presence| !presence.should_render()) {
-            return div().into_any_element();
+            if let Some(scope) = standard_scope
+                && scope.contains_focused(window, cx)
+            {
+                let focus = window.focused(cx);
+                window.defer(cx, move |window, cx| {
+                    if window
+                        .focused(cx)
+                        .is_none_or(|current| Some(current) == focus)
+                    {
+                        window.focus_next(cx);
+                    }
+                });
+            }
+            return if standard_presence {
+                div().id(self.id).into_any_element()
+            } else {
+                div().into_any_element()
+            };
         }
         let visibility = if let Some((height, peek)) = retained_layout {
             (height / peek).clamp(0., 1.)
         } else {
-            presence.map_or(1., |presence| presence.progress)
+            presence.map_or(1., |presence| presence.progress.clamp(0., 1.))
         };
         let expanded = !bottom
             || self
@@ -276,7 +308,8 @@ impl RenderOnce for Sheet {
             });
         let close_action = SheetClose(match session.clone() {
             Some(session) => CloseAction::Modal(session),
-            None => CloseAction::Standard(on_dismiss_request, on_closed),
+            None if open => CloseAction::Standard(on_dismiss_request, on_closed),
+            None => CloseAction::Standard(None, None),
         });
         let strings = current_material_strings(window, cx);
         let handle_label = self
@@ -313,6 +346,7 @@ impl RenderOnce for Sheet {
             self.show_close,
             show_default_close,
             bottom,
+            open,
             close_label,
             self.close_content,
             close_action,
@@ -377,6 +411,7 @@ impl RenderOnce for Sheet {
         let panel = div()
             .id(self.id.clone())
             .test_support()
+            .when_some(standard_scope, |panel, scope| panel.track_focus(&scope))
             .when(open, |panel| {
                 panel
                     .role(if modal { Role::Dialog } else { Role::Group })
@@ -385,6 +420,11 @@ impl RenderOnce for Sheet {
                         panel.a11y_synthetic_children(|tree| tree.parent_node().set_modal())
                     })
                     .occlude()
+            })
+            .when(standard_presence && !open, |panel| {
+                panel
+                    .capture_key_down(|_, _, cx| cx.stop_propagation())
+                    .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
             })
             .when(bottom && !modal, |panel| {
                 panel.w_full().max_w(bottom_width).mx_auto()
@@ -425,6 +465,61 @@ impl RenderOnce for Sheet {
             .children(edge_separator)
             .child(surface);
         if !modal {
+            if standard_presence {
+                let progress = visibility;
+                let exiting_shield = (!open).then(|| {
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .occlude()
+                        .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
+                });
+                return if bottom {
+                    div()
+                        .id((self.id.clone(), "sheet-presence"))
+                        .test_support()
+                        .relative()
+                        .w_full()
+                        .h(geometry.height * progress)
+                        .flex_none()
+                        .overflow_hidden()
+                        .flex()
+                        .flex_col()
+                        .justify_start()
+                        .child(div().w_full().flex_none().child(panel))
+                        .children(exiting_shield)
+                        .into_any_element()
+                } else {
+                    let total_width =
+                        geometry.extent + geometry.margins.left + geometry.margins.right;
+                    let slot = div()
+                        .w(total_width)
+                        .flex_none()
+                        .h_full()
+                        .pt(geometry.margins.top)
+                        .pb(geometry.margins.bottom)
+                        .pl(geometry.margins.left)
+                        .pr(geometry.margins.right)
+                        .when(geometry.detached, |slot| slot.opacity(progress))
+                        .child(panel);
+                    div()
+                        .id((self.id.clone(), "sheet-presence"))
+                        .test_support()
+                        .relative()
+                        .w(total_width * progress)
+                        .max_w_full()
+                        .min_w_0()
+                        .h_full()
+                        .flex_none()
+                        .overflow_hidden()
+                        .flex()
+                        .when(geometry.left, Styled::justify_end)
+                        .when(!geometry.left, Styled::justify_start)
+                        .child(slot)
+                        .children(exiting_shield)
+                        .into_any_element()
+                };
+            }
             return if bottom {
                 panel.into_any_element()
             } else {

@@ -19,6 +19,7 @@ See [versioning and releases](docs/release.md) for the release process.
 - Add `.full_width(bool)`, `.height(Pixels)`, and `.trailing_content(element)` on `Button` and `ToggleButton` in `gpui-material-components` (`actions`) for full-width morphing toggles, custom heights, and unconstrained split start/end layouts (with RTL mirroring and loading footprint preservation).
 - Add `Surface::shape_rotation(radians)` in `gpui-material-foundation` and declarative `MaterialShapeView` in `gpui-material-components` (`display`) supporting all 35 `MaterialShape` / `ShapePolygon` contours with fill, stroke, elevation, static or animated breathing/continuous rotation (`LoopClock`, honoring reduced motion and viewport visibility), and centered children.
 - Fix determinate `LinearProgress` and `CircularProgress` (`ProgressShape::Wavy`) in `gpui-material-components` (`feedback`) to stay static at rest (0 fps) by default instead of scheduling continuous 60 fps animation frames, and add `.animate_determinate_wave(bool)` to explicitly enable or suppress determinate wavy phase scrolling.
+- Add `Sheet::open(bool)` in `gpui-material-components` (`feedback`) to animate enter and exit presence for `SheetMode::Standard` sheets (both `SheetPlacement::Docked` and `SheetPlacement::Detached`, across `Start`, `End`, and immediate `Bottom` edges) with Spatial motion, RTL edge mirroring, reduced-motion support, exiting interaction/close guards, and automatic unmount/focus handoff once settled.
 
 ## 0.4.3 - 2026-12-01
 

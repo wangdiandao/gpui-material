@@ -75,6 +75,7 @@ pub(super) fn build_close_control(
     show_close: bool,
     show_default_close: bool,
     bottom: bool,
+    open: bool,
     close_label: SharedString,
     close_content: Option<CloseSlot>,
     close_action: SheetClose,
@@ -87,12 +88,16 @@ pub(super) fn build_close_control(
         None if show_default_close && bottom => Some(
             Button::new("close", close_label)
                 .variant(ButtonVariant::Text)
-                .on_activate(move |window, cx| close_action.activate(window, cx))
+                .when(open, |button| {
+                    button.on_activate(move |window, cx| close_action.activate(window, cx))
+                })
                 .into_any_element(),
         ),
         None if show_default_close => Some(
             IconButton::new("close", close_label, Icon::new(IconName::Close))
-                .on_activate(move |window, cx| close_action.activate(window, cx))
+                .when(open, |button| {
+                    button.on_activate(move |window, cx| close_action.activate(window, cx))
+                })
                 .into_any_element(),
         ),
         None => None,

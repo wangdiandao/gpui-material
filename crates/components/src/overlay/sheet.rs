@@ -122,6 +122,7 @@ pub struct Sheet {
     content: AnyElement,
     edge: SheetEdge,
     mode: SheetMode,
+    standard_open: Option<bool>,
     extent: Pixels,
     expansion: Option<(bool, Change)>,
     placement: SheetPlacement,
@@ -203,6 +204,7 @@ impl Sheet {
             content,
             edge: SheetEdge::Bottom,
             mode: SheetMode::Standard,
+            standard_open: None,
             extent: px(320.),
             expansion: None,
             placement: SheetPlacement::Docked,
@@ -313,6 +315,24 @@ impl Sheet {
     /// Sets whether the sheet is standard (docked) or modal (default [`SheetMode::Standard`]).
     pub fn mode(mut self, mode: SheetMode) -> Self {
         self.mode = mode;
+        self
+    }
+
+    /// Controls whether an immediate [`SheetMode::Standard`] sheet is open or closed
+    /// with a smooth Material Spatial presence transition.
+    ///
+    /// When this method is not called on a [`SheetMode::Standard`] sheet, the sheet
+    /// preserves backward-compatible always-open rendering. When called with `bool`,
+    /// the sheet (for both [`SheetPlacement::Docked`] and [`SheetPlacement::Detached`]
+    /// placements across [`SheetEdge::Bottom`], [`SheetEdge::Start`], and
+    /// [`SheetEdge::End`]) animates smoothly on enter and exit and unmounts once
+    /// settled closed (or transitions immediately when reduced motion is enabled).
+    ///
+    /// Ignored for [`SheetMode::Modal`] sheets (which remain driven by
+    /// [`DialogState::open`] / [`DialogState::close`]) and for retained bottom sheets
+    /// created with [`Sheet::bottom`] (which remain driven by [`BottomSheetState`]).
+    pub fn open(mut self, open: bool) -> Self {
+        self.standard_open = Some(open);
         self
     }
 
@@ -570,6 +590,21 @@ mod tests {
 
             let nan_top = sanitized.scrim_top_inset(px(f32::NAN));
             assert_eq!(nan_top.viewport_insets.top, 0.);
+        });
+    }
+
+    #[gpui::test]
+    fn standard_open_builder_sets_optional_visibility(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            let state = cx.new(DialogState::new);
+            let default_sheet = Sheet::new("sheet-default", &state, "Inspector", gpui::div());
+            assert_eq!(default_sheet.standard_open, None);
+
+            let open_sheet = default_sheet.open(true);
+            assert_eq!(open_sheet.standard_open, Some(true));
+
+            let closed_sheet = open_sheet.open(false);
+            assert_eq!(closed_sheet.standard_open, Some(false));
         });
     }
 }

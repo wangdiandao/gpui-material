@@ -392,7 +392,7 @@ fn day_cell(
     let control = BaseButton::new((ctx.id.clone(), day_id))
         .role(Role::ListBoxOption)
         .aria_selected(range || active)
-        .aria_description(if is_today { "Today" } else { "" })
+        .when(is_today, |button| button.aria_description("Today"))
         .accessibility_label(day_label)
         .focusable(false)
         .when(focus, |button| button.aria_active_descendant())

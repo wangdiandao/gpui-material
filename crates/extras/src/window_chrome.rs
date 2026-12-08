@@ -7,8 +7,8 @@ mod tests;
 
 use gpui::{
     AnyElement, App, Div, ElementId, Font, Hsla, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, RenderOnce, SharedString, Stateful, Styled, Window,
-    WindowControlArea, div, prelude::FluentBuilder, px,
+    MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, WindowControlArea, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt as _;
 use gpui_material_foundation::{color, current_material_theme, font_for_style};
@@ -265,6 +265,9 @@ impl RenderOnce for TitleBar {
                     });
                     div()
                         .id((self.id.clone(), "title"))
+                        .role(Role::Label)
+                        .aria_value(title_text.clone())
+                        .aria_label(title_text.clone())
                         .min_w_0()
                         .truncate()
                         .font(resolved_font)
@@ -402,7 +405,7 @@ fn resolve_title_text(
         return None;
     }
     let text = explicit.unwrap_or_else(window_title);
-    (!text.is_empty()).then_some(text)
+    (!text.trim().is_empty()).then_some(text)
 }
 
 fn drag_region(

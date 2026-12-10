@@ -696,6 +696,51 @@ pub(crate) fn single_line_with_shaped(
     )
 }
 
+fn normalized_scale_factor(scale_factor: f32) -> f32 {
+    if scale_factor.is_finite() && scale_factor > 0. {
+        scale_factor
+    } else {
+        1.
+    }
+}
+
+/// Rounds a shaped logical width up to the next whole device pixel so GPUI's
+/// pre-layout half-toward-zero snapping never shrinks a natural-width single-line
+/// container below its shaped glyphs under fractional DPI scaling.
+fn ceil_to_device_pixels(width: Pixels, scale_factor: f32) -> Pixels {
+    let width = f32::from(width);
+    if !width.is_finite() || width <= 0. {
+        return px(0.);
+    }
+    let scale = f64::from(normalized_scale_factor(scale_factor));
+    let device_pixels = (f64::from(width) * scale).ceil();
+    px((device_pixels / scale) as f32)
+}
+
+/// Subpixel overflow tolerance strictly below 1 device pixel (and 1 logical
+/// pixel) so Taffy pre/post-layout edge snapping never triggers spurious
+/// ellipsization, while a genuine >= 1 device-pixel deficit still truncates
+/// despite `f32` rounding of `device_pixels / scale_factor`.
+const SUB_DEVICE_PIXEL_TOLERANCE: f32 = 1. - 1e-3;
+
+fn single_line_overflow_tolerance(scale_factor: f32) -> Pixels {
+    px(SUB_DEVICE_PIXEL_TOLERANCE / normalized_scale_factor(scale_factor).max(1.))
+}
+
+fn fits_single_line_width(
+    shaped_width: Pixels,
+    available_width: Pixels,
+    scale_factor: f32,
+) -> bool {
+    if shaped_width <= available_width {
+        return true;
+    }
+    if available_width <= px(0.) {
+        return false;
+    }
+    shaped_width - available_width < single_line_overflow_tolerance(scale_factor)
+}
+
 fn single_line_with_shaped_and_align(
     (clean, shaped): (SharedString, ShapedText),
     style: TypeStyle,
@@ -714,7 +759,7 @@ fn single_line_with_shaped_and_align(
         } else {
             TextAlign::Left
         });
-    let width = shaped.line().width.ceil();
+    let width = ceil_to_device_pixels(shaped.line().width, window.scale_factor());
     let height = shaped.line_height();
     let container = div().min_w_0();
     let (container, expansion) = match options.width {
@@ -744,7 +789,10 @@ fn single_line_with_shaped_and_align(
             canvas(
                 move |bounds, window, cx| {
                     let maximum = bounds.size.width;
-                    if shaped.line().width <= maximum || expansion < 1. {
+                    let scale_factor = window.scale_factor();
+                    if fits_single_line_width(shaped.line().width, maximum, scale_factor)
+                        || expansion < 1.
+                    {
                         return Some(Ok(shaped));
                     }
                     let key = EllipsisKey {
@@ -754,7 +802,7 @@ fn single_line_with_shaped_and_align(
                         typography,
                         font_family,
                         font_scale,
-                        scale_factor: window.scale_factor(),
+                        scale_factor,
                         font_revision: font_cache_revision(cx),
                         tint,
                     };
@@ -983,6 +1031,359 @@ mod tests {
         assert!(!t.truncate_to_container);
         assert!(t.wrap);
         assert_eq!(t.max_width, None);
+    }
+
+    #[test]
+    fn fractional_dpi_natural_width_and_overflow_tolerance() {
+        fn round_half_toward_zero(value: f32) -> f32 {
+            (value.abs() - 0.5).ceil().copysign(value)
+        }
+
+        let scales = [1.0_f32, 1.25, 1.5, 1.75, 2.0];
+        let widths = [
+            0.0_f32, 0.1, 1.0, 14.0, 48.0, 48.1, 48.7, 49.0, 49.8, 50.0, 51.0, 99.9, 100.0, 101.0,
+            250.33,
+        ];
+
+        for scale in scales {
+            assert_eq!(ceil_to_device_pixels(px(0.), scale), px(0.));
+            assert_eq!(ceil_to_device_pixels(px(-4.), scale), px(0.));
+            assert_eq!(ceil_to_device_pixels(px(f32::NAN), scale), px(0.));
+
+            for width in widths {
+                let natural = ceil_to_device_pixels(px(width), scale);
+                let snapped_dp = round_half_toward_zero(f32::from(natural) * scale);
+                let laid_out = px(snapped_dp / scale);
+                assert!(
+                    laid_out >= px(width),
+                    "natural width {natural:?} snapped to {laid_out:?} < {width} at scale={scale}"
+                );
+                assert!(
+                    f32::from(laid_out) - width < 1. / scale + 1e-4,
+                    "natural width {natural:?} added >= 1 extra dp at width={width}, scale={scale}"
+                );
+            }
+
+            // Exact fits and half-toward-zero pre-layout snapping losses never trigger ellipsis.
+            assert!(fits_single_line_width(px(49.), px(49.), scale));
+            for logical in [49.0_f32, 50.0, 101.0] {
+                let snapped = px(round_half_toward_zero(logical * scale) / scale);
+                assert!(
+                    fits_single_line_width(px(logical), snapped, scale),
+                    "expected snapped {snapped:?} to fit logical {logical} at scale={scale}"
+                );
+            }
+
+            // Post-layout shortfall strictly below 1 device pixel still fits.
+            let sub_dp = px(0.9 / scale);
+            assert!(fits_single_line_width(px(50.), px(50.) - sub_dp, scale));
+
+            // Genuine overflow of >= 1 logical pixel (and >= 1 device pixel) always ellipsizes.
+            assert!(
+                !fits_single_line_width(px(50.), px(49.), scale),
+                "1 logical px overflow must ellipsize at scale={scale}"
+            );
+            assert!(
+                !fits_single_line_width(px(50.), px(50. - 1. / scale), scale),
+                "1 device px overflow must ellipsize at scale={scale}"
+            );
+
+            // Zero-width containers only fit zero-width text.
+            assert!(fits_single_line_width(px(0.), px(0.), scale));
+            assert!(!fits_single_line_width(px(0.25), px(0.), scale));
+        }
+
+        // Non-positive, non-finite, and sub-1x scale factors degrade safely.
+        for invalid in [0.0_f32, -1.5, f32::NAN, f32::INFINITY] {
+            assert_eq!(ceil_to_device_pixels(px(48.2), invalid), px(49.));
+            assert_eq!(
+                single_line_overflow_tolerance(invalid),
+                px(SUB_DEVICE_PIXEL_TOLERANCE)
+            );
+        }
+        assert_eq!(ceil_to_device_pixels(px(49.), 0.5), px(50.));
+        assert_eq!(
+            single_line_overflow_tolerance(0.5),
+            px(SUB_DEVICE_PIXEL_TOLERANCE)
+        );
+        assert!(!fits_single_line_width(px(50.), px(49.), 0.5));
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn unconstrained_single_line_text_does_not_spuriously_ellipsize_at_fractional_dpi(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext, Context, Render, WindowOptions, size};
+        use gpui_base::test_support::find;
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        fn round_half_toward_zero(value: f32) -> f32 {
+            (value.abs() - 0.5).ceil().copysign(value)
+        }
+
+        const SAMPLES: &[(&str, &str, TypeRole)] = &[
+            ("u-cjk-1", "测试", TypeRole::BodyMedium),
+            ("u-cjk-2", "文字截断", TypeRole::BodyMedium),
+            ("u-cjk-3", "配置项名称", TypeRole::BodyLarge),
+            ("u-cjk-4", "界面缩放比例测试", TypeRole::LabelLarge),
+            ("u-en-1", "Settings", TypeRole::BodyLarge),
+            ("u-en-2", "Profile", TypeRole::BodyMedium),
+            ("u-en-3", "Overview", TypeRole::LabelLarge),
+            ("u-en-4", "Notifications", TypeRole::TitleMedium),
+            ("u-a-3", "aaa", TypeRole::BodyMedium),
+            ("u-a-4", "aaaa", TypeRole::BodyMedium),
+            ("u-a-5", "aaaaa", TypeRole::BodyMedium),
+            ("u-a-6", "aaaaaa", TypeRole::BodyMedium),
+            ("u-a-7", "aaaaaaa", TypeRole::BodyMedium),
+            ("u-a-8", "aaaaaaaa", TypeRole::BodyMedium),
+            ("u-a-9", "aaaaaaaaa", TypeRole::BodyMedium),
+        ];
+
+        struct Example;
+        impl Render for Example {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(600.)).flex().flex_col().gap_1().children(
+                    SAMPLES
+                        .iter()
+                        .map(|&(id, text, role)| Text::new(text).role(role).id(id)),
+                )
+            }
+        }
+
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
+        cx.simulate_window_resize(handle.into(), size(px(640.), px(640.)));
+
+        for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+            cx.simulate_window_scale_factor_change(handle.into(), scale);
+            cx.update_window(handle.into(), |_, window, cx| {
+                assert_eq!(window.scale_factor(), scale);
+                if let Some(cache) = cx.try_global::<EllipsisCache>() {
+                    cache.0.borrow_mut().fill_with(|| None);
+                }
+
+                let mut hit_legacy_ceil_hazard = false;
+                let mut shaped_widths = Vec::with_capacity(SAMPLES.len());
+                for &(id, text, role) in SAMPLES {
+                    let (_, shaped) = shape_single_line(
+                        text.into(),
+                        role.style(TypographyEmphasis::Baseline),
+                        1.,
+                        window.text_style().color,
+                        window,
+                        cx,
+                    )
+                    .expect("sample text should shape");
+                    let width = shaped.line().width;
+                    let legacy_snapped =
+                        px(round_half_toward_zero(f32::from(width.ceil()) * scale) / scale);
+                    if legacy_snapped < width {
+                        hit_legacy_ceil_hazard = true;
+                    }
+                    shaped_widths.push((id, text, width));
+                }
+                if matches!(scale, 1.25 | 1.5 | 1.75) {
+                    assert!(
+                        hit_legacy_ceil_hazard,
+                        "expected at least one sample to trigger the legacy ceil() rounding hazard at scale={scale}"
+                    );
+                }
+
+                window.refresh();
+                window.draw(cx).clear(cx);
+
+                for (id, text, shaped_width) in shaped_widths {
+                    let node = find(window, &[], &id.into()).unwrap();
+                    assert_eq!(node.label(), Some(text));
+                    assert!(
+                        node.bounds().size.width >= shaped_width,
+                        "natural-width text {id:?} ({text:?}) laid out at {:?} < shaped {:?} at scale={scale}",
+                        node.bounds().size.width,
+                        shaped_width
+                    );
+                }
+
+                if let Some(cache) = cx.try_global::<EllipsisCache>() {
+                    let entries = cache.0.borrow();
+                    for &(_, text, _) in SAMPLES {
+                        assert!(
+                            !entries
+                                .iter()
+                                .flatten()
+                                .any(|(key, _)| key.text.as_ref() == text),
+                            "unconstrained text {text:?} spuriously ellipsized at scale={scale}"
+                        );
+                    }
+                }
+            })
+            .unwrap();
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn constrained_single_line_text_truncation_behavior_at_fractional_dpi(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{AppContext, Context, Render, WindowOptions, size};
+        use gpui_base::test_support::find;
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        const LONG_TRUNCATE: &str =
+            "fractional-dpi-explicit-max-width-truncation-regression-sample.internal.example";
+        const LONG_CONTAINER: &str =
+            "fractional-dpi-container-constrained-truncation-regression-sample.internal.example";
+        const TIGHT_OVERFLOW: &str = "Tight overflow label";
+        const FIT_TRUNCATE: &str = "Fit exact truncate";
+        const FIT_CONTAINER: &str = "Fit exact container";
+
+        #[derive(Clone, Copy)]
+        enum OverflowCase {
+            Explicit,
+            Container,
+            Tight,
+        }
+
+        struct Example {
+            case: OverflowCase,
+            tight_max: Pixels,
+            fit_truncate_cap: Pixels,
+            fit_container_cap: Pixels,
+        }
+
+        impl Render for Example {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let overflow_child = match self.case {
+                    OverflowCase::Explicit => Text::new(LONG_TRUNCATE)
+                        .id("overflow-target")
+                        .truncate(px(80.))
+                        .into_any_element(),
+                    OverflowCase::Container => div()
+                        .w(px(80.))
+                        .child(
+                            Text::new(LONG_CONTAINER)
+                                .id("overflow-target")
+                                .truncate_to_container(),
+                        )
+                        .into_any_element(),
+                    OverflowCase::Tight => Text::new(TIGHT_OVERFLOW)
+                        .id("overflow-target")
+                        .truncate(self.tight_max)
+                        .into_any_element(),
+                };
+                div()
+                    .w(px(400.))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(overflow_child)
+                    .child(
+                        Text::new(FIT_TRUNCATE)
+                            .id("fit-truncate")
+                            .truncate(self.fit_truncate_cap),
+                    )
+                    .child(
+                        div().w(self.fit_container_cap).child(
+                            Text::new(FIT_CONTAINER)
+                                .id("fit-container")
+                                .truncate_to_container(),
+                        ),
+                    )
+            }
+        }
+
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+            cx.new(|_| Example {
+                case: OverflowCase::Explicit,
+                tight_max: px(40.),
+                fit_truncate_cap: px(200.),
+                fit_container_cap: px(200.),
+            })
+        });
+        cx.simulate_window_resize(handle.into(), size(px(480.), px(360.)));
+
+        for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+            cx.simulate_window_scale_factor_change(handle.into(), scale);
+            cx.update_window(handle.into(), |_, window, cx| {
+                let style = TypeRole::BodyLarge.style(TypographyEmphasis::Baseline);
+                let tint = window.text_style().color;
+                let measure = |text: &str| {
+                    shape_single_line(text.into(), style, 1., tint, window, cx)
+                        .expect("text should shape")
+                        .1
+                        .line()
+                        .width
+                };
+                let tight_max = (measure(TIGHT_OVERFLOW) - px(2.)).max(px(16.));
+                let fit_truncate_cap = measure(FIT_TRUNCATE).ceil();
+                let fit_container_cap = measure(FIT_CONTAINER).ceil();
+
+                for (case, expected_text, expected_cap) in [
+                    (OverflowCase::Explicit, LONG_TRUNCATE, Some(px(80.5))),
+                    (OverflowCase::Container, LONG_CONTAINER, Some(px(80.5))),
+                    (OverflowCase::Tight, TIGHT_OVERFLOW, None),
+                ] {
+                    view.update(cx, |example, _| {
+                        example.case = case;
+                        example.tight_max = tight_max;
+                        example.fit_truncate_cap = fit_truncate_cap;
+                        example.fit_container_cap = fit_container_cap;
+                    });
+
+                    if let Some(cache) = cx.try_global::<EllipsisCache>() {
+                        cache.0.borrow_mut().fill_with(|| None);
+                    }
+
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+
+                    let overflow = find(window, &[], &"overflow-target".into()).unwrap();
+                    if let Some(cap) = expected_cap {
+                        assert!(
+                            overflow.bounds().size.width > px(0.)
+                                && overflow.bounds().size.width <= cap,
+                            "constrained text {expected_text:?} exceeded cap {cap:?} at scale={scale}: {:?}",
+                            overflow.bounds().size.width
+                        );
+                    }
+
+                    let cache = cx.global::<EllipsisCache>().0.borrow();
+                    let entries: Vec<_> = cache.iter().flatten().collect();
+                    assert_eq!(
+                        entries.len(),
+                        1,
+                        "expected only {expected_text:?} in EllipsisCache at scale={scale}, got {} entries",
+                        entries.len()
+                    );
+                    let (key, shaped) = entries[0];
+                    assert_eq!(key.text.as_ref(), expected_text);
+                    let shaped = shaped
+                        .as_ref()
+                        .expect("overflowing text should produce an ellipsized line");
+                    assert!(
+                        shaped.line().text.ends_with('…'),
+                        "expected trailing ellipsis for {expected_text:?} at scale={scale}, got {:?}",
+                        shaped.line().text
+                    );
+                    assert!(
+                        shaped.line().width <= overflow.bounds().size.width,
+                        "ellipsized line {:?} exceeded {:?} at scale={scale}",
+                        shaped.line().width,
+                        overflow.bounds().size.width
+                    );
+                }
+            })
+            .unwrap();
+        }
     }
 
     #[cfg(feature = "test-support")]

@@ -27,7 +27,8 @@ use super::{
     ButtonGroupVerticalAlignment, Command, ItemBehavior, ItemContent, SelectionChange,
     ToggleChange,
     layout::{
-        effective_expanded_ratio, nonnegative, pressed_widths, visible_count, weighted_widths,
+        effective_expanded_ratio, nonnegative, pressed_widths, required_device_pixels,
+        sanitize_scale_factor, snap_device_pixels, visible_count, weighted_widths,
     },
 };
 use crate::ContentArrangement;
@@ -48,11 +49,187 @@ struct LabelWidthCache {
     entries: Vec<LabelWidthEntry>,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct LayoutMeasure {
+    width: Option<Pixels>,
+    known_space: Pixels,
+    clamped_ceiling: Option<Pixels>,
+    viewport_anchor: Pixels,
+    constrained: bool,
+    settling_after_clamp: bool,
+}
+
+impl LayoutMeasure {
+    fn reset(viewport_width: Pixels) -> Self {
+        Self {
+            width: None,
+            known_space: viewport_width,
+            clamped_ceiling: None,
+            viewport_anchor: viewport_width,
+            constrained: false,
+            settling_after_clamp: false,
+        }
+    }
+}
+
+struct ResolvedOverflow {
+    measured: Option<Pixels>,
+    available: Pixels,
+    overflow_width: Pixels,
+    shown: usize,
+    overflow: bool,
+    is_probe: bool,
+}
+
+fn resolve_overflow(
+    measure: &Cell<LayoutMeasure>,
+    preferred: &[Pixels],
+    gap: Pixels,
+    preferred_trigger: Pixels,
+    viewport_width: Pixels,
+    scale_factor: f32,
+) -> ResolvedOverflow {
+    let mut current = measure.get();
+    let measured = current.width;
+    let mut available = measured.unwrap_or(viewport_width);
+    let mut overflow_width = preferred_trigger.min(available.max(px(1.)));
+    let mut shown = visible_count(preferred, gap, overflow_width, available, scale_factor);
+    let mut overflow = shown < preferred.len();
+    let mut is_probe = false;
+
+    if let Some(measured_width) = measured {
+        if !overflow {
+            if current.viewport_anchor != viewport_width
+                || current.known_space != measured_width
+                || current.constrained
+                || current.clamped_ceiling.is_some()
+            {
+                current.viewport_anchor = viewport_width;
+                current.known_space = measured_width;
+                current.constrained = false;
+                current.clamped_ceiling = None;
+                measure.set(current);
+            }
+        } else if viewport_width < current.viewport_anchor {
+            current.viewport_anchor = viewport_width;
+            current.known_space = current.known_space.min(viewport_width).max(measured_width);
+            measure.set(current);
+        } else if viewport_width > current.viewport_anchor && !current.constrained {
+            let collapsed_dp = required_device_pixels(
+                &preferred[..shown],
+                gap,
+                Some(overflow_width),
+                scale_factor,
+            );
+            let measured_dp = f32::from(measured_width) * sanitize_scale_factor(scale_factor);
+            let shrink_wrapped = measured_dp <= collapsed_dp + 1.;
+            if shrink_wrapped {
+                let delta = viewport_width - current.viewport_anchor;
+                let base = current.known_space.max(measured_width);
+                let probe_available = (base + delta).min(viewport_width);
+                let probe_overflow_width = preferred_trigger.min(probe_available.max(px(1.)));
+                let probe_shown = visible_count(
+                    preferred,
+                    gap,
+                    probe_overflow_width,
+                    probe_available,
+                    scale_factor,
+                );
+                if probe_shown > shown {
+                    available = probe_available;
+                    overflow_width = probe_overflow_width;
+                    shown = probe_shown;
+                    overflow = shown < preferred.len();
+                    is_probe = true;
+                    current.viewport_anchor = viewport_width;
+                    measure.set(current);
+                }
+            } else {
+                current.viewport_anchor = viewport_width;
+                current.known_space = measured_width;
+                measure.set(current);
+            }
+        }
+    }
+
+    ResolvedOverflow {
+        measured: (!is_probe).then_some(measured).flatten(),
+        available,
+        overflow_width,
+        shown,
+        overflow,
+        is_probe,
+    }
+}
+
+fn record_measured_width(
+    measure: &Cell<LayoutMeasure>,
+    new_width: Pixels,
+    rendered_dp: f32,
+    available: Pixels,
+    is_probe: bool,
+    scale_factor: f32,
+    viewport_width: Pixels,
+) -> bool {
+    let new_dp = f32::from(new_width) * sanitize_scale_factor(scale_factor);
+    let mut state = measure.get();
+    let prev_width = state.width;
+    let was_clamped = new_dp + 0.5 < rendered_dp;
+
+    if is_probe {
+        if was_clamped {
+            let ceiling_unchanged = state
+                .clamped_ceiling
+                .or(prev_width)
+                .is_some_and(|prev| new_width <= prev + px(0.5));
+            state.clamped_ceiling = Some(new_width);
+            state.known_space = new_width;
+            if ceiling_unchanged {
+                state.constrained = true;
+            }
+            state.settling_after_clamp = true;
+            state.viewport_anchor = viewport_width;
+            state.width = Some(new_width);
+            measure.set(state);
+            return true;
+        }
+        state.clamped_ceiling = None;
+        state.known_space = available.max(new_width);
+        state.constrained = false;
+        state.settling_after_clamp = false;
+        state.viewport_anchor = viewport_width;
+        state.width = Some(new_width);
+        measure.set(state);
+        return prev_width != Some(new_width);
+    }
+
+    if was_clamped {
+        state.clamped_ceiling = Some(new_width);
+        state.known_space = new_width;
+        state.constrained = false;
+        state.settling_after_clamp = true;
+        state.viewport_anchor = viewport_width;
+    } else if state.settling_after_clamp {
+        state.settling_after_clamp = false;
+    } else if prev_width.is_none() {
+        state.known_space = available.max(new_width);
+        state.viewport_anchor = viewport_width;
+    } else if prev_width != Some(new_width) {
+        state.clamped_ceiling = None;
+        state.known_space = new_width;
+        state.constrained = false;
+        state.viewport_anchor = viewport_width;
+    }
+    state.width = Some(new_width);
+    measure.set(state);
+    prev_width != Some(new_width)
+}
+
 struct GroupState {
-    width: Rc<Cell<Option<Pixels>>>,
+    measure: Rc<Cell<LayoutMeasure>>,
     last_preferred: RefCell<Vec<Pixels>>,
     last_gap: Cell<Pixels>,
-    last_viewport_width: Cell<Pixels>,
+    last_scale_factor: Cell<f32>,
     focus: HashMap<SharedString, FocusHandle>,
     scope: FocusHandle,
     overflow_focus: FocusHandle,
@@ -400,12 +577,14 @@ impl RenderOnce for ButtonGroup {
         let gap = self
             .spacing
             .unwrap_or(if connected { px(2.) } else { px(12.) });
+        let scale_factor = window.scale_factor();
+        let viewport_width = window.viewport_size().width;
         let state =
             window.use_keyed_state((self.id.clone(), "group-state"), cx, |_, cx| GroupState {
-                width: Rc::new(Cell::new(None)),
+                measure: Rc::new(Cell::new(LayoutMeasure::reset(viewport_width))),
                 last_preferred: RefCell::new(Vec::new()),
                 last_gap: Cell::new(px(0.)),
-                last_viewport_width: Cell::new(px(0.)),
+                last_scale_factor: Cell::new(scale_factor),
                 focus: HashMap::new(),
                 scope: cx.focus_handle(),
                 overflow_focus: cx.focus_handle(),
@@ -454,28 +633,39 @@ impl RenderOnce for ButtonGroup {
             .and_then(|(width, _)| nonnegative(*width))
             .filter(|width| *width > px(0.))
             .unwrap_or_else(|| px(density.interactive_size(split_trailing_size(self.size).1)));
-        let viewport_width = window.viewport_size().width;
-        let width = {
+        let measure = {
             let group_state = state.read(cx);
             let mut last_preferred = group_state.last_preferred.borrow_mut();
             let preferred_changed = *last_preferred != preferred;
             let gap_changed = group_state.last_gap.get() != gap;
-            let viewport_grew = viewport_width > group_state.last_viewport_width.get();
-            if preferred_changed || gap_changed || viewport_grew {
-                group_state.width.set(None);
+            let scale_changed = group_state.last_scale_factor.get() != scale_factor;
+            if preferred_changed || gap_changed || scale_changed {
                 if preferred_changed {
                     *last_preferred = preferred.clone();
                 }
                 group_state.last_gap.set(gap);
+                group_state.last_scale_factor.set(scale_factor);
+                group_state
+                    .measure
+                    .set(LayoutMeasure::reset(viewport_width));
             }
-            group_state.last_viewport_width.set(viewport_width);
-            group_state.width.clone()
+            group_state.measure.clone()
         };
-        let measured = width.get();
-        let available = measured.unwrap_or(viewport_width);
-        let overflow_width = preferred_trigger.min(available.max(px(1.)));
-        let shown = visible_count(&preferred, gap, overflow_width, available);
-        let overflow = shown < self.items.len();
+        let ResolvedOverflow {
+            measured,
+            available,
+            overflow_width,
+            shown,
+            overflow,
+            is_probe,
+        } = resolve_overflow(
+            &measure,
+            &preferred,
+            gap,
+            preferred_trigger,
+            viewport_width,
+            scale_factor,
+        );
         let count = shown + usize::from(overflow);
         let synced = sync_group_state(&state, &self.items, shown, cx);
         let selected = resolve_selected(&self.items, self.selection, &self.selected);
@@ -572,6 +762,12 @@ impl RenderOnce for ButtonGroup {
             .iter()
             .filter(|item| selection_role_for(&item.behavior).is_some())
             .count();
+        let gap_dp = snap_device_pixels(gap, scale_factor);
+        let mut rendered_dp = if overflow {
+            gap_dp * shown as f32 + snap_device_pixels(overflow_width, scale_factor)
+        } else {
+            gap_dp * shown.saturating_sub(1) as f32
+        };
         let mut set_index = 0usize;
         let mut hidden = Vec::new();
         for (index, item) in self.items.into_iter().enumerate() {
@@ -599,6 +795,7 @@ impl RenderOnce for ButtonGroup {
             } else {
                 targets[index].max(px(1.))
             };
+            rendered_dp += snap_device_pixels(width, scale_factor);
             let shape = segment_at(connected, index, count);
             let button = ButtonPart::new(id, item.label.clone(), width)
                 .size(self.size)
@@ -679,8 +876,15 @@ impl RenderOnce for ButtonGroup {
         row.child(
             gpui::canvas(
                 move |bounds, window, _| {
-                    let measured = Some(bounds.size.width);
-                    if width.replace(measured) != measured {
+                    if record_measured_width(
+                        &measure,
+                        bounds.size.width,
+                        rendered_dp,
+                        available,
+                        is_probe,
+                        scale_factor,
+                        viewport_width,
+                    ) {
                         window.on_next_frame(move |_, cx| cx.notify(view));
                     }
                 },

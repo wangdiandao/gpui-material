@@ -4,10 +4,20 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.5.3 - 2026-12-11
+
+Changes since [v0.5.2](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.2).
+
 ### Components and extras
 
 - Fix `ButtonGroup` overflow calculation and resize handling in `gpui-material-extras` (`expressive-groups`): snap item, gap, and overflow trigger widths in device-pixel space matching GPUI's pre-layout rounding so fractional DPI (125% / 150% / 175%) does not falsely collapse shrink-wrapped or tight groups, and replace unconditional `viewport_grew` cache invalidation with bounded shrink-wrap probing so fixed-width and flex containers do not flash or oscillate while dragging the window wider.
 - Fix single-line `Text` in `gpui-material-components` (`display`) spuriously ellipsizing under fractional DPI scaling by sizing natural widths to whole device pixels and adding a sub-device-pixel overflow tolerance in layout fit checks.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.5.2...v0.5.3`](https://github.com/wangdiandao/gpui-material/compare/v0.5.2...v0.5.3)
 
 ## 0.5.2 - 2026-12-08
 

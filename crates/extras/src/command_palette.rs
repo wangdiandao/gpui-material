@@ -210,6 +210,8 @@ pub struct CommandPalette {
     accessible_label: Option<SharedString>,
     placeholder: Option<SharedString>,
     empty_label: Option<SharedString>,
+    clearable: bool,
+    clear_label: Option<SharedString>,
     close_label: Option<SharedString>,
     filter: Option<FilterPredicate>,
     close_on_select: bool,
@@ -240,6 +242,8 @@ impl CommandPalette {
             accessible_label: None,
             placeholder: None,
             empty_label: None,
+            clearable: true,
+            clear_label: None,
             close_label: None,
             filter: None,
             close_on_select: true,
@@ -284,6 +288,20 @@ impl CommandPalette {
     /// [`gpui_material_theme::MaterialStrings::no_results`]).
     pub fn empty_label(mut self, label: impl Into<SharedString>) -> Self {
         self.empty_label = Some(label.into());
+        self
+    }
+
+    /// Controls whether the header renders a button to clear the search query when non-empty
+    /// (defaults to `true`).
+    pub fn clearable(mut self, clearable: bool) -> Self {
+        self.clearable = clearable;
+        self
+    }
+
+    /// Overrides the clear button's visible and accessible label (defaults to
+    /// [`gpui_material_theme::MaterialStrings::clear`]).
+    pub fn clear_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.clear_label = Some(label.into());
         self
     }
 

@@ -68,6 +68,25 @@ impl MenuSurfaceStyle {
     }
 }
 
+#[cfg(any(feature = "inputs", feature = "feedback"))]
+impl MenuSurfaceStyle {
+    pub(crate) fn popup_vertical_insets(self) -> Pixels {
+        let padding = self
+            .padding
+            .unwrap_or(LogicalEdges::symmetric(0., 8.))
+            .sanitize();
+        let length = |value: Pixels| {
+            if f32::from(value).is_finite() {
+                value.max(px(0.))
+            } else {
+                px(0.)
+            }
+        };
+        px(padding.top + padding.bottom)
+            + self.border.map_or(px(0.), |(width, _)| length(width) * 2.)
+    }
+}
+
 #[cfg(feature = "inputs")]
 impl MenuSurfaceStyle {
     pub(crate) fn dropdown_surface(self, theme: &MaterialTheme, motion: OverlayMotion) -> Div {
@@ -87,22 +106,6 @@ impl MenuSurfaceStyle {
             direction: theme.layout.direction,
         }
         .surface(self, palette, false)
-    }
-
-    pub(crate) fn popup_vertical_insets(self) -> Pixels {
-        let padding = self
-            .padding
-            .unwrap_or(LogicalEdges::symmetric(0., 8.))
-            .sanitize();
-        let length = |value: Pixels| {
-            if f32::from(value).is_finite() {
-                value.max(px(0.))
-            } else {
-                px(0.)
-            }
-        };
-        px(padding.top + padding.bottom)
-            + self.border.map_or(px(0.), |(width, _)| length(width) * 2.)
     }
 }
 
@@ -221,7 +224,16 @@ impl Paint<'_> {
             .rounded_bl(self.motion.px(bl))
     }
 
-    pub(crate) fn surface(self, style: MenuSurfaceStyle, palette: Palette, group: bool) -> Div {
+    pub(crate) fn row_gap(self, style: MenuSurfaceStyle, group: bool) -> Pixels {
+        self.length(style.spacing.unwrap_or(if group { px(2.) } else { px(0.) }))
+    }
+
+    pub(crate) fn surface_shell(
+        self,
+        style: MenuSurfaceStyle,
+        palette: Palette,
+        group: bool,
+    ) -> Div {
         let background = if palette.container == ColorRole::Surface {
             color(
                 self.theme
@@ -239,7 +251,6 @@ impl Paint<'_> {
         let surface = div()
             .flex()
             .flex_col()
-            .gap(self.length(style.spacing.unwrap_or(if group { px(2.) } else { px(0.) })))
             .bg(background)
             .text_color(self.color(palette.ink))
             .shadow(elevation_shadows(
@@ -275,6 +286,11 @@ impl Paint<'_> {
                 .padding
                 .unwrap_or_else(|| LogicalEdges::symmetric(0., if group { 4. } else { 8. })),
         )
+    }
+
+    pub(crate) fn surface(self, style: MenuSurfaceStyle, palette: Palette, group: bool) -> Div {
+        self.surface_shell(style, palette, group)
+            .gap(self.row_gap(style, group))
     }
 }
 

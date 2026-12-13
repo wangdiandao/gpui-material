@@ -7,7 +7,7 @@ use gpui::{
 };
 use gpui_base::{FocusTrapElement as _, TestSupportExt as _, actions::Cancel};
 use gpui_material_foundation::{
-    Scrim, ThemeScope, color, current_material_strings, current_material_theme,
+    EdgeClip, Scrim, ThemeScope, color, current_material_strings, current_material_theme,
 };
 use gpui_material_theme::{ColorRole, MotionKind, MotionSpeed};
 
@@ -480,23 +480,26 @@ impl RenderOnce for Sheet {
                         .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
                 });
                 return if bottom {
-                    div()
+                    let height = geometry.height * progress;
+                    let presence = div()
                         .id((self.id.clone(), "sheet-presence"))
                         .test_support()
                         .relative()
                         .w_full()
-                        .h(geometry.height * progress)
+                        .h(height)
                         .flex_none()
-                        .overflow_hidden()
                         .flex()
                         .flex_col()
                         .justify_start()
                         .child(div().w_full().flex_none().child(panel))
-                        .children(exiting_shield)
+                        .children(exiting_shield);
+                    EdgeClip::new(presence)
+                        .edges(height <= px(0.5), false, true, false)
                         .into_any_element()
                 } else {
                     let total_width =
                         geometry.extent + geometry.margins.left + geometry.margins.right;
+                    let width = total_width * progress;
                     let slot = div()
                         .w(total_width)
                         .flex_none()
@@ -507,21 +510,28 @@ impl RenderOnce for Sheet {
                         .pr(geometry.margins.right)
                         .when(geometry.detached, |slot| slot.opacity(progress))
                         .child(panel);
-                    div()
+                    let presence = div()
                         .id((self.id.clone(), "sheet-presence"))
                         .test_support()
                         .relative()
-                        .w(total_width * progress)
+                        .w(width)
                         .max_w_full()
                         .min_w_0()
                         .h_full()
                         .flex_none()
-                        .overflow_hidden()
                         .flex()
                         .when(geometry.left, Styled::justify_end)
                         .when(!geometry.left, Styled::justify_start)
                         .child(slot)
-                        .children(exiting_shield)
+                        .children(exiting_shield);
+                    let collapsed = width <= px(0.5);
+                    EdgeClip::new(presence)
+                        .edges(
+                            false,
+                            !geometry.left || collapsed,
+                            false,
+                            geometry.left || collapsed,
+                        )
                         .into_any_element()
                 };
             }

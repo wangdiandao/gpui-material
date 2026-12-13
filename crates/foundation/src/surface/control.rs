@@ -1,12 +1,13 @@
 use gpui::{
     AccessibleAction, AnyElement, App, Hsla, IntoElement, ParentElement, Role,
-    StatefulInteractiveElement, Styled, Toggled, Window, canvas, prelude::FluentBuilder,
+    StatefulInteractiveElement, Styled, Toggled, Visibility, Window, canvas,
+    prelude::FluentBuilder,
 };
 use gpui_base::{Button, StyledExt};
 
 use super::{Control, PolygonPaint, ResolvedShape, Surface, SurfaceAction};
 use crate::{
-    InteractionFeedback, InteractionSource,
+    InteractionFeedback, InteractionSource, PaintLayers,
     control_feedback::{activate_feedback, feedback_target, ripple_state},
 };
 
@@ -46,88 +47,23 @@ impl Surface {
         } else {
             gpui::transparent_black()
         };
+        let hidden = self.style.visibility == Some(Visibility::Hidden);
+        let alpha = self.style.opacity.unwrap_or(1.).clamp(0., 1.);
         let clip_backdrop = self.clip_backdrop;
         let border = polygon_paint.as_ref().and_then(|paint| paint.border);
-        let bg_geometry = state.clone();
-        let bg_paint = state.clone();
-        let background_layer = polygon_paint.map(|paint| {
-            let spec = resolved_shape.clone();
+        let mask_state = state.clone();
+        let backdrop_mask_layer = clip_backdrop.map(|backdrop| {
             canvas(
-                move |bounds, window, _| {
-                    let mut state = bg_geometry.borrow_mut();
-                    match &spec {
-                        ResolvedShape::Corners(corners, direction) => {
-                            state.set_rounded_shape(bounds, *corners, *direction, window);
-                        }
-                        ResolvedShape::Polygon(polygon, fit, rotation) => {
-                            state.set_polygon_shape_with_rotation(
-                                bounds, polygon, *fit, *rotation, window,
-                            );
-                        }
-                    }
-                },
-                move |_, _, window, _| {
-                    if let Some(shape) = bg_paint.borrow().shape() {
-                        shape.paint_shadow(
-                            paint.shadow_elevation,
-                            paint.shadow_scale,
-                            paint.shadow_color,
-                            window,
-                        );
-                        shape.paint(paint.background, window);
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    if let Some(shape) = mask_state.borrow().shape() {
+                        shape.paint_backdrop_mask(bounds, backdrop, window);
                     }
                 },
             )
             .absolute()
             .inset_0()
         });
-        let has_bg = background_layer.is_some();
-        let geometry = state.clone();
-        let paint = state.clone();
-        let visual = canvas(
-            move |bounds, window, _| {
-                if !has_bg {
-                    let mut state = geometry.borrow_mut();
-                    match &resolved_shape {
-                        ResolvedShape::Corners(corners, direction) => {
-                            state.set_rounded_shape(bounds, *corners, *direction, window);
-                        }
-                        ResolvedShape::Polygon(polygon, fit, rotation) => {
-                            state.set_polygon_shape_with_rotation(
-                                bounds, polygon, *fit, *rotation, window,
-                            );
-                        }
-                    }
-                }
-            },
-            move |bounds, _, window, cx| {
-                let state = paint.borrow();
-                if let Some(shape) = state.shape() {
-                    if let Some(backdrop) = clip_backdrop {
-                        shape.paint_backdrop_mask(bounds, backdrop, window);
-                    }
-                    if let Some((width, color)) = border {
-                        shape.paint_stroke(width, color, window);
-                    }
-                    let reduced = cx.reduce_motion();
-                    let ripple = state.ripple().filter(|_| appearance.ripple);
-                    let layer = interaction
-                        .layer_with_ripple(reduced || ripple.is_none())
-                        .filter(|_| appearance.state_layer)
-                        .map_or(0., |layer| layer.opacity());
-                    InteractionFeedback::new(interaction, ink, ring).paint_with_opacity(
-                        shape,
-                        ripple,
-                        layer,
-                        cx.background_executor().now(),
-                        reduced,
-                        window,
-                    );
-                }
-            },
-        )
-        .absolute()
-        .inset_0();
         let button = Button::new(control.id)
             .block()
             .items_stretch()
@@ -164,13 +100,66 @@ impl Surface {
         } else {
             button
         };
-        button
+        let geometry = state.clone();
+        let bg_paint = state.clone();
+        let fg_paint = state.clone();
+        let body = button
             .when(!self.disabled, |button| {
                 feedback_target(button, state, true, Some(focus))
             })
-            .children(background_layer)
             .children(self.children)
-            .child(visual)
-            .into_any_element()
+            .children(backdrop_mask_layer);
+        let mut layers = PaintLayers::new(body).prepaint(move |bounds, window, _| {
+            let mut state = geometry.borrow_mut();
+            match &resolved_shape {
+                ResolvedShape::Corners(corners, direction) => {
+                    state.set_rounded_shape(bounds, *corners, *direction, window);
+                }
+                ResolvedShape::Polygon(polygon, fit, rotation) => {
+                    state.set_polygon_shape_with_rotation(bounds, polygon, *fit, *rotation, window);
+                }
+            }
+        });
+        if let Some(paint) = polygon_paint
+            && !hidden
+        {
+            layers = layers.before(move |_, window, _| {
+                if let Some(shape) = bg_paint.borrow().shape() {
+                    shape.paint_shadow(
+                        paint.shadow_elevation,
+                        paint.shadow_scale,
+                        paint.shadow_color.opacity(alpha),
+                        window,
+                    );
+                    shape.paint(paint.background.opacity(alpha), window);
+                }
+            });
+        }
+        if !hidden {
+            layers = layers.after(move |_, window, cx| {
+                let state = fg_paint.borrow();
+                if let Some(shape) = state.shape() {
+                    if let Some((width, color)) = border {
+                        shape.paint_stroke(width, color.opacity(alpha), window);
+                    }
+                    let reduced = cx.reduce_motion();
+                    let ripple = state.ripple().filter(|_| appearance.ripple);
+                    let layer = interaction
+                        .layer_with_ripple(reduced || ripple.is_none())
+                        .filter(|_| appearance.state_layer)
+                        .map_or(0., |layer| layer.opacity());
+                    InteractionFeedback::new(interaction, ink.opacity(alpha), ring.opacity(alpha))
+                        .paint_with_opacity(
+                            shape,
+                            ripple,
+                            layer,
+                            cx.background_executor().now(),
+                            reduced,
+                            window,
+                        );
+                }
+            });
+        }
+        layers.into_any_element()
     }
 }

@@ -1,10 +1,12 @@
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{AnyElement, IntoElement, ParentElement, Styled, canvas, div, prelude::FluentBuilder};
+use gpui::{
+    AnyElement, IntoElement, ParentElement, Styled, Visibility, canvas, div, prelude::FluentBuilder,
+};
 use gpui_base::StyledExt;
 
 use super::{PolygonPaint, ResolvedShape, Surface};
-use crate::Shape;
+use crate::{PaintLayers, Shape};
 
 impl Surface {
     pub(super) fn render_passive(
@@ -19,63 +21,58 @@ impl Surface {
                 .children(self.children)
                 .into_any_element();
         }
+        let hidden = self.style.visibility == Some(Visibility::Hidden);
+        let alpha = self.style.opacity.unwrap_or(1.).clamp(0., 1.);
         let prepared: Rc<RefCell<Option<Shape>>> = Rc::new(RefCell::new(None));
         let border = polygon_paint.as_ref().and_then(|paint| paint.border);
-        let prepaint_shape = prepared.clone();
-        let bg_shape = prepared.clone();
-        let background_layer = polygon_paint.map(|paint| {
-            let spec = resolved_shape.clone();
+        let mask_shape = prepared.clone();
+        let backdrop_mask_layer = clip_backdrop.map(|backdrop| {
             canvas(
-                move |bounds, _, _| {
-                    *prepaint_shape.borrow_mut() = spec.build(bounds);
-                },
-                move |_, _, window, _| {
-                    if let Some(shape) = bg_shape.borrow().as_ref() {
-                        shape.paint_shadow(
-                            paint.shadow_elevation,
-                            paint.shadow_scale,
-                            paint.shadow_color,
-                            window,
-                        );
-                        shape.paint(paint.background, window);
-                    }
-                },
-            )
-            .absolute()
-            .inset_0()
-        });
-        let needs_fg = clip_backdrop.is_some() || border.is_some();
-        let fg_prepaint = prepared.clone();
-        let fg_paint = prepared;
-        let has_bg = background_layer.is_some();
-        let foreground_layer = needs_fg.then(|| {
-            canvas(
-                move |bounds, _, _| {
-                    if !has_bg {
-                        *fg_prepaint.borrow_mut() = resolved_shape.build(bounds);
-                    }
-                },
+                |_, _, _| (),
                 move |bounds, _, window, _| {
-                    if let Some(shape) = fg_paint.borrow().as_ref() {
-                        if let Some(backdrop) = clip_backdrop {
-                            shape.paint_backdrop_mask(bounds, backdrop, window);
-                        }
-                        if let Some((width, color)) = border {
-                            shape.paint_stroke(width, color, window);
-                        }
+                    if let Some(shape) = mask_shape.borrow().as_ref() {
+                        shape.paint_backdrop_mask(bounds, backdrop, window);
                     }
                 },
             )
             .absolute()
             .inset_0()
         });
-        div()
+        let body = div()
             .relative()
             .when(clip_backdrop.is_some(), Styled::overflow_hidden)
             .refine_style(&self.style)
-            .children(background_layer)
             .children(self.children)
-            .children(foreground_layer)
-            .into_any_element()
+            .children(backdrop_mask_layer);
+        let prepaint_shape = prepared.clone();
+        let mut layers = PaintLayers::new(body).prepaint(move |bounds, _, _| {
+            *prepaint_shape.borrow_mut() = resolved_shape.build(bounds);
+        });
+        if let Some(paint) = polygon_paint
+            && !hidden
+        {
+            let bg_shape = prepared.clone();
+            layers = layers.before(move |_, window, _| {
+                if let Some(shape) = bg_shape.borrow().as_ref() {
+                    shape.paint_shadow(
+                        paint.shadow_elevation,
+                        paint.shadow_scale,
+                        paint.shadow_color.opacity(alpha),
+                        window,
+                    );
+                    shape.paint(paint.background.opacity(alpha), window);
+                }
+            });
+        }
+        if let Some((width, color)) = border
+            && !hidden
+        {
+            layers = layers.after(move |_, window, _| {
+                if let Some(shape) = prepared.borrow().as_ref() {
+                    shape.paint_stroke(width, color.opacity(alpha), window);
+                }
+            });
+        }
+        layers.into_any_element()
     }
 }

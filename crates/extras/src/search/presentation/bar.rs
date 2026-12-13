@@ -856,12 +856,12 @@ fn scroll_trigger(
     let distance = state.update(cx, |state, _| {
         state.measure(linked_offset, size.get(), held_open)
     });
-    div()
+    let visible_height = (size.get() - distance).max(px(0.));
+    let shell = div()
         .id((id, "search-scroll"))
         .test_support()
         .relative()
-        .h(size.get() - distance)
-        .overflow_hidden()
+        .h(visible_height)
         .child(
             div().relative().top(-distance).child(trigger).child(
                 canvas(
@@ -879,6 +879,12 @@ fn scroll_trigger(
                 .absolute()
                 .inset_0(),
             ),
-        )
-        .into_any_element()
+        );
+    if distance > px(0.) {
+        gpui_material_foundation::EdgeClip::new(shell)
+            .edges(true, false, visible_height <= px(0.5), false)
+            .into_any_element()
+    } else {
+        shell.into_any_element()
+    }
 }

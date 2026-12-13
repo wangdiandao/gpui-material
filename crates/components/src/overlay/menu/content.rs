@@ -211,13 +211,36 @@ pub(super) fn menu_content(
         };
         rows.render(items, palette, false, window, cx)
     };
+    let scroll_id = if close_level.is_some() {
+        "submenu-scroll"
+    } else {
+        "menu-scroll"
+    };
     let scrollbar_id = if close_level.is_some() {
         "submenu-scrollbar"
     } else {
         "menu-scrollbar"
     };
     let scroll_handle = presentation.scroll.clone();
-    let menu = div()
+    let scroll_limit =
+        (limit - presentation.appearance.popup_vertical_insets() * motion.scale).max(px(0.));
+    let scroll_body = div()
+        .id(scroll_id)
+        .w_full()
+        .max_h(scroll_limit)
+        .overflow_y_scroll()
+        .track_scroll(&presentation.scroll)
+        .child(
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(paint.row_gap(presentation.appearance, false))
+                .children(presentation.decoration.as_ref().map(|build| build()))
+                .children(rendered_rows),
+        );
+    let menu = paint
+        .surface_shell(presentation.appearance, palette, false)
         .id(if close_level.is_some() {
             "submenu-content"
         } else {
@@ -225,9 +248,8 @@ pub(super) fn menu_content(
         })
         .test_support()
         .role(Role::Menu)
-        .overflow_y_scroll()
-        .track_scroll(&presentation.scroll)
-        .max_h(limit)
+        .min_w(motion.px(112.).min(available_width))
+        .max_w(motion.px(280.).min(available_width))
         .on_key_down(move |event, window, cx| {
             let backward = if direction == Direction::Rtl {
                 "right"
@@ -259,18 +281,13 @@ pub(super) fn menu_content(
             }
         })
         .child(
-            paint
-                .surface(presentation.appearance, palette, false)
-                .min_w(motion.px(112.).min(available_width))
-                .max_w(motion.px(280.).min(available_width))
-                .children(presentation.decoration.as_ref().map(|build| build()))
-                .children(rendered_rows),
+            div()
+                .relative()
+                .w_full()
+                .child(scroll_body)
+                .child(crate::Scrollbar::vertical(scrollbar_id, &scroll_handle)),
         );
-    let container = div()
-        .relative()
-        .child(menu)
-        .child(crate::Scrollbar::vertical(scrollbar_id, &scroll_handle));
-    super::super::text_style(container, TypeRole::LabelLarge, motion.scale, window, cx)
+    super::super::text_style(menu, TypeRole::LabelLarge, motion.scale, window, cx)
         .into_any_element()
 }
 

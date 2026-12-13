@@ -1,11 +1,11 @@
 use std::{collections::HashMap, f32::consts::FRAC_PI_2, rc::Rc};
 
 use gpui::{
-    AnyElement, App, AppContext as _, Axis, ClickEvent, Context, CursorStyle, ElementId, Entity,
-    EventEmitter, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    Pixels, RenderOnce, Role, ScrollStrategy, SharedString, StatefulInteractiveElement,
-    StyleRefinement, Styled, Subscription, UniformListScrollHandle, Window, canvas, div,
-    prelude::FluentBuilder, px, radians, transparent_black,
+    AccessibleAction, AnyElement, App, AppContext as _, Axis, ClickEvent, Context, CursorStyle,
+    ElementId, Entity, EventEmitter, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollStrategy, SharedString,
+    StatefulInteractiveElement, StyleRefinement, Styled, Subscription, UniformListScrollHandle,
+    Window, canvas, div, prelude::FluentBuilder, px, radians, transparent_black,
 };
 use gpui_base::{
     StyledExt as _, TestSupportExt as _, Tree as BaseTree, TreeEntry, TreeEvent as BaseTreeEvent,
@@ -1034,6 +1034,8 @@ impl RenderOnce for Tree {
         let key_toggle = on_toggle;
 
         let row_focus = container_focus.clone();
+        let expand_word = strings.expand.clone();
+        let collapse_word = strings.collapse.clone();
         let base_tree = BaseTree::new(&base_entity)
             .size_full()
             .list_style(StyleRefinement::default().size_full())
@@ -1097,15 +1099,81 @@ impl RenderOnce for Tree {
                     } else {
                         icon = icon.mirror_in_rtl(true);
                     }
-                    div()
+                    let toggle_elem_id = ElementId::from((tree_id.clone(), format!("toggle-{id}")));
+                    let action_word = if is_expanded {
+                        collapse_word.as_ref()
+                    } else {
+                        expand_word.as_ref()
+                    };
+                    let trimmed_label = label.trim();
+                    let toggle_label = if trimmed_label.is_empty() {
+                        SharedString::from(action_word.to_owned())
+                    } else {
+                        SharedString::from(format!("{action_word} {trimmed_label}"))
+                    };
+                    let toggle = div()
+                        .id(toggle_elem_id)
+                        .test_support()
+                        .role(Role::Button)
+                        .accessibility_id(format!("{tree_id}-{id}-toggle"))
+                        .aria_label(toggle_label)
+                        .aria_expanded(is_expanded)
+                        .when(is_disabled, |el| {
+                            el.a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
+                        })
                         .w(px(CHEVRON_SLOT_SIZE))
                         .h(px(CHEVRON_SLOT_SIZE))
                         .flex_none()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icon)
-                        .into_any_element()
+                        .child(icon);
+                    if !is_disabled {
+                        let target_expanded = !is_expanded;
+                        let expand_action = if is_expanded {
+                            AccessibleAction::Collapse
+                        } else {
+                            AccessibleAction::Expand
+                        };
+                        let click_state = row_state.clone();
+                        let click_id = id.clone();
+                        let click_toggle = row_toggle.clone();
+                        let a11y_click_state = row_state.clone();
+                        let a11y_click_id = id.clone();
+                        let a11y_click_toggle = row_toggle.clone();
+                        let expand_state = row_state.clone();
+                        let expand_id = id.clone();
+                        let expand_toggle = row_toggle.clone();
+                        toggle
+                            .on_click(move |_, window, cx| {
+                                cx.stop_propagation();
+                                let changed = click_state.update(cx, |state, cx| {
+                                    state.set_expanded(click_id.as_ref(), target_expanded, cx)
+                                });
+                                if changed && let Some(handler) = &click_toggle {
+                                    handler(&click_id, target_expanded, window, cx);
+                                }
+                            })
+                            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                                let changed = a11y_click_state.update(cx, |state, cx| {
+                                    state.set_expanded(a11y_click_id.as_ref(), target_expanded, cx)
+                                });
+                                if changed && let Some(handler) = &a11y_click_toggle {
+                                    handler(&a11y_click_id, target_expanded, window, cx);
+                                }
+                            })
+                            .on_a11y_action(expand_action, move |_, window, cx| {
+                                let changed = expand_state.update(cx, |state, cx| {
+                                    state.set_expanded(expand_id.as_ref(), target_expanded, cx)
+                                });
+                                if changed && let Some(handler) = &expand_toggle {
+                                    handler(&expand_id, target_expanded, window, cx);
+                                }
+                            })
+                            .into_any_element()
+                    } else {
+                        toggle.into_any_element()
+                    }
                 } else {
                     div()
                         .w(px(CHEVRON_SLOT_SIZE))
@@ -1176,6 +1244,7 @@ impl RenderOnce for Tree {
 
                 let pill = div()
                     .id(row_elem_id)
+                    .test_support()
                     .relative()
                     .size_full()
                     .rounded_full()
@@ -1250,6 +1319,7 @@ impl RenderOnce for Tree {
             .id(self.id.clone())
             .test_support()
             .role(Role::Region)
+            .accessibility_id(self.id.to_string())
             .when(!default_label.trim().is_empty(), |el| {
                 el.aria_label(default_label)
             })

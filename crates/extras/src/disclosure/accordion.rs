@@ -2,13 +2,13 @@ use std::rc::Rc;
 
 use gpui::{
     AccessibleAction, AnyElement, App, Axis, ElementId, Entity, FocusHandle, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
+    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{
     Accordion as BaseAccordion, AccordionHeader as BaseAccordionHeader,
     AccordionItem as BaseAccordionItem, AccordionPanel as BaseAccordionPanel,
-    AccordionTrigger as BaseAccordionTrigger, MotionReveal,
+    AccordionTrigger as BaseAccordionTrigger, MotionReveal, TestSupportExt,
 };
 use gpui_material_components::{Divider, Text};
 use gpui_material_foundation::{
@@ -388,13 +388,18 @@ impl RenderOnce for Accordion {
             .map(|(focus, enabled, _)| (focus.clone(), *enabled))
             .collect();
 
+        let root_a11y_id = self.id.to_string();
         let mut base = BaseAccordion::new(self.id.clone())
+            .accessibility_id(root_a11y_id)
             .w_full()
             .flex()
             .flex_col()
-            .when_some(self.accessible_label.clone(), |this, label| {
-                this.aria_label(label)
-            })
+            .when_some(
+                self.accessible_label
+                    .clone()
+                    .filter(|label| !label.trim().is_empty()),
+                |this, label| this.aria_label(label),
+            )
             .when(self.variant == AccordionVariant::Segmented, |this| {
                 this.gap(self.spacing.unwrap_or(px(2.)))
             });
@@ -544,9 +549,11 @@ impl RenderOnce for Accordion {
                     })),
             };
 
+            let trigger_a11y_id = format!("{}-{}-trigger", self.id, item.id);
             let mut trigger = BaseAccordionTrigger::new(trigger_id)
                 .open(open)
                 .disabled(!enabled)
+                .accessibility_id(trigger_a11y_id)
                 .relative()
                 .w_full()
                 .min_h(header_min_h)
@@ -557,7 +564,9 @@ impl RenderOnce for Accordion {
                 .items_center()
                 .gap(px(12.))
                 .when(rtl, Styled::flex_row_reverse)
-                .aria_label(item.title.clone())
+                .when(!item.title.trim().is_empty(), |this| {
+                    this.aria_label(item.title.clone())
+                })
                 .when(enabled, |this| {
                     this.cursor_pointer()
                         .track_focus(&focus)
@@ -610,7 +619,13 @@ impl RenderOnce for Accordion {
                 if let Some(toggle) = request_toggle {
                     let click_toggle = toggle.clone();
                     let click_feedback = feedback.clone();
-                    let a11y_toggle = toggle;
+                    let a11y_click_toggle = toggle.clone();
+                    let a11y_expand_toggle = toggle;
+                    let expand_action = if open {
+                        AccessibleAction::Collapse
+                    } else {
+                        AccessibleAction::Expand
+                    };
                     trigger = trigger
                         .on_change(move |_, event, window, cx| {
                             if click_feedback.borrow().blocks_activation(event) {
@@ -621,7 +636,10 @@ impl RenderOnce for Accordion {
                             cx.stop_propagation();
                         })
                         .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                            a11y_toggle(window, cx);
+                            a11y_click_toggle(window, cx);
+                        })
+                        .on_a11y_action(expand_action, move |_, window, cx| {
+                            a11y_expand_toggle(window, cx);
                         });
                 }
             }
@@ -631,6 +649,8 @@ impl RenderOnce for Accordion {
                 .level(item.heading_level)
                 .w_full();
 
+            let panel_title = item.title;
+            let panel_a11y_id = format!("{}-{}-panel", self.id, item.id);
             let panel = item.content.map(|content| {
                 let inner = div()
                     .w_full()
@@ -653,12 +673,21 @@ impl RenderOnce for Accordion {
                 } else {
                     inner.into_any_element()
                 };
-                BaseAccordionPanel::new()
+                let region = div()
                     .id(panel_id)
+                    .test_support()
+                    .role(Role::Region)
+                    .accessibility_id(panel_a11y_id)
+                    .when(!panel_title.trim().is_empty(), |el| {
+                        el.aria_label(panel_title)
+                    })
+                    .w_full()
+                    .child(panel_child);
+                BaseAccordionPanel::new()
                     .open(open)
                     .keep_mounted(item.keep_mounted || motion.is_running())
                     .w_full()
-                    .child(panel_child)
+                    .child(region)
             });
 
             let mut base_item = BaseAccordionItem::new()

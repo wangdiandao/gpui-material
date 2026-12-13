@@ -1,8 +1,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, App, EntityInputHandler as _, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
+    AccessibleAction, Anchor, AnyElement, App, ElementId, EntityInputHandler as _, FocusHandle,
+    Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
     px,
 };
@@ -115,6 +115,12 @@ impl DatePicker {
         let state = self.state.clone();
         let options = self.options.clone();
         let typed_actions = docked_actions.clone();
+        let a11y_state = self.state.clone();
+        let a11y_focus = focus.clone();
+        let a11y_options = self.options.clone();
+        let a11y_docked_actions = docked_actions.clone();
+        let a11y_request = self.request.clone();
+        let a11y_closed = self.closed.clone();
         let disabled = self.disabled;
         let toggle = move |window: &mut Window, cx: &mut App| {
             if disabled {
@@ -134,11 +140,55 @@ impl DatePicker {
         };
         let bounds = Rc::new(Cell::new(None));
         let capture = bounds.clone();
+        let expand_action = if open {
+            AccessibleAction::Collapse
+        } else {
+            AccessibleAction::Expand
+        };
+        let trigger_group_id = ElementId::from((self.id.clone(), "trigger-group"));
         let group = div()
-            .id((self.id.clone(), "trigger-group"))
+            .id(trigger_group_id)
+            .test_support()
             .relative()
             .role(Role::Group)
+            .accessibility_id(format!("{}-trigger", self.id))
+            .when(!self.label.trim().is_empty(), |g| {
+                g.aria_label(self.label.clone())
+            })
             .aria_expanded(open)
+            .when(!disabled, |g| {
+                g.on_a11y_action(expand_action, move |_, window, cx| {
+                    if open {
+                        if docked {
+                            a11y_docked_actions.dismiss(DialogCloseReason::Cancel, window, cx);
+                        } else if a11y_state.read(cx).is_open(cx) {
+                            let allowed = a11y_request.as_ref().is_none_or(|callback| {
+                                callback(DialogCloseReason::Cancel, window, cx)
+                            });
+                            if allowed {
+                                a11y_state.update(cx, |state, cx| state.close(window, cx));
+                                if let Some(closed) = &a11y_closed {
+                                    closed(DialogCloseReason::Cancel, window, cx);
+                                }
+                            }
+                        }
+                    } else if !a11y_state.read(cx).is_open(cx) {
+                        a11y_focus.focus(window, cx);
+                        a11y_state.update(cx, |state, cx| {
+                            state.open(
+                                a11y_options.value,
+                                a11y_options.variant,
+                                &a11y_options.locale,
+                                window,
+                                cx,
+                            );
+                            if let Some(focus) = &a11y_options.focus_target {
+                                focus.focus(window, cx);
+                            }
+                        });
+                    }
+                })
+            })
             .child(
                 canvas(
                     move |bounds, _, _| capture.set(Some(bounds)),

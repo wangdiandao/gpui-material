@@ -1,10 +1,10 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString,
-    Size, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point,
-    prelude::FluentBuilder, px, transparent_black,
+    AccessibleAction, Anchor, AnyElement, App, ElementId, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Role,
+    ScrollHandle, SharedString, Size, StatefulInteractiveElement, Styled, Window, canvas, deferred,
+    div, point, prelude::FluentBuilder, px, transparent_black,
 };
 use gpui_base::{Dialog, FocusTrapElement, Popup, Positioner, TestSupportExt};
 use gpui_material_components::{
@@ -358,6 +358,7 @@ fn render_overlay_bar(
         (rest, _) => rest,
     };
     let trigger_id: ElementId = (id.clone(), "search-trigger").into();
+    let trigger_group_label = label.clone();
     let button = match width {
         Some(width) => ButtonPart::new(trigger_id, label, width.min(size_limit)),
         None => ButtonPart::intrinsic(trigger_id, label),
@@ -379,6 +380,34 @@ fn render_overlay_bar(
                 state.animate_to(SearchValue::Expanded, motion.expand, window, cx)
             });
         });
+    let a11y_state = state.clone();
+    let a11y_focus = focus.clone();
+    let expand_action = if visible {
+        AccessibleAction::Collapse
+    } else {
+        AccessibleAction::Expand
+    };
+    let trigger_group_id = ElementId::from((id.clone(), "search-trigger-group"));
+    let trigger_group = div()
+        .id(trigger_group_id)
+        .test_support()
+        .role(Role::Group)
+        .accessibility_id(format!("{id}-trigger"))
+        .when(!trigger_group_label.trim().is_empty(), |el| {
+            el.aria_label(trigger_group_label)
+        })
+        .aria_expanded(visible)
+        .on_a11y_action(expand_action, move |_, window, cx| {
+            if visible {
+                dismiss_search(&a11y_state, motion.collapse, window, cx);
+            } else {
+                a11y_focus.focus(window, cx);
+                a11y_state.update(cx, |state, cx| {
+                    state.animate_to(SearchValue::Expanded, motion.expand, window, cx)
+                });
+            }
+        })
+        .child(button);
     let trigger = div()
         .id((id.clone(), "trigger-slots"))
         .flex()
@@ -386,7 +415,7 @@ fn render_overlay_bar(
         .gap_2()
         .when(direction == Direction::Rtl, Styled::flex_row_reverse)
         .children(leading.map(|element| div().id((id.clone(), "leading")).child(element)))
-        .child(button)
+        .child(trigger_group)
         .children(trailing.map(|element| div().id((id.clone(), "trailing")).child(element)));
 
     if !visible {

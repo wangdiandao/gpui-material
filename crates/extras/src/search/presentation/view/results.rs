@@ -66,6 +66,7 @@ impl SearchView {
             } else {
                 results = results.child(provider_results(
                     &self.id,
+                    &self.label,
                     &self.state,
                     self.row.take(),
                     duration,
@@ -128,6 +129,7 @@ fn search_status(
 
 fn provider_results(
     id: &ElementId,
+    label: &SharedString,
     state: &Entity<SearchState>,
     custom_row: Option<RowBuilder>,
     duration: Duration,
@@ -150,9 +152,13 @@ fn provider_results(
     let view_id = id.clone();
     let scrollbar_id = (id.clone(), "results-scrollbar");
     let scrollbar_handle = scroll.clone();
+    let list_id = ElementId::from((id.clone(), "result-list"));
     div()
-        .id((id.clone(), "result-list"))
+        .id(list_id)
+        .test_support()
         .role(Role::List)
+        .accessibility_id(format!("{id}-results"))
+        .when(!label.trim().is_empty(), |el| el.aria_label(label.clone()))
         .track_focus(&results_scope)
         .relative()
         .flex_1()

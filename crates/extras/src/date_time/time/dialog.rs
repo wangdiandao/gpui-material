@@ -1,10 +1,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity,
-    Window, div, px,
+    AccessibleAction, AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, WeakEntity, Window, div, prelude::FluentBuilder as _, px,
 };
+use gpui_base::TestSupportExt as _;
 use gpui_material_components::{
     Button, ButtonVariant, Dialog, DialogAction, DialogCloseReason, DialogColors, DialogProperties,
 };
@@ -359,6 +360,7 @@ impl<const VIBRANT: bool> RenderOnce for TimeDialog<VIBRANT> {
     }
 }
 
+#[derive(Clone)]
 struct TimeOptions {
     value: Time,
     format: TimeFormat,
@@ -496,31 +498,68 @@ impl TimePicker {
 impl RenderOnce for TimePicker {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let model = self.state.read(cx);
+        let open = model.is_open(cx);
         let state = self.state.clone();
+        let a11y_state = self.state.clone();
         let options = self.options;
         let layout = options.layout;
+        type PickerOpenAction = Rc<dyn Fn(&mut Window, &mut App)>;
+        let open_picker: PickerOpenAction = Rc::new(move |window, cx| {
+            state.update(cx, |state, cx| {
+                if !state.is_open(cx) {
+                    state.trigger.focus(window, cx);
+                    state.set_segment(TimePickerSegment::Hour, cx);
+                    state.picker_mode = TimePickerVariant::Dial;
+                    state.set_mode(options.variant, window, cx);
+                    state.set_format(options.format, window, cx);
+                    state.set_locale(options.locale.clone(), window, cx);
+                    state.open(options.value, window, cx);
+                }
+            });
+        });
+        let button_open = open_picker.clone();
+        let a11y_dismiss_request = self.on_dismiss_request.clone();
+        let a11y_closed = self.on_closed.clone();
+        let expand_action = if open {
+            AccessibleAction::Collapse
+        } else {
+            AccessibleAction::Expand
+        };
+        let trigger_group_id = ElementId::from((self.id.clone(), "trigger-group"));
         let trigger = div()
-            .id((self.id.clone(), "trigger-group"))
+            .id(trigger_group_id)
+            .test_support()
             .role(Role::Group)
-            .aria_expanded(model.is_open(cx))
+            .accessibility_id(format!("{}-trigger", self.id))
+            .when(!self.label.trim().is_empty(), |g| {
+                g.aria_label(self.label.clone())
+            })
+            .aria_expanded(open)
+            .when(!self.disabled, |g| {
+                g.on_a11y_action(expand_action, move |_, window, cx| {
+                    if open {
+                        if a11y_state.read(cx).is_open(cx) {
+                            let allowed = a11y_dismiss_request.as_ref().is_none_or(|request| {
+                                request(DialogCloseReason::Cancel, window, cx)
+                            });
+                            if allowed {
+                                a11y_state.update(cx, |state, cx| state.close(window, cx));
+                                if let Some(closed) = &a11y_closed {
+                                    closed(DialogCloseReason::Cancel, window, cx);
+                                }
+                            }
+                        }
+                    } else {
+                        open_picker(window, cx);
+                    }
+                })
+            })
             .child(
                 Button::new((self.id.clone(), "open"), self.label.clone())
                     .variant(ButtonVariant::Outlined)
                     .disabled(self.disabled)
                     .track_focus(&model.trigger)
-                    .on_activate(move |window, cx| {
-                        state.update(cx, |state, cx| {
-                            if !state.is_open(cx) {
-                                state.trigger.focus(window, cx);
-                                state.set_segment(TimePickerSegment::Hour, cx);
-                                state.picker_mode = TimePickerVariant::Dial;
-                                state.set_mode(options.variant, window, cx);
-                                state.set_format(options.format, window, cx);
-                                state.set_locale(options.locale.clone(), window, cx);
-                                state.open(options.value, window, cx);
-                            }
-                        });
-                    }),
+                    .on_activate(move |window, cx| button_open(window, cx)),
             );
         let mut dialog = TimePickerDialog::new(self.id, self.label, &self.state)
             .layout(layout)

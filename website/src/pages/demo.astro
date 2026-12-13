@@ -36,6 +36,7 @@ const bindings = root + 'wasm/material-gallery.js';
       const status = document.querySelector<HTMLParagraphElement>('#status')!;
       const preference = matchMedia('(prefers-color-scheme: dark)');
       const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+      const highContrast = matchMedia('(prefers-contrast: more)');
       const embedded = window.parent !== window;
       let hostTheme = document.documentElement;
       if (embedded) {
@@ -80,6 +81,9 @@ const bindings = root + 'wasm/material-gallery.js';
           const syncReducedMotion = () => {
             wasm.set_reduce_motion(reducedMotion.matches);
           };
+          const syncContrast = () => {
+            wasm.set_contrast(highContrast.matches);
+          };
           const timeout = window.setTimeout(() => showFailure('No frame started'), 20_000);
           try {
             wasm.run(story, dark, (error?: string) => queueMicrotask(() => {
@@ -96,8 +100,10 @@ const bindings = root + 'wasm/material-gallery.js';
               new MutationObserver(syncTheme).observe(hostTheme, { attributes: true, attributeFilter: ['class'] });
               preference.addEventListener('change', syncTheme);
               reducedMotion.addEventListener('change', syncReducedMotion);
+              highContrast.addEventListener('change', syncContrast);
               syncTheme();
               syncReducedMotion();
+              syncContrast();
             }));
           } catch (error) {
             window.clearTimeout(timeout);

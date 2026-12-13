@@ -203,7 +203,7 @@ fn component_feature_cases() -> [FeatureCase; 33] {
             Some(&["actions", "inputs"]),
         ),
         (MATERIAL, Some("carousel"), None),
-        (MATERIAL, Some("data-views"), Some(&[])),
+        (MATERIAL, Some("data-views"), Some(&["selection"])),
         (MATERIAL, Some("rich-text"), None),
         (
             MATERIAL,
@@ -238,7 +238,7 @@ fn component_feature_cases() -> [FeatureCase; 33] {
             Some(&["actions", "feedback", "inputs"]),
         ),
         (EXTRAS, Some("carousel"), None),
-        (EXTRAS, Some("data-views"), Some(&[])),
+        (EXTRAS, Some("data-views"), Some(&["selection"])),
         (EXTRAS, Some("rich-text"), None),
         (
             EXTRAS,

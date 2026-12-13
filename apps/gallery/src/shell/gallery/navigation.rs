@@ -2,8 +2,10 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{AnyView, App, AppContext, Context, Focusable, ListOffset, Pixels, Window, point, px};
 use gpui_material::{
+    ContrastPreference, current_contrast,
     foundation::{set_material_theme, set_window_material_theme, window_material_theme},
-    theme::{Appearance, ThemePreset},
+    set_contrast_preference,
+    theme::{Appearance, ContrastLevel, ThemePreset},
 };
 
 use super::Gallery;
@@ -28,13 +30,31 @@ impl Gallery {
     ) {
         self.preset = preset;
         let mut theme = window_material_theme(window, cx).clone();
-        theme.colors = preset.colors(appearance);
+        let contrast = current_contrast(cx);
+        theme.colors = if preset == ThemePreset::HighContrast || contrast == ContrastLevel::Standard
+        {
+            preset.colors(appearance)
+        } else {
+            preset.colors_with_contrast(appearance, contrast.value())
+        };
         if self.local_theme {
             set_window_material_theme(Some(theme), window, cx);
         } else {
             set_material_theme(theme, cx);
         }
         cx.notify();
+    }
+
+    pub(super) fn set_contrast(
+        &mut self,
+        preference: ContrastPreference,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        set_contrast_preference(preference, cx);
+        let appearance = window_material_theme(window, cx).colors.appearance();
+        let preset = self.preset;
+        self.apply_theme_colors(preset, appearance, window, cx);
     }
 
     pub(super) fn select_preset(

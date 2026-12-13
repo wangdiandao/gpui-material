@@ -146,13 +146,15 @@ pub use gpui_material_foundation as foundation;
 #[cfg(feature = "test-support")]
 pub use gpui_material_foundation::test;
 pub use gpui_material_foundation::{
-    InteractionSource, InteractionState, InteractionUpdate, MaterialRoot, PolygonMorph,
-    ReduceMotionPreference, Scrim, Shape, ShapeFit, ShapeMorph, ShapeMorphSequence, ShapePolygon,
-    Surface, SurfaceBorder, SurfaceFeedback, ThemeScope, appearance_from_window,
-    current_base_theme, current_material_strings, current_material_theme, material_strings,
-    material_theme, observe_system_appearance, observe_window_system_appearance,
-    project_base_theme, set_material_strings, set_material_theme, set_reduce_motion_preference,
-    set_window_material_theme, sync_system_reduce_motion, system_appearance, window_material_theme,
+    ContrastPreference, InteractionSource, InteractionState, InteractionUpdate, MaterialRoot,
+    PolygonMorph, ReduceMotionPreference, Scrim, Shape, ShapeFit, ShapeMorph, ShapeMorphSequence,
+    ShapePolygon, Surface, SurfaceBorder, SurfaceFeedback, ThemeScope, appearance_from_window,
+    contrast_preference, current_base_theme, current_contrast, current_material_strings,
+    current_material_theme, material_strings, material_theme, observe_system_appearance,
+    observe_window_system_appearance, project_base_theme, set_contrast_preference,
+    set_material_strings, set_material_theme, set_reduce_motion_preference,
+    set_window_material_theme, sync_system_contrast, sync_system_reduce_motion, system_appearance,
+    system_contrast, window_material_theme,
 };
 pub use gpui_material_theme as theme;
 pub use gpui_material_theme::{
@@ -188,6 +190,11 @@ mod tests {
         let _sync_reduce_motion: fn(&mut gpui::App) = sync_system_reduce_motion;
         let _set_reduce_motion: fn(ReduceMotionPreference, &mut gpui::App) =
             set_reduce_motion_preference;
+        let _system_contrast: fn() -> theme::ContrastLevel = system_contrast;
+        let _contrast_pref: fn(&gpui::App) -> ContrastPreference = contrast_preference;
+        let _current_contrast: fn(&gpui::App) -> theme::ContrastLevel = current_contrast;
+        let _set_contrast: fn(ContrastPreference, &mut gpui::App) = set_contrast_preference;
+        let _sync_contrast: fn(&mut gpui::App) -> theme::ContrastLevel = sync_system_contrast;
         let _get_strings: fn(&gpui::App) -> &MaterialStrings = material_strings;
         let _set_strings: fn(MaterialStrings, &mut gpui::App) = set_material_strings;
         assert_eq!(MaterialStrings::default().dismiss.as_ref(), "Dismiss");

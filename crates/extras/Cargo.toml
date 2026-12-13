@@ -32,6 +32,7 @@ data-views = [
     "dep:gpui",
     "dep:gpui-base",
     "dep:gpui-material-components",
+    "gpui-material-components/selection",
     "dep:gpui-material-foundation",
     "dep:gpui-material-theme",
 ]

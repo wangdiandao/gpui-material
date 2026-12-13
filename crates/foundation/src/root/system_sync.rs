@@ -1,5 +1,5 @@
-use gpui::{App, Subscription, Window, WindowAppearance};
-use gpui_material_theme::{Appearance, AppearanceMode, MaterialTheme};
+use gpui::{App, Global, Subscription, Window, WindowAppearance};
+use gpui_material_theme::{Appearance, AppearanceMode, ContrastLevel, MaterialTheme};
 
 use crate::root::{set_material_theme, set_window_material_theme, sync_base_theme_motion};
 
@@ -56,6 +56,150 @@ pub const fn appearance_from_window(appearance: WindowAppearance) -> Appearance 
 /// with the active system appearance without a light-to-dark flash.
 pub fn system_appearance(cx: &App) -> Appearance {
     appearance_from_window(cx.window_appearance())
+}
+
+/// The source and value of the application's contrast preference.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub enum ContrastPreference {
+    /// Follow the operating system's high-contrast setting.
+    #[default]
+    System,
+    /// Standard Material 3 contrast (`0.0`) regardless of the operating system preference.
+    Standard,
+    /// Medium accessibility contrast (`0.5`) regardless of the operating system preference.
+    Medium,
+    /// High accessibility contrast (`1.0`) regardless of the operating system preference.
+    High,
+}
+
+impl ContrastPreference {
+    /// Resolves this preference into a concrete [`ContrastLevel`], falling back to `system`
+    /// when `self` is [`Self::System`].
+    pub const fn resolve(self, system: ContrastLevel) -> ContrastLevel {
+        match self {
+            Self::System => system,
+            Self::Standard => ContrastLevel::Standard,
+            Self::Medium => ContrastLevel::Medium,
+            Self::High => ContrastLevel::High,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ContrastState {
+    preference: ContrastPreference,
+    resolved: ContrastLevel,
+}
+
+impl Default for ContrastState {
+    fn default() -> Self {
+        Self {
+            preference: ContrastPreference::System,
+            resolved: ContrastLevel::Standard,
+        }
+    }
+}
+
+impl Global for ContrastState {}
+
+/// Queries the operating system's current high-contrast accessibility setting.
+///
+/// On Windows, queries `SPI_GETHIGHCONTRAST` via `SystemParametersInfoW` and returns
+/// [`ContrastLevel::High`] when `HCF_HIGHCONTRASTON` is active, or
+/// [`ContrastLevel::Standard`] otherwise. On other platforms, returns
+/// [`ContrastLevel::Standard`].
+pub fn system_contrast() -> ContrastLevel {
+    #[cfg(windows)]
+    {
+        use std::mem::size_of;
+        use windows::Win32::UI::{
+            Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
+            WindowsAndMessaging::{
+                SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+            },
+        };
+
+        let mut high_contrast = HIGHCONTRASTW {
+            cbSize: size_of::<HIGHCONTRASTW>() as u32,
+            ..Default::default()
+        };
+        #[allow(unsafe_code)]
+        // SAFETY: `high_contrast` is a properly initialized `HIGHCONTRASTW` with `cbSize`
+        // set to its exact byte size; `SystemParametersInfoW(SPI_GETHIGHCONTRAST, ...)` only
+        // populates this struct synchronously and does not retain the pointer.
+        let ok = unsafe {
+            SystemParametersInfoW(
+                SPI_GETHIGHCONTRAST,
+                high_contrast.cbSize,
+                Some((&mut high_contrast as *mut HIGHCONTRASTW).cast()),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+            .is_ok()
+        };
+        if ok && high_contrast.dwFlags.contains(HCF_HIGHCONTRASTON) {
+            ContrastLevel::High
+        } else {
+            ContrastLevel::Standard
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        ContrastLevel::Standard
+    }
+}
+
+/// Returns the active [`ContrastPreference`] installed on `cx`.
+pub fn contrast_preference(cx: &App) -> ContrastPreference {
+    cx.try_global::<ContrastState>()
+        .map_or(ContrastPreference::System, |state| state.preference)
+}
+
+/// Returns the currently resolved [`ContrastLevel`] for `cx`.
+pub fn current_contrast(cx: &App) -> ContrastLevel {
+    cx.try_global::<ContrastState>()
+        .map_or(ContrastLevel::Standard, |state| state.resolved)
+}
+
+/// Selects the application's contrast preference.
+///
+/// [`ContrastPreference::Standard`], [`ContrastPreference::Medium`], and
+/// [`ContrastPreference::High`] lock the resolved [`ContrastLevel`] and prevent
+/// [`sync_system_contrast`] from overriding it. [`ContrastPreference::System`] releases
+/// explicit ownership and resolves from [`system_contrast`].
+pub fn set_contrast_preference(preference: ContrastPreference, cx: &mut App) {
+    let resolved = match preference {
+        ContrastPreference::System => system_contrast(),
+        explicit => explicit.resolve(ContrastLevel::Standard),
+    };
+    let previous = cx.try_global::<ContrastState>().copied();
+    cx.set_global(ContrastState {
+        preference,
+        resolved,
+    });
+    if previous.map(|state| state.resolved) != Some(resolved) {
+        cx.refresh_windows();
+    }
+}
+
+/// Re-reads the operating system's high-contrast setting and applies it to `cx`.
+///
+/// Explicit overrides set via [`set_contrast_preference`] are preserved. Returns the
+/// active resolved [`ContrastLevel`].
+pub fn sync_system_contrast(cx: &mut App) -> ContrastLevel {
+    let preference = contrast_preference(cx);
+    if preference != ContrastPreference::System {
+        return current_contrast(cx);
+    }
+    let resolved = system_contrast();
+    let previous = cx.try_global::<ContrastState>().copied();
+    cx.set_global(ContrastState {
+        preference,
+        resolved,
+    });
+    if previous.map(|state| state.resolved) != Some(resolved) {
+        cx.refresh_windows();
+    }
+    resolved
 }
 
 /// Re-reads the operating system's reduced-motion preference and applies it to `cx`.
@@ -192,6 +336,35 @@ mod tests {
             ReduceMotionPreference::Allow.to_base(),
             gpui_base::ReduceMotionPreference::Allow
         );
+    }
+
+    #[test]
+    fn contrast_preference_resolves_all_variants_and_system_query_returns_valid_level() {
+        assert_eq!(ContrastPreference::default(), ContrastPreference::System);
+        assert_eq!(
+            ContrastPreference::System.resolve(ContrastLevel::Standard),
+            ContrastLevel::Standard
+        );
+        assert_eq!(
+            ContrastPreference::System.resolve(ContrastLevel::High),
+            ContrastLevel::High
+        );
+        assert_eq!(
+            ContrastPreference::Standard.resolve(ContrastLevel::High),
+            ContrastLevel::Standard
+        );
+        assert_eq!(
+            ContrastPreference::Medium.resolve(ContrastLevel::Standard),
+            ContrastLevel::Medium
+        );
+        assert_eq!(
+            ContrastPreference::High.resolve(ContrastLevel::Standard),
+            ContrastLevel::High
+        );
+        assert!(matches!(
+            system_contrast(),
+            ContrastLevel::Standard | ContrastLevel::Medium | ContrastLevel::High
+        ));
     }
 
     #[test]

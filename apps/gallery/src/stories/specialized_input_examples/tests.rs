@@ -33,7 +33,7 @@ fn open_story(
     let (window, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
         cx.new(|cx| SpecializedInputExamples::new(story, window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(800.), px(1000.)));
+    cx.simulate_window_resize(window.into(), size(px(800.), px(1160.)));
     cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
         .unwrap();
     (window, view)
@@ -249,6 +249,108 @@ fn color_picker_selects_swatches_converts_argb_for_dynamic_color_and_opens_popov
         let disabled = view.read(cx).disabled_picker.clone();
         window.click(part("disabled-picker", "trigger"), cx);
         assert!(!disabled.read(cx).is_open(cx));
+    })
+    .unwrap();
+}
+
+struct ClearableColorAreaView {
+    picker: Entity<gpui_material::ColorPickerState>,
+    cleared: Rc<RefCell<usize>>,
+    changes: Rc<RefCell<Vec<Option<Argb>>>>,
+}
+
+impl gpui::Render for ClearableColorAreaView {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+
+        let cleared = self.cleared.clone();
+        let changes = self.changes.clone();
+        gpui::div().p_4().child(
+            gpui_material::ColorPicker::inline("area-picker", "Brand tint", &self.picker)
+                .clearable(true)
+                .on_argb_change(move |argb, _, _| changes.borrow_mut().push(argb))
+                .on_clear(move |_, _| *cleared.borrow_mut() += 1),
+        )
+    }
+}
+
+#[gpui::test]
+fn color_picker_2d_area_supports_pointer_drag_keyboard_stepping_and_clearable_reset(
+    cx: &mut TestAppContext,
+) {
+    use gpui::point;
+
+    cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+    });
+    let cleared = Rc::new(RefCell::new(0usize));
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let cleared_for_view = cleared.clone();
+    let changes_for_view = changes.clone();
+    let (window, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
+        let picker = cx.new(|cx| {
+            gpui_material::ColorPickerState::new(window, cx).default_argb(
+                Argb::from_rgb(0x67, 0x50, 0xA4),
+                window,
+                cx,
+            )
+        });
+        cx.new(|_| ClearableColorAreaView {
+            picker,
+            cleared: cleared_for_view,
+            changes: changes_for_view,
+        })
+    });
+    cx.simulate_window_resize(window.into(), size(px(640.), px(720.)));
+
+    cx.update_window(window.into(), |_, window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+
+        let picker = view.read(cx).picker.clone();
+        let area_id = part("area-picker", "color-area");
+        let area = window.find(area_id.clone());
+        assert_eq!(area.role(), Some(Role::Slider));
+        assert_eq!(area.label(), Some("Brand tint color area"));
+        assert!(
+            area.value()
+                .is_some_and(|v| v.contains("Saturation") && v.contains("Brightness"))
+        );
+
+        // Pointer drag toward top-right corner (high saturation, high brightness) updates color.
+        let bounds = area.bounds();
+        let start = point(bounds.origin.x + px(8.), bounds.origin.y + px(8.));
+        let end = point(
+            bounds.origin.x + bounds.size.width - px(4.),
+            bounds.origin.y + px(4.),
+        );
+        window.drag(start, end, cx);
+        let after_drag = picker.read(cx).argb(cx).expect("color after 2D drag");
+        assert_ne!(after_drag, Argb::from_rgb(0x67, 0x50, 0xA4));
+
+        // Keyboard stepping adjusts saturation & brightness on the focused 2D canvas.
+        let before_key = picker.read(cx).value(cx).expect("hsla before key");
+        window.press("down", cx);
+        window.press("left", cx);
+        let after_key = picker.read(cx).value(cx).expect("hsla after key");
+        assert_ne!(after_key, before_key);
+
+        // Shift+Arrow performs a finer step than unmodified Arrow.
+        let before_fine = after_key;
+        window.press("shift-down", cx);
+        let after_fine = picker.read(cx).value(cx).expect("hsla after fine key");
+        assert_ne!(after_fine, before_fine);
+
+        // Clear button resets the color to None and invokes on_clear + on_argb_change(None).
+        window.click(part("area-picker", "clear"), cx);
+        assert_eq!(picker.read(cx).argb(cx), None);
+        assert_eq!(*cleared.borrow(), 1);
+        assert_eq!(changes.borrow().last().copied(), Some(None));
     })
     .unwrap();
 }

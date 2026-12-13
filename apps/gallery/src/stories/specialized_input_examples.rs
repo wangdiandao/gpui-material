@@ -221,7 +221,7 @@ impl SpecializedInputExamples {
             .child(
                 section("Inline seed color picker + dynamic-color preview")
                     .description(
-                        "Pick a swatch, drag HSLA sliders, or type a hex value to regenerate a Material 3 theme live.",
+                        "Drag inside the 2D HSV color area (or step with Arrow / Shift+Arrow keys), pick a swatch, adjust sliders, or type a hex value to regenerate a Material 3 theme live.",
                     )
                     .child(
                         div()
@@ -231,6 +231,7 @@ impl SpecializedInputExamples {
                             .gap_4()
                             .child(
                                 ColorPicker::inline("seed-picker", "Seed color", &self.seed_picker)
+                                    .clearable(true)
                                     .supporting_text("Feeds Argb straight into MaterialTheme::from_seed"),
                             )
                             .child(
@@ -280,7 +281,8 @@ impl SpecializedInputExamples {
                             .child(
                                 ColorPicker::new("accent-picker", "Accent overlay", &self.accent_picker)
                                     .show_alpha(true)
-                                    .supporting_text("Supports alpha slider and #RRGGBBAA"),
+                                    .clearable(true)
+                                    .supporting_text("Supports 2D color area, alpha slider, clear button, and #RRGGBBAA"),
                             )
                             .child(
                                 ColorPicker::new("disabled-picker", "Locked color", &self.disabled_picker)

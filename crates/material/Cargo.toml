@@ -32,7 +32,7 @@ full = [
 ]
 carousel = ["dep:gpui-material-extras", "gpui-material-extras/carousel"]
 command-palette = ["display", "actions", "inputs", "surfaces", "feedback", "dep:gpui-material-extras", "gpui-material-extras/command-palette"]
-data-views = ["display", "dep:gpui-material-extras", "gpui-material-extras/data-views"]
+data-views = ["display", "selection", "dep:gpui-material-extras", "gpui-material-extras/data-views"]
 disclosure = ["display", "actions", "dep:gpui-material-extras", "gpui-material-extras/disclosure"]
 dynamic-color = ["gpui-material-theme/dynamic-color"]
 serde = ["gpui-material-theme/serde"]

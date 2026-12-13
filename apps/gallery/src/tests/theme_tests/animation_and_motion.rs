@@ -189,3 +189,38 @@ fn unified_animation_reverses_proportionally_and_settles_on_reduced_motion(
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn contrast_preference_overrides_and_sync_preserves_explicit_choice(cx: &mut TestAppContext) {
+    use gpui_material::{
+        ContrastPreference, contrast_preference, current_contrast, set_contrast_preference,
+        sync_system_contrast, system_contrast, theme::ContrastLevel,
+    };
+
+    cx.update(|cx| {
+        crate::init_gallery(cx);
+        assert_eq!(contrast_preference(cx), ContrastPreference::System);
+        assert_eq!(current_contrast(cx), system_contrast());
+
+        // Explicit Medium and High overrides take effect and survive sync_system_contrast.
+        set_contrast_preference(ContrastPreference::Medium, cx);
+        assert_eq!(contrast_preference(cx), ContrastPreference::Medium);
+        assert_eq!(current_contrast(cx), ContrastLevel::Medium);
+        assert_eq!(sync_system_contrast(cx), ContrastLevel::Medium);
+
+        set_contrast_preference(ContrastPreference::High, cx);
+        assert_eq!(contrast_preference(cx), ContrastPreference::High);
+        assert_eq!(current_contrast(cx), ContrastLevel::High);
+        assert_eq!(sync_system_contrast(cx), ContrastLevel::High);
+
+        set_contrast_preference(ContrastPreference::Standard, cx);
+        assert_eq!(current_contrast(cx), ContrastLevel::Standard);
+        assert_eq!(sync_system_contrast(cx), ContrastLevel::Standard);
+
+        // Returning to System resumes following system_contrast().
+        set_contrast_preference(ContrastPreference::System, cx);
+        assert_eq!(contrast_preference(cx), ContrastPreference::System);
+        assert_eq!(current_contrast(cx), system_contrast());
+        assert_eq!(sync_system_contrast(cx), system_contrast());
+    });
+}

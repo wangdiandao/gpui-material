@@ -84,8 +84,8 @@
   en: "34f8aa4dcc1bf717"
   zh: "877a86185413b439"
 /components/input-and-overlays/exposed-dropdowns:
-  en: "8c445551aeaa4259"
-  zh: "28eed400f1709252"
+  en: "f14502152ed6eeb3"
+  zh: "41071a0b8642e9a6"
 /components/input-and-overlays/menu-controls-and-item-content:
   en: "d18a542262455325"
   zh: "4846aa3d15c05bc1"
@@ -102,8 +102,8 @@
   en: "36c1faa9befbb4f7"
   zh: "f1b638deea12b3a2"
 /components/input-and-overlays/bottom-sheets:
-  en: "d2e4f6edb1acf2b5"
-  zh: "f475673220bb82d9"
+  en: "e28f784141ed497f"
+  zh: "02bdd71e80ab34b3"
 /components/input-and-overlays/side-sheets:
   en: "4fb1f019fbf8c686"
   zh: "5151102486b684d4"
@@ -135,11 +135,11 @@
   en: "5ebe4c973b21238b"
   zh: "ee2c64371e0f7759"
 /components/navigation-and-adaptive-layout/stepper:
-  en: "50fb78880b3df6cd"
-  zh: "cc0b46eb91da9d5c"
+  en: "28bd57d89f53cad8"
+  zh: "dee6903fce72f491"
 /components/navigation-and-adaptive-layout/breadcrumbs:
-  en: "af7f3f008865d74f"
-  zh: "71107a7ab5eebd8f"
+  en: "fff8dac50dc247b3"
+  zh: "cb870fad1429341a"
 /components/navigation-and-adaptive-layout/vertical-drag-handle:
   en: "c9ce9bd62d6df8f7"
   zh: "69452f32921b5f85"
@@ -153,8 +153,8 @@
   en: "dc7eebae71f946af"
   zh: "ee0d6e5bd699d806"
 /components/optional-components/search:
-  en: "68d3179682fe31f8"
-  zh: "f88d18a34e16cd3d"
+  en: "941cfaf69826a606"
+  zh: "2f96c2f4328748ae"
 /components/optional-components/button-groups:
   en: "b94fefa909fbb50b"
   zh: "ed34e2677fdedbc9"
@@ -168,11 +168,11 @@
   en: "5f2d2d7f9a9301d5"
   zh: "bc9042075ad41e8d"
 /components/optional-components/date-pickers:
-  en: "5d1bed37a69cfc4d"
-  zh: "81bccb864261b986"
+  en: "2995080840c0af7e"
+  zh: "58bcfd17cf4fe864"
 /components/optional-components/time-pickers:
-  en: "30fa6a038719f17f"
-  zh: "b3967ce1f59d9507"
+  en: "0973741dcb82e3f8"
+  zh: "858025818f2c9b69"
 /components/optional-components/scroll-fields:
   en: "5881f1d730e7138a"
   zh: "a30907506d331a76"
@@ -183,14 +183,14 @@
   en: "a0b98eccd0d17ba7"
   zh: "0037ec4ea15ca224"
 /components/optional-components/disclosure-and-pagination:
-  en: "3927f2bc2b2a1204"
-  zh: "5c056294b34649be"
+  en: "47e89310bc474d60"
+  zh: "0fdf26b87bb64fe9"
 /components/optional-components/command-palette:
   en: "59a3ae2a1e80f105"
   zh: "00aa0dfa8919e434"
 /components/optional-components/specialized-inputs:
-  en: "072733d5af07cc78"
-  zh: "e7de42a4b18d2579"
+  en: "fc267f589360a43f"
+  zh: "145dec72504d682d"
 /components/optional-components/rich-text:
   en: "9ef9f7794f10baf7"
   zh: "6d70d16547a9a43c"

@@ -11,8 +11,10 @@ use gpui_base::{
 use gpui_material_components::{
     Button, ButtonColors, ButtonVariant, DialogCloseReason, Icon, IconButton, IconName, Text,
 };
-use gpui_material_foundation::{color, current_material_theme, text_style};
-use gpui_material_theme::{ColorRole, Direction, TypeRole, TypographyEmphasis};
+use gpui_material_foundation::{
+    color, current_material_strings, current_material_theme, text_style,
+};
+use gpui_material_theme::{ColorRole, Direction, MaterialStrings, TypeRole, TypographyEmphasis};
 use jiff::{ToSpan as _, civil::Date};
 
 use super::{
@@ -46,6 +48,10 @@ fn year_choices(
     let today = model.calendar.read(cx).today();
     let selected_year = i32::from(displayed.year());
     let direction = current_material_theme(window, cx).layout.direction;
+    let strings = current_material_strings(window, cx);
+    let earlier_years_label = SharedString::from(strings.earlier_years.clone());
+    let show_month_label = SharedString::from(strings.show_month.clone());
+    let later_years_label = SharedString::from(strings.later_years.clone());
     let rtl = direction == Direction::Rtl;
     let page_change = |delta: i32| {
         let state = state.clone();
@@ -117,7 +123,7 @@ fn year_choices(
                 .justify_between()
                 .when(rtl, gpui::Styled::flex_row_reverse)
                 .child(
-                    Button::new((id.clone(), "previous-years"), "Earlier years")
+                    Button::new((id.clone(), "previous-years"), earlier_years_label)
                         .variant(ButtonVariant::Text)
                         .disabled(from <= first)
                         .colors(ButtonColors {
@@ -127,7 +133,7 @@ fn year_choices(
                         .on_activate(page_change(-YEARS_PER_PAGE)),
                 )
                 .child(
-                    Button::new((id.clone(), "return-month"), "Show month")
+                    Button::new((id.clone(), "return-month"), show_month_label)
                         .variant(ButtonVariant::Text)
                         .colors(ButtonColors {
                             content: colors.subheading,
@@ -142,7 +148,7 @@ fn year_choices(
                         }),
                 )
                 .child(
-                    Button::new((id.clone(), "next-years"), "Later years")
+                    Button::new((id.clone(), "next-years"), later_years_label)
                         .variant(ButtonVariant::Text)
                         .disabled(from + YEARS_PER_PAGE > last)
                         .colors(ButtonColors {
@@ -197,6 +203,7 @@ struct CalendarContext<'a> {
     cell: Pixels,
     focus_cursor: bool,
     tones: CalendarTones,
+    strings: &'a MaterialStrings,
 }
 
 #[derive(Clone, Copy)]
@@ -249,7 +256,7 @@ fn calendar_header(ctx: &CalendarContext<'_>, model: &DatePickerState) -> impl I
         .child(
             IconButton::new(
                 (ctx.id.clone(), "previous-month"),
-                "Previous month",
+                SharedString::from(ctx.strings.previous_month.clone()),
                 Icon::new(IconName::ChevronRight)
                     .rotate(gpui::Radians(std::f32::consts::PI))
                     .mirror_in_rtl(true),
@@ -261,7 +268,7 @@ fn calendar_header(ctx: &CalendarContext<'_>, model: &DatePickerState) -> impl I
         .child(
             Button::new(
                 (ctx.id.clone(), "year-toggle"),
-                format!("Choose year, {}", ctx.cache.month_label),
+                format!("{}, {}", ctx.strings.choose_year, ctx.cache.month_label),
             )
             .variant(ButtonVariant::Text)
             .colors(ButtonColors {
@@ -286,7 +293,7 @@ fn calendar_header(ctx: &CalendarContext<'_>, model: &DatePickerState) -> impl I
         .child(
             IconButton::new(
                 (ctx.id.clone(), "next-month"),
-                "Next month",
+                SharedString::from(ctx.strings.next_month.clone()),
                 Icon::new(IconName::ChevronRight).mirror_in_rtl(true),
             )
             .colors(navigation)
@@ -392,7 +399,9 @@ fn day_cell(
     let control = BaseButton::new((ctx.id.clone(), day_id))
         .role(Role::ListBoxOption)
         .aria_selected(range || active)
-        .when(is_today, |button| button.aria_description("Today"))
+        .when(is_today, |button| {
+            button.aria_description(SharedString::from(ctx.strings.today.clone()))
+        })
         .accessibility_label(day_label)
         .focusable(false)
         .when(focus, |button| button.aria_active_descendant())
@@ -567,6 +576,7 @@ pub(super) fn calendar(
     let month = model.displayed_month();
     let cache = model.month_cache(month, &locale);
     let day_focus = model.day.clone();
+    let strings = current_material_strings(window, cx);
     let ctx = CalendarContext {
         id,
         state: &state,
@@ -583,6 +593,7 @@ pub(super) fn calendar(
         cell: (width / 7.).clamp(px(16.), px(48.)),
         focus_cursor: day_focus.is_focused(window),
         tones: CalendarTones::from_window(window, cx),
+        strings: &strings,
     };
     let header = calendar_header(&ctx, model);
     let grid = calendar_grid(&ctx, model, day_focus, window);

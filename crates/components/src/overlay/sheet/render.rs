@@ -320,8 +320,12 @@ impl RenderOnce for Sheet {
         let close_label = self
             .close_label
             .unwrap_or_else(|| SharedString::from(strings.close.clone()));
-        let expand_label = SharedString::from(strings.expand.clone());
-        let collapse_label = SharedString::from(strings.collapse.clone());
+        let expand_label = self
+            .expand_label
+            .unwrap_or_else(|| SharedString::from(strings.expand.clone()));
+        let collapse_label = self
+            .collapse_label
+            .unwrap_or_else(|| SharedString::from(strings.collapse.clone()));
         drop(strings);
         let side_color = color(theme.colors.color(ColorRole::OnSurfaceVariant));
         let handle = build_handle(

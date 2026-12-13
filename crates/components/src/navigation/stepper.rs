@@ -31,13 +31,13 @@ pub enum StepStatus {
 }
 
 impl StepStatus {
-    pub(super) fn accessible_label(self) -> &'static str {
+    pub(super) fn accessible_label(self, strings: &gpui_material_theme::MaterialStrings) -> &str {
         match self {
-            Self::Upcoming => "upcoming",
-            Self::Active => "current",
-            Self::Completed => "completed",
-            Self::Error => "error",
-            Self::Disabled => "disabled",
+            Self::Upcoming => strings.step_upcoming.as_ref(),
+            Self::Active => strings.step_current.as_ref(),
+            Self::Completed => strings.step_completed.as_ref(),
+            Self::Error => strings.step_error.as_ref(),
+            Self::Disabled => strings.step_disabled.as_ref(),
         }
     }
 }

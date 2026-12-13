@@ -6,7 +6,7 @@ use gpui::{
 };
 use gpui_base::{CalendarState, Date as BaseDate, Matcher};
 use gpui_material_components::{DialogCloseReason, DialogState, TextFieldState};
-use gpui_material_theme::Direction;
+use gpui_material_theme::{Direction, MaterialStrings};
 use jiff::{
     ToSpan as _,
     civil::{Date, Weekday},
@@ -25,11 +25,11 @@ pub(super) enum DateError {
 }
 
 impl DateError {
-    pub(super) fn message(self) -> &'static str {
+    pub(super) fn message(self, strings: &MaterialStrings) -> SharedString {
         match self {
-            Self::Invalid => "Enter a valid date",
-            Self::Disabled => "Choose an available date",
-            Self::Order => "End date must be on or after start date",
+            Self::Invalid => SharedString::from(strings.invalid_date.clone()),
+            Self::Disabled => SharedString::from(strings.disabled_date.clone()),
+            Self::Order => SharedString::from(strings.invalid_date_range.clone()),
         }
     }
 }

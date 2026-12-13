@@ -71,6 +71,7 @@ pub struct ExposedDropdown {
     popup_width: Pixels,
     appearance: MenuSurfaceStyle,
     container_color: Option<Hsla>,
+    empty_label: Option<SharedString>,
     on_select: Option<Select>,
 }
 
@@ -110,6 +111,7 @@ impl ExposedDropdown {
             popup_width: px(240.),
             appearance: MenuSurfaceStyle::default(),
             container_color: None,
+            empty_label: None,
             on_select: None,
         }
     }
@@ -156,6 +158,13 @@ impl ExposedDropdown {
     /// Styles or wraps the field carrying the dropdown's retained editor and semantics.
     pub fn editor<E: IntoElement>(mut self, render: impl FnOnce(TextField) -> E + 'static) -> Self {
         self.editor = Some(Box::new(move |field| render(field).into_any_element()));
+        self
+    }
+
+    /// Overrides the empty-state message shown when no options match the filter (defaults to
+    /// [`gpui_material_theme::MaterialStrings::no_matching_options`], `"No matching options"`).
+    pub fn empty_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.empty_label = Some(label.into());
         self
     }
 

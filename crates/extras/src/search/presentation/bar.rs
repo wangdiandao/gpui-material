@@ -32,6 +32,7 @@ struct InlineSearchBar {
     focused_width: Option<Pixels>,
     style: SearchStyle,
     clear_button: bool,
+    clear_label: Option<SharedString>,
     disabled: bool,
     configure_input: Option<InlineInputBuilder>,
 }
@@ -103,6 +104,7 @@ impl SearchBar {
                 focused_width: None,
                 style: SearchStyle::default(),
                 clear_button: false,
+                clear_label: None,
                 disabled: false,
                 configure_input: None,
             }),
@@ -228,6 +230,16 @@ impl SearchBar {
     pub fn clear_button(mut self, show: bool) -> Self {
         if let SearchBarMode::Inline(inline) = &mut self.mode {
             inline.clear_button = show;
+        }
+        self
+    }
+
+    /// Overrides the accessible label for the clear button in [`SearchBar::inline`] mode
+    /// (defaults to [`gpui_material_theme::MaterialStrings::clear`], `"Clear"`). Ignored in
+    /// [`SearchBar::new`] mode.
+    pub fn clear_label(mut self, label: impl Into<SharedString>) -> Self {
+        if let SearchBarMode::Inline(inline) = &mut self.mode {
+            inline.clear_label = Some(label.into());
         }
         self
     }
@@ -548,6 +560,7 @@ fn render_inline_bar(
     let mut field = TextField::filled((id.clone(), "inline-input"), inline.label, &inline.input)
         .show_label(false)
         .clearable(inline.clear_button)
+        .when_some(inline.clear_label, TextField::clear_label)
         .disabled(inline.disabled)
         .min_height(px(0.))
         .content_padding(LogicalEdges::symmetric(0., 4.))

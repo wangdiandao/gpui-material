@@ -132,6 +132,8 @@ pub struct Sheet {
     back: Option<AnyElement>,
     close_content: Option<CloseSlot>,
     close_label: Option<SharedString>,
+    expand_label: Option<SharedString>,
+    collapse_label: Option<SharedString>,
     show_close: bool,
     footer: Option<AnyElement>,
     footer_divider: bool,
@@ -214,6 +216,8 @@ impl Sheet {
             back: None,
             close_content: None,
             close_label: None,
+            expand_label: None,
+            collapse_label: None,
             show_close: true,
             footer: None,
             footer_divider: false,
@@ -409,6 +413,20 @@ impl Sheet {
     /// [`gpui_material_theme::MaterialStrings::close`], `"Close"`).
     pub fn close_label(mut self, label: impl Into<SharedString>) -> Self {
         self.close_label = Some(label.into());
+        self
+    }
+
+    /// Overrides the label of the bottom sheet expand button when collapsed (defaults to
+    /// [`gpui_material_theme::MaterialStrings::expand`], `"Expand"`).
+    pub fn expand_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.expand_label = Some(label.into());
+        self
+    }
+
+    /// Overrides the label of the bottom sheet collapse button when expanded (defaults to
+    /// [`gpui_material_theme::MaterialStrings::collapse`], `"Collapse"`).
+    pub fn collapse_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.collapse_label = Some(label.into());
         self
     }
 

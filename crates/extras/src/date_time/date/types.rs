@@ -5,6 +5,7 @@ use gpui_base::Date as BaseDate;
 use gpui_material_components::{
     DialogAction, DialogCloseReason, DialogProperties, TextField, TextFieldColors,
 };
+use gpui_material_theme::MaterialStrings;
 use jiff::civil::{Date, Weekday};
 
 use super::state::DatePickerState;
@@ -362,11 +363,15 @@ impl DockedActions {
     }
 }
 
-pub(super) fn selection_label(draft: BaseDate, formatter: &DateFormatter) -> SharedString {
+pub(super) fn selection_label(
+    draft: BaseDate,
+    formatter: &DateFormatter,
+    strings: &MaterialStrings,
+) -> SharedString {
     match (draft.start(), draft.end()) {
         (Some(start), Some(end)) => format!("{} – {}", formatter(start), formatter(end)).into(),
         (Some(start), _) => formatter(start),
-        _ if draft.is_single() => "No date selected".into(),
-        _ => "No date range selected".into(),
+        _ if draft.is_single() => SharedString::from(strings.no_date_selected.clone()),
+        _ => SharedString::from(strings.no_date_range_selected.clone()),
     }
 }

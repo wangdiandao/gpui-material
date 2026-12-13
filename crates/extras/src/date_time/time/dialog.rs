@@ -95,6 +95,7 @@ pub struct TimeDialog<const VIBRANT: bool> {
     body: Option<AnyElement>,
     title: Option<AnyElement>,
     toggle: Option<ModeSlot>,
+    confirm_label: Option<SharedString>,
     confirm: Option<ActionSlot>,
     dismiss: Option<ActionSlot>,
     show_toggle: bool,
@@ -123,6 +124,7 @@ impl<const VIBRANT: bool> TimeDialog<VIBRANT> {
             body: None,
             title: None,
             toggle: None,
+            confirm_label: None,
             confirm: None,
             dismiss: None,
             show_toggle: true,
@@ -176,6 +178,13 @@ impl<const VIBRANT: bool> TimeDialog<VIBRANT> {
         content: impl FnOnce(TimePickerModeAction) -> E + 'static,
     ) -> Self {
         self.toggle = Some(Box::new(move |action| content(action).into_any_element()));
+        self
+    }
+
+    /// Overrides the label of the default confirm button (defaults to
+    /// [`gpui_material_theme::MaterialStrings::confirm`], `"OK"`).
+    pub fn confirm_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.confirm_label = Some(label.into());
         self
     }
 
@@ -242,6 +251,13 @@ impl<const VIBRANT: bool> TimeDialog<VIBRANT> {
 
 impl<const VIBRANT: bool> RenderOnce for TimeDialog<VIBRANT> {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let strings = current_material_strings(window, cx);
+        let confirm_label = self
+            .confirm_label
+            .unwrap_or_else(|| SharedString::from(strings.confirm.clone()));
+        let show_clock_label = SharedString::from(strings.show_clock.clone());
+        let enter_time_label = SharedString::from(strings.enter_time.clone());
+        let show_scroll_label = SharedString::from(strings.show_scroll_wheels.clone());
         let model = self.state.read(cx);
         let toggle = self.show_toggle.then(|| {
             let action = mode_action(&self.state, model, model.mode, true);
@@ -251,9 +267,9 @@ impl<const VIBRANT: bool> RenderOnce for TimeDialog<VIBRANT> {
                 Button::new(
                     (self.id.clone(), "display-mode"),
                     match action.target() {
-                        TimePickerVariant::Dial => "Show clock",
-                        TimePickerVariant::Input => "Enter time",
-                        TimePickerVariant::Scroll => "Show scroll wheels",
+                        TimePickerVariant::Dial => show_clock_label,
+                        TimePickerVariant::Input => enter_time_label,
+                        TimePickerVariant::Scroll => show_scroll_label,
                     },
                 )
                 .variant(ButtonVariant::Text)
@@ -294,28 +310,25 @@ impl<const VIBRANT: bool> RenderOnce for TimeDialog<VIBRANT> {
                     .child(body)
                     .children(toggle),
             )
-            .confirm(
-                SharedString::from(current_material_strings(window, cx).confirm.clone()),
-                move |window, cx| {
-                    state.update(cx, |state, cx| {
-                        if state.has_composition(window, cx) {
-                            return false;
-                        }
-                        if state.mode != TimePickerVariant::Input {
-                            return true;
-                        }
-                        if let Some(segment) = state.invalid_segment(cx) {
-                            state.input_attempted = true;
-                            state.set_segment(segment, cx);
-                            state.focus_editor(window, cx);
-                            cx.notify();
-                            return false;
-                        }
-                        state.reconcile_input(cx);
-                        true
-                    })
-                },
-            )
+            .confirm(confirm_label, move |window, cx| {
+                state.update(cx, |state, cx| {
+                    if state.has_composition(window, cx) {
+                        return false;
+                    }
+                    if state.mode != TimePickerVariant::Input {
+                        return true;
+                    }
+                    if let Some(segment) = state.invalid_segment(cx) {
+                        state.input_attempted = true;
+                        state.set_segment(segment, cx);
+                        state.focus_editor(window, cx);
+                        cx.notify();
+                        return false;
+                    }
+                    state.reconcile_input(cx);
+                    true
+                })
+            })
             .on_dismiss_request(move |reason, window, cx| {
                 if reason == DialogCloseReason::Escape
                     && dismiss_state.update(cx, |state, cx| state.finish_composition(window, cx))
@@ -376,6 +389,7 @@ pub struct TimePicker {
     label: SharedString,
     state: Entity<TimePickerState>,
     options: TimeOptions,
+    confirm_label: Option<SharedString>,
     confirm: Option<Confirm<Time>>,
     style: TimePickerStyle,
     colors: DialogColors,
@@ -405,6 +419,7 @@ impl TimePicker {
                 layout: TimePickerLayout::default(),
                 locale: TimePickerLocale::default(),
             },
+            confirm_label: None,
             confirm: None,
             style: TimePickerStyle::default(),
             colors: DialogColors::default(),
@@ -488,6 +503,13 @@ impl TimePicker {
         self
     }
 
+    /// Overrides the label of the default confirm button in the opened dialog (defaults to
+    /// [`gpui_material_theme::MaterialStrings::confirm`], `"OK"`).
+    pub fn confirm_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.confirm_label = Some(label.into());
+        self
+    }
+
     /// Registers a callback invoked with the confirmed [`Time`] when accepted.
     pub fn on_confirm(mut self, callback: impl Fn(Time, &mut Window, &mut App) + 'static) -> Self {
         self.confirm = Some(Rc::new(callback));
@@ -567,6 +589,9 @@ impl RenderOnce for TimePicker {
             .colors(self.colors)
             .show_mode_toggle(self.show_mode_toggle)
             .properties(self.properties);
+        if let Some(label) = self.confirm_label {
+            dialog = dialog.confirm_label(label);
+        }
         dialog.on_confirm = self.confirm;
         dialog.on_dismiss_request = self.on_dismiss_request;
         dialog.on_closed = self.on_closed;

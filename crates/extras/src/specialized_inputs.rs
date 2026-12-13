@@ -5,8 +5,8 @@ mod number_input;
 mod otp_input;
 
 pub use color_picker::{
-    ColorPicker, ColorPickerColors, ColorPickerEvent, ColorPickerPreset, ColorPickerState,
-    argb_to_hsla, format_hex_argb, hsla_to_argb, parse_hex_argb,
+    ColorPicker, ColorPickerColors, ColorPickerEvent, ColorPickerLabels, ColorPickerPreset,
+    ColorPickerState, argb_to_hsla, format_hex_argb, hsla_to_argb, parse_hex_argb,
 };
 pub use number_input::{
     NumberInput, NumberInputEvent, NumberInputState, NumberInputStepper, NumberStepAction,

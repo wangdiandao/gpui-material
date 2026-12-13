@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Components and extras
+
+- Add `ButtonGroupWidth` (`Fill` default, `FitContent`) with `ButtonGroup::width(...)` and an optional continuous sliding active capsule indicator (`ButtonGroup::sliding_indicator(bool)`, `ButtonGroup::indicator_style(ButtonGroupIndicatorStyle)`) in `gpui-material-extras` (`expressive-groups`, re-exported at `gpui_material` root), supporting content-fitted sizing inside centered or `flex_1()`-flanked rows with overflow clamping, unified resting tracks for connected opaque variants, RTL mirroring, and reduced-motion snapping.
+
 ## 0.5.3 - 2026-12-11
 
 Changes since [v0.5.2](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.2).

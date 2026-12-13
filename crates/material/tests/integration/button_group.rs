@@ -1,13 +1,20 @@
 //! Public-facade integration tests for `ButtonGroup` width invalidation, test visibility,
 //! and single-selection / tab-list accessibility semantics.
 
+use std::time::Duration;
+
 use gpui::{
-    AppContext, Context, ElementId, IntoElement, ParentElement, Render, Role, SharedString, Styled,
-    TestAppContext, Window, WindowBounds, WindowOptions, div, px, size,
+    AppContext, Bounds, Context, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Point, Render, Role, ScaledPixels, SharedString, Styled, TestAppContext, Window, WindowBounds,
+    WindowOptions, div, hsla, point, px, size,
 };
 use gpui_material::{
-    ButtonGroup, ButtonGroupItem, ButtonGroupRole, MaterialTheme,
-    test::{TestQueryExt as _, TestWindowExt as _},
+    ButtonColors, ButtonGroup, ButtonGroupIndicatorStyle, ButtonGroupItem, ButtonGroupRole,
+    ButtonGroupWidth, ButtonSegmentStyle, ButtonVariant, MaterialTheme, SemanticTone,
+    foundation::color,
+    set_material_theme,
+    test::{TestQueryExt as _, TestSupportExt as _, TestWindowExt as _, painted_quads},
+    theme::{ColorRole, Direction},
 };
 
 fn render_settled(window: &mut Window, cx: &mut gpui::App) {
@@ -532,6 +539,564 @@ fn button_group_flex_and_shrink_wrap_recover_cleanly_when_space_grows(cx: &mut T
         render_settled(window, cx);
         assert_eq!(count_visible_items(window, "shrink-group", &items), 4);
         assert!(window.try_find(shrink_overflow.clone()).is_none());
+    })
+    .unwrap();
+}
+
+fn unscale_point(pt: Point<ScaledPixels>, scale: f32) -> Point<Pixels> {
+    point(px(pt.x.0 / scale), px(pt.y.0 / scale))
+}
+
+fn unscale_bounds(bounds: Bounds<ScaledPixels>, scale: f32) -> Bounds<Pixels> {
+    Bounds::new(
+        unscale_point(bounds.origin, scale),
+        size(
+            px(bounds.size.width.0 / scale),
+            px(bounds.size.height.0 / scale),
+        ),
+    )
+}
+
+#[gpui::test]
+fn button_group_fit_content_width_shrinks_in_flex_rows_and_overflows_when_constrained(
+    cx: &mut TestAppContext,
+) {
+    struct Harness;
+
+    impl Render for Harness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            // 3 items * 80px + 2 * 2px = 244px intrinsic width.
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(
+                    div()
+                        .id("wings-row")
+                        .test_support()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .child(div().id("left-wing").test_support().flex_1().h(px(16.)))
+                        .child(
+                            ButtonGroup::connected(
+                                "fit-wings",
+                                "Fit wings group",
+                                fixed_width_items(&[("a", 80.), ("b", 80.), ("c", 80.)]),
+                            )
+                            .width(ButtonGroupWidth::FitContent),
+                        )
+                        .child(div().id("right-wing").test_support().flex_1().h(px(16.))),
+                )
+                .child(
+                    div()
+                        .id("center-row")
+                        .test_support()
+                        .w_full()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            ButtonGroup::connected(
+                                "fit-centered",
+                                "Fit centered group",
+                                fixed_width_items(&[("a", 80.), ("b", 80.), ("c", 80.)]),
+                            )
+                            .width(ButtonGroupWidth::FitContent),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("fill-row")
+                        .test_support()
+                        .w_full()
+                        .flex()
+                        .justify_center()
+                        .child(ButtonGroup::connected(
+                            "fill-default",
+                            "Fill default group",
+                            fixed_width_items(&[("a", 80.), ("b", 80.), ("c", 80.)]),
+                        )),
+                )
+        }
+    }
+
+    use gpui_material::test::TestAppContextExt as _;
+
+    cx.update(|cx| {
+        gpui_material::init(MaterialTheme::default(), cx);
+        cx.set_reduce_motion(true);
+    });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(720.), px(420.)),
+    };
+    let (handle, _) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |_, cx| cx.new(|_| Harness),
+    );
+
+    let items = ["a", "b", "c"];
+    let wings_overflow = ElementId::from((ElementId::from("fit-wings"), "overflow"));
+    let centered_overflow = ElementId::from((ElementId::from("fit-centered"), "overflow"));
+
+    // Wide viewport across integer and fractional DPI: FitContent stays intrinsic (~244px),
+    // centered between equal flex_1() wings and inside justify_center(), with zero overflow;
+    // default Fill stretches to the full 720px row width.
+    for scale in [1.0_f32, 1.25, 1.5, 1.75, 1.0] {
+        cx.simulate_window_scale_factor_change(handle.into(), scale);
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            render_settled(window, cx);
+
+            let wings_row = window.find("wings-row").bounds();
+            let fit_wings = window.find("fit-wings").bounds();
+            let left_wing = window.find("left-wing").bounds();
+            let right_wing = window.find("right-wing").bounds();
+            let center_row = window.find("center-row").bounds();
+            let fit_centered = window.find("fit-centered").bounds();
+            let fill_default = window.find("fill-default").bounds();
+
+            assert!(
+                (fit_wings.size.width - px(244.)).abs() <= px(3.),
+                "fit-wings should shrink to content width (~244px) at scale {scale}, got {:?}",
+                fit_wings.size.width
+            );
+            assert!(
+                (fit_wings.center().x - wings_row.center().x).abs() <= px(1.5),
+                "fit-wings should stay centered between flex_1() wings at scale {scale}"
+            );
+            assert!(
+                left_wing.size.width > px(200.)
+                    && (left_wing.size.width - right_wing.size.width).abs() <= px(1.5),
+                "flex_1() wings should share remaining space equally at scale {scale}: left={:?}, right={:?}",
+                left_wing.size.width,
+                right_wing.size.width
+            );
+            assert!(
+                (fit_centered.size.width - px(244.)).abs() <= px(3.),
+                "fit-centered should shrink to content width (~244px) at scale {scale}, got {:?}",
+                fit_centered.size.width
+            );
+            assert!(
+                (fit_centered.center().x - center_row.center().x).abs() <= px(1.5),
+                "fit-centered should be centered inside justify_center() at scale {scale}"
+            );
+            assert!(
+                (fill_default.size.width - px(720.)).abs() <= px(2.),
+                "default Fill width must still stretch to full row width (720px), got {:?}",
+                fill_default.size.width
+            );
+            assert!(window.try_find(wings_overflow.clone()).is_none());
+            assert!(window.try_find(centered_overflow.clone()).is_none());
+            assert_eq!(count_visible_items(window, "fit-wings", &items), 3);
+            assert_eq!(count_visible_items(window, "fit-centered", &items), 3);
+        })
+        .unwrap();
+    }
+
+    // Constrain parent narrower than intrinsic width (200px < 244px) at 125% DPI:
+    // FitContent clamps cleanly and overflows to 1 visible item + overflow menu.
+    cx.simulate_window_scale_factor_change(handle.into(), 1.25);
+    cx.simulate_window_resize(handle.into(), size(px(200.), px(420.)));
+    cx.update_window(handle.into(), |_, window, cx| {
+        render_settled(window, cx);
+        assert!(window.find("fit-wings").bounds().size.width <= px(200.5));
+        assert!(window.find("fit-centered").bounds().size.width <= px(200.5));
+        assert!(window.try_find(wings_overflow.clone()).is_some());
+        assert!(window.try_find(centered_overflow.clone()).is_some());
+        assert_eq!(count_visible_items(window, "fit-wings", &items), 1);
+        assert_eq!(count_visible_items(window, "fit-centered", &items), 1);
+    })
+    .unwrap();
+
+    // Widen back to 720px: all 3 items recover with zero overflow.
+    cx.simulate_window_resize(handle.into(), size(px(720.), px(420.)));
+    cx.update_window(handle.into(), |_, window, cx| {
+        render_settled(window, cx);
+        assert!(window.try_find(wings_overflow).is_none());
+        assert!(window.try_find(centered_overflow).is_none());
+        assert_eq!(count_visible_items(window, "fit-wings", &items), 3);
+        assert_eq!(count_visible_items(window, "fit-centered", &items), 3);
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overflow(
+    cx: &mut TestAppContext,
+) {
+    struct Harness {
+        filled: SharedString,
+        text_optional: Option<SharedString>,
+        custom_override: SharedString,
+    }
+
+    impl Render for Harness {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let filled_view = cx.weak_entity();
+            let text_view = cx.weak_entity();
+            let custom_view = cx.weak_entity();
+            let custom_pill = hsla(0.75, 0.7, 0.45, 1.0);
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .child(
+                    div().w_full().flex().child(
+                        ButtonGroup::connected(
+                            "slide-filled",
+                            "Filled sliding group",
+                            fixed_width_items(&[("a", 70.), ("b", 90.), ("c", 110.)]),
+                        )
+                        .width(ButtonGroupWidth::FitContent)
+                        .appearance(ButtonVariant::Filled)
+                        .sliding_indicator(true)
+                        .single_select(
+                            self.filled.clone(),
+                            move |next, _, cx| {
+                                let _ = filled_view.update(cx, |this, cx| {
+                                    this.filled = next;
+                                    cx.notify();
+                                });
+                            },
+                        ),
+                    ),
+                )
+                .child(
+                    div().w_full().flex().child(
+                        ButtonGroup::connected(
+                            "slide-text",
+                            "Text sliding group",
+                            fixed_width_items(&[("x", 80.), ("y", 80.), ("z", 80.)]),
+                        )
+                        .width(ButtonGroupWidth::FitContent)
+                        .appearance(ButtonVariant::Text)
+                        .indicator_style(ButtonGroupIndicatorStyle {
+                            inset: px(2.),
+                            ..Default::default()
+                        })
+                        .single_optional_select(
+                            self.text_optional.clone(),
+                            move |next, _, cx| {
+                                let _ = text_view.update(cx, |this, cx| {
+                                    this.text_optional = next;
+                                    cx.notify();
+                                });
+                            },
+                        ),
+                    ),
+                )
+                .child(
+                    div().w_full().flex().child(
+                        ButtonGroup::connected(
+                            "slide-custom",
+                            "Custom color sliding group",
+                            [
+                                ButtonGroupItem::new("d1", "Danger")
+                                    .content(px(80.), div)
+                                    .style(ButtonSegmentStyle {
+                                        colors: ButtonColors {
+                                            checked_container: Some(custom_pill),
+                                            ..Default::default()
+                                        },
+                                        ..Default::default()
+                                    }),
+                                ButtonGroupItem::new("d2", "Tone").content(px(80.), div),
+                            ],
+                        )
+                        .width(ButtonGroupWidth::FitContent)
+                        .appearance(ButtonVariant::Outlined)
+                        .tone(SemanticTone::Danger)
+                        .sliding_indicator(true)
+                        .single_select(
+                            self.custom_override.clone(),
+                            move |next, _, cx| {
+                                let _ = custom_view.update(cx, |this, cx| {
+                                    this.custom_override = next;
+                                    cx.notify();
+                                });
+                            },
+                        ),
+                    ),
+                )
+        }
+    }
+
+    use gpui_material::test::TestAppContextExt as _;
+
+    let theme = MaterialTheme::default();
+    let filled_track_color = color(theme.colors.color(ColorRole::SurfaceContainer));
+    let filled_capsule_color = color(theme.colors.color(ColorRole::Primary));
+    let text_capsule_color = color(theme.colors.color(ColorRole::SecondaryContainer));
+    let danger_color = color(theme.colors.color(ColorRole::Error));
+    let custom_pill_color = hsla(0.75, 0.7, 0.45, 1.0);
+
+    cx.update(|cx| {
+        gpui_material::init(theme.clone(), cx);
+        cx.set_reduce_motion(false);
+    });
+    let bounds = gpui::Bounds {
+        origin: gpui::Point::default(),
+        size: size(px(720.), px(420.)),
+    };
+    let (handle, _) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |_, cx| {
+            cx.new(|_| Harness {
+                filled: "a".into(),
+                text_optional: Some("x".into()),
+                custom_override: "d1".into(),
+            })
+        },
+    );
+
+    let item_id = |group: &'static str, item: &'static str| {
+        ElementId::from((ElementId::from(group), SharedString::from(item)))
+    };
+
+    // 1. Settled initial LTR state: unified track painted behind Primary capsule on `a`,
+    //    inset SecondaryContainer capsule on `x`, and per-item checked_container on `d1`.
+    let (a_bounds, c_bounds) = cx
+        .update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            render_settled(window, cx);
+            let scale = window.scale_factor();
+            let quads = painted_quads(window);
+
+            let a = window.find(item_id("slide-filled", "a")).bounds();
+            let c = window.find(item_id("slide-filled", "c")).bounds();
+            let x = window.find(item_id("slide-text", "x")).bounds();
+            let d1 = window.find(item_id("slide-custom", "d1")).bounds();
+
+            let track_pos = quads
+                .iter()
+                .position(|q| q.background == filled_track_color.into())
+                .expect("connected Filled group should paint unified resting track");
+            let capsule_pos = quads
+                .iter()
+                .position(|q| q.background == filled_capsule_color.into())
+                .expect("sliding capsule should paint in Primary for Filled variant");
+            assert!(
+                track_pos < capsule_pos,
+                "unified resting track must paint behind the sliding capsule"
+            );
+
+            let track_bounds = unscale_bounds(quads[track_pos].bounds, scale);
+            assert!((track_bounds.left() - a.left()).abs() <= px(1.));
+            assert!((track_bounds.right() - c.right()).abs() <= px(1.));
+            assert!((track_bounds.size.height - px(40.)).abs() <= px(1.));
+
+            let capsule_bounds = unscale_bounds(quads[capsule_pos].bounds, scale);
+            assert!((capsule_bounds.left() - a.left()).abs() <= px(0.5));
+            assert!((capsule_bounds.size.width - a.size.width).abs() <= px(0.5));
+            assert!((capsule_bounds.size.height - px(40.)).abs() <= px(0.5));
+            assert!((capsule_bounds.center().y - a.center().y).abs() <= px(0.5));
+            assert_eq!(
+                px(quads[capsule_pos].corner_radii.top_left.0 / scale),
+                px(20.)
+            );
+
+            let text_capsule = quads
+                .iter()
+                .find(|q| q.background == text_capsule_color.into())
+                .expect("Text sliding indicator should default to SecondaryContainer");
+            let text_bounds = unscale_bounds(text_capsule.bounds, scale);
+            assert!((text_bounds.left() - (x.left() + px(2.))).abs() <= px(0.5));
+            assert!((text_bounds.size.width - (x.size.width - px(4.))).abs() <= px(0.5));
+            assert!((text_bounds.size.height - px(36.)).abs() <= px(0.5));
+
+            let custom_capsule = quads
+                .iter()
+                .find(|q| q.background == custom_pill_color.into())
+                .expect("per-item style.colors.checked_container should tint sliding capsule");
+            let custom_bounds = unscale_bounds(custom_capsule.bounds, scale);
+            assert!((custom_bounds.left() - d1.left()).abs() <= px(0.5));
+
+            // Click `d2` to verify SemanticTone::Danger fallback (`Error`) on Outlined.
+            window.click(item_id("slide-custom", "d2"), cx);
+            render_settled(window, cx);
+            let quads = painted_quads(window);
+            assert!(
+                quads.iter().any(|q| q.background == danger_color.into()),
+                "Outlined + SemanticTone::Danger should tint sliding capsule with Error role"
+            );
+
+            // Click `c` on `slide-filled` to start animated slide from `a` (70px) to `c` (110px).
+            window.click(item_id("slide-filled", "c"), cx);
+            window.render_frame(cx);
+            (a, c)
+        })
+        .unwrap();
+
+    // 2. Motion enabled: verify intermediate capsule position & width strictly between `a` and `c`.
+    let mut saw_intermediate = false;
+    for _ in 0..8 {
+        cx.executor().advance_clock(Duration::from_millis(20));
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            let scale = window.scale_factor();
+            if let Some(quad) = painted_quads(window)
+                .into_iter()
+                .find(|q| q.background == filled_capsule_color.into())
+            {
+                let bounds = unscale_bounds(quad.bounds, scale);
+                if bounds.center().x > a_bounds.center().x + px(5.)
+                    && bounds.center().x < c_bounds.center().x - px(5.)
+                    && bounds.size.width > a_bounds.size.width + px(2.)
+                    && bounds.size.width < c_bounds.size.width - px(2.)
+                {
+                    saw_intermediate = true;
+                }
+            }
+        })
+        .unwrap();
+    }
+    assert!(
+        saw_intermediate,
+        "sliding capsule should smoothly animate center and width between `a` and `c`"
+    );
+
+    // Let animation settle on `c`.
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        let capsule = painted_quads(window)
+            .into_iter()
+            .find(|q| q.background == filled_capsule_color.into())
+            .expect("settled capsule on `c`");
+        let bounds = unscale_bounds(capsule.bounds, scale);
+        assert!((bounds.left() - c_bounds.left()).abs() <= px(0.5));
+        assert!((bounds.size.width - c_bounds.size.width).abs() <= px(0.5));
+    })
+    .unwrap();
+
+    // 3. Reduced motion: switching `c` -> `a` snaps immediately on the very next frame.
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click(item_id("slide-filled", "a"), cx);
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        let capsule = painted_quads(window)
+            .into_iter()
+            .find(|q| q.background == filled_capsule_color.into())
+            .expect("reduced-motion capsule on `a`");
+        let bounds = unscale_bounds(capsule.bounds, scale);
+        assert!((bounds.left() - a_bounds.left()).abs() <= px(0.5));
+        assert!((bounds.size.width - a_bounds.size.width).abs() <= px(0.5));
+    })
+    .unwrap();
+
+    // 4. Deselection (`single_optional_select(None)`): capsule hides cleanly; re-selecting `z`
+    //    with motion enabled snaps onto `z` instead of flying from stale `x`.
+    cx.update(|cx| cx.set_reduce_motion(false));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click(item_id("slide-text", "x"), cx);
+        render_settled(window, cx);
+        assert!(
+            !painted_quads(window)
+                .iter()
+                .any(|q| q.background == text_capsule_color.into()),
+            "sliding capsule must hide when single_optional_select becomes None"
+        );
+
+        let z = window.find(item_id("slide-text", "z")).bounds();
+        window.click(item_id("slide-text", "z"), cx);
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        let capsule = painted_quads(window)
+            .into_iter()
+            .find(|q| q.background == text_capsule_color.into())
+            .expect("re-selecting from None should show capsule on `z`");
+        let bounds = unscale_bounds(capsule.bounds, scale);
+        assert!(
+            (bounds.left() - (z.left() + px(2.))).abs() <= px(0.5),
+            "re-selecting after None must snap to `z` without flying from stale `x`"
+        );
+    })
+    .unwrap();
+
+    // 5. Overflow hiding: select `c`, then narrow window so `c` overflows into the menu.
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.click(item_id("slide-filled", "c"), cx);
+        render_settled(window, cx);
+        assert!(
+            painted_quads(window)
+                .iter()
+                .any(|q| q.background == filled_capsule_color.into())
+        );
+    })
+    .unwrap();
+
+    cx.simulate_window_resize(handle.into(), size(px(200.), px(420.)));
+    cx.update_window(handle.into(), |_, window, cx| {
+        render_settled(window, cx);
+        assert!(window.try_find(item_id("slide-filled", "c")).is_none());
+        assert!(
+            window
+                .try_find(ElementId::from((
+                    ElementId::from("slide-filled"),
+                    "overflow"
+                )))
+                .is_some()
+        );
+        let quads = painted_quads(window);
+        assert!(
+            quads
+                .iter()
+                .any(|q| q.background == filled_track_color.into()),
+            "unified resting track should stay painted while selected item is in overflow"
+        );
+        assert!(
+            !quads
+                .iter()
+                .any(|q| q.background == filled_capsule_color.into()),
+            "sliding capsule must hide when the selected segment overflows into the menu"
+        );
+    })
+    .unwrap();
+
+    // Widen back to 720px and verify RTL mirroring (`a` on right, `c` on left).
+    cx.simulate_window_resize(handle.into(), size(px(720.), px(420.)));
+    cx.update(|cx| {
+        set_material_theme(theme.clone().direction(Direction::Rtl), cx);
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        render_settled(window, cx);
+        let scale = window.scale_factor();
+        let rtl_a = window.find(item_id("slide-filled", "a")).bounds();
+        let rtl_c = window.find(item_id("slide-filled", "c")).bounds();
+        assert!(
+            rtl_a.left() > rtl_c.left(),
+            "RTL must place leading item `a` to the right of trailing item `c`"
+        );
+        let capsule_c = painted_quads(window)
+            .into_iter()
+            .find(|q| q.background == filled_capsule_color.into())
+            .expect("capsule must reappear on `c` in RTL");
+        let bounds_c = unscale_bounds(capsule_c.bounds, scale);
+        assert!((bounds_c.left() - rtl_c.left()).abs() <= px(0.5));
+        assert!((bounds_c.size.width - rtl_c.size.width).abs() <= px(0.5));
+
+        window.click(item_id("slide-filled", "a"), cx);
+        window.render_frame(cx);
+        let capsule_a = painted_quads(window)
+            .into_iter()
+            .find(|q| q.background == filled_capsule_color.into())
+            .expect("capsule must mirror onto `a` on the right in RTL");
+        let bounds_a = unscale_bounds(capsule_a.bounds, scale);
+        assert!((bounds_a.left() - rtl_a.left()).abs() <= px(0.5));
+        assert!((bounds_a.size.width - rtl_a.size.width).abs() <= px(0.5));
     })
     .unwrap();
 }

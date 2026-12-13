@@ -24,9 +24,9 @@ pub use gpui_material_extras::{
 };
 #[cfg(feature = "expressive-groups")]
 pub use gpui_material_extras::{
-    ButtonGroup, ButtonGroupConnectedShapes, ButtonGroupItem, ButtonGroupRole,
-    ButtonGroupSelection, ButtonGroupVariant, ButtonGroupVerticalAlignment, ButtonSegmentStyle,
-    SplitButton,
+    ButtonGroup, ButtonGroupConnectedShapes, ButtonGroupIndicatorStyle, ButtonGroupItem,
+    ButtonGroupRole, ButtonGroupSelection, ButtonGroupVariant, ButtonGroupVerticalAlignment,
+    ButtonGroupWidth, ButtonSegmentStyle, SplitButton,
 };
 #[cfg(feature = "carousel")]
 pub use gpui_material_extras::{

@@ -1420,6 +1420,7 @@ fn menu_bar_a11y_roles_expand_collapse_and_title_bar_mounting(cx: &mut TestAppCo
             div().size_full().flex().flex_col().child(
                 TitleBar::new("host-title-bar")
                     .title("Workspace")
+                    .show_caption_buttons(true)
                     .leading(menu_bar),
             )
         }

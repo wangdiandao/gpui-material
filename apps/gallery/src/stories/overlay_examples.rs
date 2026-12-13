@@ -12,9 +12,11 @@ use gpui_material::{
     theme::{ColorRole, CornerRole, Elevation},
 };
 use gpui_material::{
-    InteractionSource, Label, Menu, MenuBar, MenuBarMenu, MenuBarState, MenuColor, MenuItem,
-    Popover, PopoverState, Switch, Text, Tooltip, TooltipCaret, TooltipPlacement, TooltipState,
+    InteractionSource, Label, Menu, MenuColor, MenuItem, Popover, PopoverState, Switch, Text,
+    Tooltip, TooltipCaret, TooltipPlacement, TooltipState,
 };
+#[cfg(feature = "desktop")]
+use gpui_material::{MenuBar, MenuBarMenu, MenuBarState};
 
 use crate::story::{Story, section, stack};
 
@@ -516,6 +518,7 @@ pub(crate) struct MenuTooltipExamples {
     keep_label: bool,
     menu_open: bool,
     popover: Entity<PopoverState>,
+    #[cfg(feature = "desktop")]
     menu_bar: Entity<MenuBarState>,
     labels: bool,
     output: SharedString,
@@ -535,6 +538,7 @@ impl MenuTooltipExamples {
             keep_label: true,
             menu_open: false,
             popover: cx.new(|_| PopoverState::new()),
+            #[cfg(feature = "desktop")]
             menu_bar: cx.new(|_| MenuBarState::new()),
             labels: false,
             output: "Sort by name".into(),
@@ -704,6 +708,7 @@ impl MenuTooltipExamples {
             )
     }
 
+    #[cfg(feature = "desktop")]
     fn menu_bar_section(&self, cx: &Context<Self>) -> crate::story::StorySection {
         section("Desktop menu bar")
             .description(
@@ -760,8 +765,11 @@ impl MenuTooltipExamples {
     }
 
     fn render_menus(&self, cx: &Context<Self>) -> impl IntoElement {
-        stack()
-            .child(self.menu_bar_section(cx))
+        #[cfg(feature = "desktop")]
+        let stack = stack().child(self.menu_bar_section(cx));
+        #[cfg(not(feature = "desktop"))]
+        let stack = stack();
+        stack
             .child(self.popover_section(cx))
             .child(self.command_menu_section(cx))
             .child(self.vibrant_menu_section())

@@ -65,7 +65,9 @@ impl DatePicker {
                         .is_none_or(|request| request(reason, window, cx))
             })
             .confirm(
-                SharedString::from(current_material_strings(window, cx).confirm.clone()),
+                self.confirm_label.unwrap_or_else(|| {
+                    SharedString::from(current_material_strings(window, cx).confirm.clone())
+                }),
                 move |window, cx| {
                     let value = state.update(cx, |model, cx| {
                         if model.input_mode && model.input_composing(window, cx) {
@@ -111,12 +113,13 @@ impl DatePicker {
         window: &Window,
         cx: &App,
     ) -> AnyElement {
+        let strings = current_material_strings(window, cx);
         let model = self.state.read(cx);
         let input = model.input_mode;
         let draft = BaseDate::from(model.draft(cx));
         let locale = &self.options.locale;
-        let value = selection_label(draft, &locale.format);
-        let spoken = selection_label(draft, &locale.day);
+        let value = selection_label(draft, &locale.format, &strings);
+        let spoken = selection_label(draft, &locale.day, &strings);
         let heading = div()
             .id((self.id.clone(), "headline"))
             .test_support()
@@ -135,7 +138,7 @@ impl DatePicker {
         let title = inline_title.then(|| self.title.take()).flatten();
         let attempted = model.input_attempted;
         let body = if input {
-            self.input_fields(cx)
+            self.input_fields(&strings, cx)
         } else {
             calendar::calendar(
                 &self.id,
@@ -153,17 +156,21 @@ impl DatePicker {
         } else {
             DatePickerDisplayMode::Input
         };
+        let mode_toggle_label = SharedString::from(if input {
+            strings.show_calendar.clone()
+        } else {
+            strings.enter_date.clone()
+        });
+        let select_before_confirm_msg =
+            SharedString::from(strings.select_date_before_confirming.clone());
         let toggle = (self.show_mode_toggle && docked.is_none()).then(|| {
-            Button::new(
-                (self.id.clone(), "display-mode"),
-                if input { "Show calendar" } else { "Enter date" },
-            )
-            .variant(ButtonVariant::Text)
-            .on_activate(move |window, cx| {
-                state.update(cx, |state, cx| {
-                    state.set_display_mode(mode, window, cx);
-                });
-            })
+            Button::new((self.id.clone(), "display-mode"), mode_toggle_label)
+                .variant(ButtonVariant::Text)
+                .on_activate(move |window, cx| {
+                    state.update(cx, |state, cx| {
+                        state.set_display_mode(mode, window, cx);
+                    });
+                })
         });
         div()
             .flex()
@@ -179,35 +186,37 @@ impl DatePicker {
             .children(toggle)
             .children(
                 (!input && attempted && complete(draft).is_none())
-                    .then(|| status("Select a date before confirming".into(), true)),
+                    .then(|| status(select_before_confirm_msg, true)),
             )
             .into_any_element()
     }
 
-    fn input_fields(&self, cx: &App) -> AnyElement {
+    fn input_fields(&self, strings: &gpui_material_theme::MaterialStrings, cx: &App) -> AnyElement {
         let model = self.state.read(cx);
         let range = !model.calendar.read(cx).date().is_single();
         let result = model.input_value(&self.options.locale, cx);
-        let field = |id, name, state: &Entity<TextFieldState>| {
+        let field = |id, name: SharedString, state: &Entity<TextFieldState>| {
             TextField::new((self.id.clone(), id), name, state)
                 .variant(TextFieldVariant::Outlined)
                 .when_some(self.colors.input, TextField::colors)
         };
+        let start_label = SharedString::from(if range {
+            strings.start_date.clone()
+        } else {
+            strings.date.clone()
+        });
+        let end_label = SharedString::from(strings.end_date.clone());
         div()
             .flex()
             .flex_col()
             .gap(px(12.))
-            .child(field(
-                "start",
-                if range { "Start date" } else { "Date" },
-                &model.start,
-            ))
+            .child(field("start", start_label, &model.start))
             .when(range, |column| {
-                column.child(field("end", "End date", &model.end))
+                column.child(field("end", end_label, &model.end))
             })
             .when_some(
                 result.err().filter(|_| model.input_attempted),
-                |column, error| column.child(status(error.message().into(), true)),
+                |column, error| column.child(status(error.message(strings), true)),
             )
             .into_any_element()
     }

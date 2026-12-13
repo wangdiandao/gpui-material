@@ -8,10 +8,10 @@ use gpui::{
     SharedString, Styled, TestAppContext, Window, WindowBounds, WindowOptions, div, px, size,
 };
 use gpui_material::{
-    Banner, Dialog, DialogState, DropdownOption, ExposedDropdown, ExposedDropdownState,
-    MaterialStrings, MaterialTheme, Scrim, Sheet, SheetEdge, SheetMode, TextField, TextFieldState,
-    ThemeScope, current_material_strings, material_strings, set_material_strings,
-    test::TestWindowExt as _, theme::Density,
+    Banner, BreadcrumbItem, Breadcrumbs, Dialog, DialogState, DropdownOption, ExposedDropdown,
+    ExposedDropdownState, MaterialStrings, MaterialTheme, Scrim, Sheet, SheetEdge, SheetMode,
+    StepItem, StepStatus, Stepper, TextField, TextFieldState, ThemeScope, current_material_strings,
+    material_strings, set_material_strings, test::TestWindowExt as _, theme::Density,
 };
 
 fn test_window_options() -> WindowOptions {
@@ -519,6 +519,197 @@ fn explicit_component_label_setters_override_material_strings(cx: &mut TestAppCo
         assert_eq!(
             window.within("explicit-dialog").find("cancel").label(),
             Some("Custom cancel")
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn localized_breadcrumbs_stepper_dropdown_and_sheet_labels_respect_strings_and_overrides(
+    cx: &mut TestAppContext,
+) {
+    struct ExtendedView {
+        dropdown_default: Entity<ExposedDropdownState>,
+        dropdown_custom: Entity<ExposedDropdownState>,
+        sheet_default: Entity<DialogState>,
+        sheet_custom: Entity<DialogState>,
+        expanded_default: bool,
+        expanded_custom: bool,
+    }
+
+    impl Render for ExtendedView {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_4()
+                .child(Breadcrumbs::new(
+                    "crumbs",
+                    [
+                        BreadcrumbItem::new("home", "首页"),
+                        BreadcrumbItem::new("docs", "文档"),
+                    ],
+                ))
+                .child(
+                    Stepper::new(
+                        "wizard",
+                        [
+                            StepItem::new("s1", "账号").status(StepStatus::Completed),
+                            StepItem::new("s2", "资料").status(StepStatus::Active),
+                            StepItem::new("s3", "校验").status(StepStatus::Error),
+                            StepItem::new("s4", "完成").status(StepStatus::Upcoming),
+                            StepItem::new("s5", "归档").status(StepStatus::Disabled),
+                        ],
+                    )
+                    .on_select(|_, _, _| {}),
+                )
+                .child(
+                    ExposedDropdown::new(
+                        "dd-default",
+                        "水果",
+                        &self.dropdown_default,
+                        Vec::<DropdownOption>::new(),
+                    )
+                    .open(true),
+                )
+                .child(
+                    ExposedDropdown::new(
+                        "dd-custom",
+                        "城市",
+                        &self.dropdown_custom,
+                        Vec::<DropdownOption>::new(),
+                    )
+                    .open(true)
+                    .empty_label("自定义空态"),
+                )
+                .child(
+                    Sheet::new(
+                        "sheet-default",
+                        &self.sheet_default,
+                        "面板一",
+                        div().child("内容"),
+                    )
+                    .edge(SheetEdge::Bottom)
+                    .mode(SheetMode::Standard)
+                    .expandable(self.expanded_default, |_, _, _| {}),
+                )
+                .child(
+                    Sheet::new(
+                        "sheet-custom",
+                        &self.sheet_custom,
+                        "面板二",
+                        div().child("内容"),
+                    )
+                    .edge(SheetEdge::Bottom)
+                    .mode(SheetMode::Standard)
+                    .expandable(self.expanded_custom, |_, _, _| {})
+                    .expand_label("展开全部")
+                    .collapse_label("收起全部"),
+                )
+        }
+    }
+
+    use gpui_material::test::TestAppContextExt as _;
+
+    let zh = MaterialStrings::default()
+        .current_page("当前页面")
+        .step_completed("已完成")
+        .step_current("进行中")
+        .step_error("出错")
+        .step_upcoming("待开始")
+        .step_disabled("不可用")
+        .options("可选项")
+        .no_matching_options("暂无匹配项")
+        .expand("全局展开")
+        .collapse("全局收起");
+
+    cx.update(|cx| {
+        gpui_material::init(MaterialTheme::default(), cx);
+        cx.set_reduce_motion(true);
+        set_material_strings(zh, cx);
+    });
+
+    let (handle, view) = cx.open_material_window(test_window_options(), |window, cx| {
+        let dropdown_default = cx.new(|cx| ExposedDropdownState::new("", true, window, cx));
+        let dropdown_custom = cx.new(|cx| ExposedDropdownState::new("", true, window, cx));
+        let sheet_default = cx.new(DialogState::new);
+        let sheet_custom = cx.new(DialogState::new);
+        cx.new(|_| ExtendedView {
+            dropdown_default,
+            dropdown_custom,
+            sheet_default,
+            sheet_custom,
+            expanded_default: false,
+            expanded_custom: false,
+        })
+    });
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+
+        assert_eq!(
+            window.find(id_pair("crumbs", "docs")).label(),
+            Some("文档, 当前页面")
+        );
+        assert_eq!(
+            window.find(id_pair("wizard", "s1")).label(),
+            Some("账号, 已完成")
+        );
+        assert_eq!(
+            window.find(id_pair("wizard", "s2")).label(),
+            Some("资料, 进行中")
+        );
+        assert_eq!(
+            window.find(id_pair("wizard", "s3")).label(),
+            Some("校验, 出错")
+        );
+        assert_eq!(
+            window.find(id_pair("wizard", "s4")).label(),
+            Some("完成, 待开始")
+        );
+        assert_eq!(
+            window.find(id_pair("wizard", "s5")).label(),
+            Some("归档, 不可用")
+        );
+
+        assert_eq!(
+            window.find(id_pair("dd-default", "options")).label(),
+            Some("水果 可选项")
+        );
+        assert_eq!(
+            window.find(id_pair("dd-default", "empty-options")).label(),
+            Some("暂无匹配项")
+        );
+        assert_eq!(
+            window.find(id_pair("dd-custom", "empty-options")).label(),
+            Some("自定义空态")
+        );
+
+        assert_eq!(
+            window.within("sheet-default").find("expand").label(),
+            Some("全局展开")
+        );
+        assert_eq!(
+            window.within("sheet-custom").find("expand").label(),
+            Some("展开全部")
+        );
+
+        view.update(cx, |this, cx| {
+            this.expanded_default = true;
+            this.expanded_custom = true;
+            cx.notify();
+        });
+        window.render_frame(cx);
+
+        assert_eq!(
+            window.within("sheet-default").find("expand").label(),
+            Some("全局收起")
+        );
+        assert_eq!(
+            window.within("sheet-custom").find("expand").label(),
+            Some("收起全部")
         );
     })
     .unwrap();

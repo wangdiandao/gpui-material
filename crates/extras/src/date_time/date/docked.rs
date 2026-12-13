@@ -12,7 +12,8 @@ use gpui_material_components::{
     TextFieldVariant,
 };
 use gpui_material_foundation::{
-    Surface, ThemeScope, current_material_theme, logical_anchor, suppress_ancestor_tooltips,
+    Surface, ThemeScope, current_material_strings, current_material_theme, logical_anchor,
+    suppress_ancestor_tooltips,
 };
 use gpui_material_theme::{ColorRole, Elevation};
 
@@ -202,10 +203,14 @@ impl DatePicker {
         if let Some(anchor) = self.anchor.take().filter(|_| docked) {
             let locale = self.options.locale.clone();
             let value = self.options.value;
-            let formatted = if value.draft().start().is_none() {
-                SharedString::default()
-            } else {
-                selection_label(value.draft(), &locale.format)
+            let (formatted, open_calendar_label) = {
+                let strings = current_material_strings(window, cx);
+                let formatted = if value.draft().start().is_none() {
+                    SharedString::default()
+                } else {
+                    selection_label(value.draft(), &locale.format, &strings)
+                };
+                (formatted, SharedString::from(strings.open_calendar.clone()))
             };
             if self.state.read(cx).anchor_value.as_ref() != Some(&formatted) {
                 self.state.update(cx, |state, cx| {
@@ -226,7 +231,7 @@ impl DatePicker {
             let commit = self.confirm.clone();
             let trailing = IconButton::new(
                 control_id,
-                "Open calendar",
+                open_calendar_label,
                 Icon::new(IconName::ArrowDropDown),
             )
             .disabled(disabled)

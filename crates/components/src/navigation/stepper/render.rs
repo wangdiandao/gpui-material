@@ -205,7 +205,8 @@ fn render_step_header(
         .child(badge)
         .child(labels);
 
-    let aria_name: SharedString = format!("{label}, {}", status.accessible_label()).into();
+    let strings = current_material_strings(window, cx);
+    let aria_name: SharedString = format!("{label}, {}", status.accessible_label(&strings)).into();
 
     if interactive {
         let state_layer = colors.state_layer;

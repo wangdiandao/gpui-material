@@ -222,13 +222,16 @@ impl RenderOnce for ExposedDropdown {
                 interaction.request(Some(open), primary, window, cx);
             }) as OpenChange
         });
-        let default_secondary_label = {
+        let (default_secondary_label, options_suffix) = {
             let strings = current_material_strings(window, cx);
-            SharedString::from(if open {
-                strings.close_options.clone()
-            } else {
-                strings.open_options.clone()
-            })
+            (
+                SharedString::from(if open {
+                    strings.close_options.clone()
+                } else {
+                    strings.open_options.clone()
+                }),
+                strings.options.clone(),
+            )
         };
         let secondary = build_secondary_trigger(
             &self.id,
@@ -243,7 +246,7 @@ impl RenderOnce for ExposedDropdown {
             ink,
             interaction,
         );
-        let options_label = format!("{} options", self.label);
+        let options_label = format!("{} {options_suffix}", self.label);
         let field = TextField::new((self.id.clone(), "value"), self.label, &input)
             .variant(TextFieldVariant::Outlined)
             .disabled(disabled)
@@ -330,6 +333,7 @@ impl RenderOnce for ExposedDropdown {
                     active,
                     selected_option,
                     options_label,
+                    empty_label: self.empty_label,
                     transfer_focus,
                     popup_focus,
                     popup_keys,

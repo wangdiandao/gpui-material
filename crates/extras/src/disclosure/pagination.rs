@@ -14,7 +14,7 @@ use gpui_material_components::{ControlSize, Icon, IconButton, IconName, Text};
 use gpui_material_foundation::{
     FocusRingPlacement, ThemeScope, animate_with_status, color,
     control_feedback::{activate_feedback, feedback_target},
-    current_material_theme, move_roving_focus,
+    current_material_strings, current_material_theme, move_roving_focus,
 };
 use gpui_material_theme::{
     ColorRole, CornerRole, CornerShape, Direction, MotionKind, MotionSpec, MotionSpeed, TypeRole,
@@ -23,6 +23,7 @@ use gpui_material_theme::{
 use super::{feedback_overlay, keyed_feedback, keyed_focus};
 
 type PageChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+type PageLabelFormatter = Rc<dyn Fn(usize, bool) -> SharedString>;
 
 /// Per-instance color overrides for [`Pagination`]. Omitted fields use the window theme.
 #[derive(Clone, Copy, Debug, Default)]
@@ -56,6 +57,7 @@ pub struct Pagination {
     accessible_label: Option<SharedString>,
     previous_label: Option<SharedString>,
     next_label: Option<SharedString>,
+    page_label: Option<PageLabelFormatter>,
     shape: Option<CornerShape>,
     colors: PaginationColors,
     on_change: Option<PageChangeHandler>,
@@ -74,6 +76,7 @@ impl Pagination {
             accessible_label: None,
             previous_label: None,
             next_label: None,
+            page_label: None,
             shape: None,
             colors: PaginationColors::default(),
             on_change: None,
@@ -92,21 +95,35 @@ impl Pagination {
         self
     }
 
-    /// Overrides the `Role::Navigation` landmark name (defaults to `"Pagination"`).
+    /// Overrides the `Role::Navigation` landmark name (defaults to
+    /// [`gpui_material_theme::MaterialStrings::pagination`], `"Pagination"`).
     pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessible_label = Some(label.into());
         self
     }
 
-    /// Overrides the accessible name of the previous-page button (defaults to `"Previous page"`).
+    /// Overrides the accessible name of the previous-page button (defaults to
+    /// [`gpui_material_theme::MaterialStrings::previous_page`], `"Previous page"`).
     pub fn previous_label(mut self, label: impl Into<SharedString>) -> Self {
         self.previous_label = Some(label.into());
         self
     }
 
-    /// Overrides the accessible name of the next-page button (defaults to `"Next page"`).
+    /// Overrides the accessible name of the next-page button (defaults to
+    /// [`gpui_material_theme::MaterialStrings::next_page`], `"Next page"`).
     pub fn next_label(mut self, label: impl Into<SharedString>) -> Self {
         self.next_label = Some(label.into());
+        self
+    }
+
+    /// Customizes the accessible label of each numbered page button, receiving the 1-based
+    /// `page` number and whether it is the currently active page.
+    ///
+    /// When omitted, formats using [`gpui_material_theme::MaterialStrings::page`] and
+    /// [`gpui_material_theme::MaterialStrings::current_page`] (e.g. `"Page 2"` /
+    /// `"Page 2, current page"`).
+    pub fn page_label(mut self, format: impl Fn(usize, bool) -> SharedString + 'static) -> Self {
+        self.page_label = Some(Rc::new(format));
         self
     }
 
@@ -205,15 +222,18 @@ impl RenderOnce for Pagination {
         let next_target = base_state.next_page();
         let items = resolved_items(&base_state);
 
+        let strings = current_material_strings(window, cx);
         let nav_label = self
             .accessible_label
-            .unwrap_or_else(|| SharedString::from("Pagination"));
+            .unwrap_or_else(|| SharedString::from(strings.pagination.clone()));
         let prev_label = self
             .previous_label
-            .unwrap_or_else(|| SharedString::from("Previous page"));
+            .unwrap_or_else(|| SharedString::from(strings.previous_page.clone()));
         let next_label = self
             .next_label
-            .unwrap_or_else(|| SharedString::from("Next page"));
+            .unwrap_or_else(|| SharedString::from(strings.next_page.clone()));
+        let page_word = strings.page.clone();
+        let current_page_suffix = strings.current_page.clone();
 
         let prev_id = ElementId::from((self.id.clone(), "previous"));
         let next_id = ElementId::from((self.id.clone(), "next"));
@@ -379,10 +399,12 @@ impl RenderOnce for Pagination {
                     } else {
                         inactive_fg
                     };
-                    let aria_name: SharedString = if is_active {
-                        format!("Page {page}, current page").into()
+                    let aria_name: SharedString = if let Some(formatter) = &self.page_label {
+                        formatter(page, is_active)
+                    } else if is_active {
+                        format!("{page_word} {page}, {current_page_suffix}").into()
                     } else {
-                        format!("Page {page}").into()
+                        format!("{page_word} {page}").into()
                     };
 
                     let state_for_click = base_state.clone();

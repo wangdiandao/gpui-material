@@ -13,8 +13,8 @@ use gpui_base::{
 };
 use gpui_material_components::{Icon, IconName, Slider, Text, TextField};
 use gpui_material_foundation::{
-    Surface, SurfaceBorder, color, current_material_theme, logical_anchor,
-    suppress_ancestor_tooltips,
+    Surface, SurfaceBorder, color, current_material_strings, current_material_theme,
+    logical_anchor, suppress_ancestor_tooltips,
 };
 use gpui_material_theme::{Argb, ColorRole, CornerRole, Density, Direction, Elevation, TypeRole};
 
@@ -305,6 +305,28 @@ impl Render for ColorPickerState {
 type ColorChangeCallback = Rc<dyn Fn(Option<Hsla>, &mut Window, &mut App)>;
 type ArgbChangeCallback = Rc<dyn Fn(Option<Argb>, &mut Window, &mut App)>;
 
+/// Per-instance label overrides for [`ColorPicker`]. Omitted fields fall back to
+/// [`gpui_material_theme::MaterialStrings`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ColorPickerLabels {
+    /// Placeholder hex readout when no color is selected (defaults to `MaterialStrings::no_color`).
+    pub no_color: Option<SharedString>,
+    /// Trigger prompt shown when no color is selected (defaults to `MaterialStrings::select_color`).
+    pub select_color: Option<SharedString>,
+    /// Accessible label for the preset swatch group (defaults to `MaterialStrings::color_presets`).
+    pub color_presets: Option<SharedString>,
+    /// Label for the hue slider (defaults to `MaterialStrings::hue`).
+    pub hue: Option<SharedString>,
+    /// Label for the saturation slider (defaults to `MaterialStrings::saturation`).
+    pub saturation: Option<SharedString>,
+    /// Label for the lightness slider (defaults to `MaterialStrings::lightness`).
+    pub lightness: Option<SharedString>,
+    /// Label for the alpha slider (defaults to `MaterialStrings::alpha`).
+    pub alpha: Option<SharedString>,
+    /// Label for the hex text field (defaults to `MaterialStrings::hex`).
+    pub hex: Option<SharedString>,
+}
+
 /// Material 3 color picker with swatch presets, HSLA sliders, live hex preview/editor,
 /// and seamless [`Argb`] / [`Hsla`] conversion.
 #[derive(IntoElement)]
@@ -321,6 +343,7 @@ pub struct ColorPicker {
     disabled: bool,
     supporting: Option<SharedString>,
     colors: ColorPickerColors,
+    labels: ColorPickerLabels,
     on_change: Option<ColorChangeCallback>,
     on_argb_change: Option<ArgbChangeCallback>,
 }
@@ -345,6 +368,7 @@ impl ColorPicker {
             disabled: false,
             supporting: None,
             colors: ColorPickerColors::default(),
+            labels: ColorPickerLabels::default(),
             on_change: None,
             on_argb_change: None,
         }
@@ -418,6 +442,12 @@ impl ColorPicker {
         self
     }
 
+    /// Overrides built-in UI and accessibility labels for this color picker instance.
+    pub fn labels(mut self, labels: ColorPickerLabels) -> Self {
+        self.labels = labels;
+        self
+    }
+
     /// Invoked when a preset swatch or color commitment updates the color as [`Hsla`].
     pub fn on_change(
         mut self,
@@ -450,6 +480,7 @@ struct PanelConfig {
     show_hex_input: bool,
     disabled: bool,
     colors: ColorPickerColors,
+    labels: ColorPickerLabels,
     inline: bool,
     on_change: Option<ColorChangeCallback>,
     on_argb_change: Option<ArgbChangeCallback>,
@@ -486,12 +517,49 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
         .unwrap_or_else(|| color(theme.colors.color(ColorRole::OnSurfaceVariant)));
     let disabled_color = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38);
 
+    let strings = current_material_strings(window, cx);
+    let no_color_label = config
+        .labels
+        .no_color
+        .clone()
+        .unwrap_or_else(|| SharedString::from(strings.no_color.clone()));
+    let presets_label = config
+        .labels
+        .color_presets
+        .clone()
+        .unwrap_or_else(|| SharedString::from(strings.color_presets.clone()));
+    let hue_label = config
+        .labels
+        .hue
+        .clone()
+        .unwrap_or_else(|| SharedString::from(strings.hue.clone()));
+    let saturation_label = config
+        .labels
+        .saturation
+        .clone()
+        .unwrap_or_else(|| SharedString::from(strings.saturation.clone()));
+    let lightness_label = config
+        .labels
+        .lightness
+        .clone()
+        .unwrap_or_else(|| SharedString::from(strings.lightness.clone()));
+    let alpha_label = config
+        .labels
+        .alpha
+        .clone()
+        .unwrap_or_else(|| SharedString::from(strings.alpha.clone()));
+    let hex_field_label = config
+        .labels
+        .hex
+        .clone()
+        .unwrap_or_else(|| SharedString::from(strings.hex.clone()));
+
     let displayed = config.state.read(cx).displayed_color(cx);
     let displayed_argb = displayed.map(hsla_to_argb);
     let committed_argb = config.state.read(cx).argb(cx);
     let hex_label = displayed_argb
         .map(|argb| format_hex_argb(argb, config.show_alpha))
-        .unwrap_or_else(|| SharedString::new_static("No color"));
+        .unwrap_or(no_color_label);
     let preview_swatch_color =
         displayed.unwrap_or_else(|| color(theme.colors.color(ColorRole::SurfaceContainerHighest)));
 
@@ -575,7 +643,7 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
             .id((config.id.clone(), "presets"))
             .test_support()
             .role(Role::RadioGroup)
-            .aria_label("Color presets")
+            .aria_label(presets_label)
             .flex()
             .flex_wrap()
             .gap_2();
@@ -657,14 +725,14 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
         let mut slider_rows = div().w_full().flex().flex_col().gap_2();
         let channels: [(
             &'static str,
-            &'static str,
+            SharedString,
             &Entity<gpui_material_components::SliderState>,
             bool,
         ); 4] = [
-            ("hue", "Hue", sliders.hue(), true),
-            ("saturation", "Saturation", sliders.saturation(), true),
-            ("lightness", "Lightness", sliders.lightness(), true),
-            ("alpha", "Alpha", sliders.alpha(), config.show_alpha),
+            ("hue", hue_label, sliders.hue(), true),
+            ("saturation", saturation_label, sliders.saturation(), true),
+            ("lightness", lightness_label, sliders.lightness(), true),
+            ("alpha", alpha_label, sliders.alpha(), config.show_alpha),
         ];
 
         for (key, name, slider_state, visible) in channels {
@@ -692,13 +760,15 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
                         .items_center()
                         .justify_between()
                         .when(rtl, Styled::flex_row_reverse)
-                        .child(Text::new(name).role(TypeRole::LabelMedium).color_override(
-                            if config.disabled {
-                                disabled_color
-                            } else {
-                                muted_color
-                            },
-                        ))
+                        .child(
+                            Text::new(name.clone())
+                                .role(TypeRole::LabelMedium)
+                                .color_override(if config.disabled {
+                                    disabled_color
+                                } else {
+                                    muted_color
+                                }),
+                        )
                         .child(
                             Text::new(value_text)
                                 .role(TypeRole::LabelSmall)
@@ -722,7 +792,7 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
     // Hex TextField
     if config.show_hex_input {
         panel = panel.child(
-            TextField::outlined((config.id.clone(), "hex"), "Hex", &hex_input)
+            TextField::outlined((config.id.clone(), "hex"), hex_field_label, &hex_input)
                 .placeholder_content("#6750A4", Text::new("#6750A4"))
                 .disabled(config.disabled),
         );
@@ -753,6 +823,10 @@ impl RenderOnce for ColorPicker {
             .unwrap_or_else(|| color(theme.colors.color(ColorRole::OnSurfaceVariant)));
         let disabled_color = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38);
 
+        let select_color_label = self.labels.select_color.clone().unwrap_or_else(|| {
+            SharedString::from(current_material_strings(window, cx).select_color.clone())
+        });
+
         let panel_config = PanelConfig {
             id: self.id.clone(),
             label: self.label.clone(),
@@ -765,6 +839,7 @@ impl RenderOnce for ColorPicker {
             show_hex_input: self.show_hex_input,
             disabled: self.disabled,
             colors: self.colors,
+            labels: self.labels,
             inline: self.inline,
             on_change: self.on_change,
             on_argb_change: self.on_argb_change,
@@ -790,7 +865,7 @@ impl RenderOnce for ColorPicker {
             let displayed = self.state.read(cx).displayed_color(cx);
             let hex_text = displayed
                 .map(|c| format_hex_argb(hsla_to_argb(c), self.show_alpha))
-                .unwrap_or_else(|| SharedString::new_static("Select color"));
+                .unwrap_or(select_color_label);
             let swatch_fill = displayed
                 .unwrap_or_else(|| color(theme.colors.color(ColorRole::SurfaceContainerHighest)));
             let trigger_bg = self.colors.container.unwrap_or_else(|| {
@@ -865,6 +940,7 @@ impl RenderOnce for ColorPicker {
                         )
                         .child(
                             Text::new(hex_text)
+                                .id((self.id.clone(), "trigger-value"))
                                 .role(TypeRole::BodySmall)
                                 .color_override(if disabled {
                                     disabled_color

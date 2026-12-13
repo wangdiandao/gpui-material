@@ -14,7 +14,7 @@ use gpui_material_components::{
     Icon, IconName, Text, TextField, TextFieldColors, TextFieldEvent, TextFieldState,
     TextFieldVariant,
 };
-use gpui_material_foundation::{color, current_material_theme};
+use gpui_material_foundation::{color, current_material_strings, current_material_theme};
 use gpui_material_theme::{ColorRole, Density, Direction};
 
 /// Direction of a discrete step on [`NumberInput`].
@@ -377,8 +377,8 @@ pub struct NumberInput {
     disabled: bool,
     required: bool,
     show_label: bool,
-    decrement_label: SharedString,
-    increment_label: SharedString,
+    decrement_label: Option<SharedString>,
+    increment_label: Option<SharedString>,
     colors: TextFieldColors,
     on_step: Option<StepCallback>,
     on_change: Option<ChangeCallback>,
@@ -406,8 +406,8 @@ impl NumberInput {
             disabled: false,
             required: false,
             show_label: true,
-            decrement_label: SharedString::new_static("Decrease"),
-            increment_label: SharedString::new_static("Increase"),
+            decrement_label: None,
+            increment_label: None,
             colors: TextFieldColors::default(),
             on_step: None,
             on_change: None,
@@ -500,15 +500,17 @@ impl NumberInput {
         self
     }
 
-    /// Overrides the accessible label for the decrement button (defaults to `"Decrease"`).
+    /// Overrides the accessible label for the decrement button (defaults to
+    /// [`gpui_material_theme::MaterialStrings::decrease`], `"Decrease"`).
     pub fn decrement_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.decrement_label = label.into();
+        self.decrement_label = Some(label.into());
         self
     }
 
-    /// Overrides the accessible label for the increment button (defaults to `"Increase"`).
+    /// Overrides the accessible label for the increment button (defaults to
+    /// [`gpui_material_theme::MaterialStrings::increase`], `"Increase"`).
     pub fn increment_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.increment_label = label.into();
+        self.increment_label = Some(label.into());
         self
     }
 
@@ -634,11 +636,19 @@ impl RenderOnce for NumberInput {
             field = field.supporting_text(supporting);
         }
 
+        let strings = current_material_strings(window, cx);
+        let decrement_label = self
+            .decrement_label
+            .unwrap_or_else(|| SharedString::from(strings.decrease.clone()));
+        let increment_label = self
+            .increment_label
+            .unwrap_or_else(|| SharedString::from(strings.increase.clone()));
+
         match self.stepper {
             NumberInputStepper::Split => {
                 let dec = build_step_button(
                     "decrement",
-                    self.decrement_label,
+                    decrement_label,
                     IconName::Remove,
                     can_dec,
                     NumberStepAction::Decrement,
@@ -646,7 +656,7 @@ impl RenderOnce for NumberInput {
                 );
                 let inc = build_step_button(
                     "increment",
-                    self.increment_label,
+                    increment_label,
                     IconName::Add,
                     can_inc,
                     NumberStepAction::Increment,
@@ -657,7 +667,7 @@ impl RenderOnce for NumberInput {
             NumberInputStepper::Trailing => {
                 let dec = build_step_button(
                     "decrement",
-                    self.decrement_label,
+                    decrement_label,
                     IconName::Remove,
                     can_dec,
                     NumberStepAction::Decrement,
@@ -665,7 +675,7 @@ impl RenderOnce for NumberInput {
                 );
                 let inc = build_step_button(
                     "increment",
-                    self.increment_label,
+                    increment_label,
                     IconName::Add,
                     can_inc,
                     NumberStepAction::Increment,

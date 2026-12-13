@@ -122,7 +122,8 @@ impl BreadcrumbsLayout {
             } else {
                 self.colors.current
             };
-            let current_aria: SharedString = format!("{}, current page", item.label).into();
+            let current_page = current_material_strings(window, cx).current_page.clone();
+            let current_aria: SharedString = format!("{}, {current_page}", item.label).into();
             let mut inline = div()
                 .id(elem_id)
                 .test_support()

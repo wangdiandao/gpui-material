@@ -76,6 +76,7 @@ pub(super) struct PopupContentConfig {
     pub(super) active: Option<ElementId>,
     pub(super) selected_option: Option<ElementId>,
     pub(super) options_label: String,
+    pub(super) empty_label: Option<SharedString>,
     pub(super) transfer_focus: bool,
     pub(super) popup_focus: FocusHandle,
     pub(super) popup_keys: Interaction,
@@ -125,11 +126,13 @@ pub(super) fn build_popup_content(
     let selected_option = config.selected_option;
     let open = config.open;
     let list_body = if options.is_empty() {
-        let empty_text = SharedString::from(
-            current_material_strings(window, cx)
-                .no_matching_options
-                .clone(),
-        );
+        let empty_text = config.empty_label.unwrap_or_else(|| {
+            SharedString::from(
+                current_material_strings(window, cx)
+                    .no_matching_options
+                    .clone(),
+            )
+        });
         let non_blank = !empty_text.trim().is_empty();
         div()
             .id(scroll_region_id)

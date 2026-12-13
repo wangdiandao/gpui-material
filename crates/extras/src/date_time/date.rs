@@ -40,6 +40,7 @@ pub struct DatePicker {
     show_mode_toggle: bool,
     title: Option<AnyElement>,
     headline: Option<AnyElement>,
+    confirm_label: Option<SharedString>,
     confirm_content: Option<CustomAction>,
     dismiss_content: Option<CustomAction>,
     confirm: Option<Confirm<DateSelection>>,
@@ -76,6 +77,7 @@ impl DatePicker {
             show_mode_toggle: true,
             title: None,
             headline: None,
+            confirm_label: None,
             confirm_content: None,
             dismiss_content: None,
             confirm: None,
@@ -154,6 +156,13 @@ impl DatePicker {
     /// Replaces the selection headline while preserving its date announcement.
     pub fn headline_content(mut self, element: impl IntoElement) -> Self {
         self.headline = Some(element.into_any_element());
+        self
+    }
+
+    /// Overrides the label of the default confirm button in modal dialogs (defaults to
+    /// [`gpui_material_theme::MaterialStrings::confirm`], `"OK"`).
+    pub fn confirm_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.confirm_label = Some(label.into());
         self
     }
 

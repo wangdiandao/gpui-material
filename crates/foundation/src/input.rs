@@ -1,5 +1,17 @@
-use gpui::{App, Axis, FocusHandle, Window};
+use gpui::{App, Axis, FocusHandle, KeyDownEvent, Window};
 use gpui_material_theme::Direction;
+
+/// Returns `true` for an unmodified, non-repeated `"enter"` or `"space"` key press.
+pub fn is_activation_key(event: &KeyDownEvent) -> bool {
+    !event.is_held
+        && !event.keystroke.modifiers.modified()
+        && matches!(event.keystroke.key.as_str(), "enter" | "space")
+}
+
+/// Returns `true` for an unmodified, non-repeated `"escape"` key press.
+pub fn is_dismiss_key(event: &KeyDownEvent) -> bool {
+    !event.is_held && !event.keystroke.modifiers.modified() && event.keystroke.key == "escape"
+}
 
 /// Moves within an ordered focus group, skipping disabled items and wrapping.
 /// Supports axis arrows (`left`/`right` or `up`/`down`) plus `home` and `end`.
@@ -121,6 +133,9 @@ impl DragCapture {
 
             // GPUI takes capture before starting a native mouse drag. GetCapture
             // is thread-local, and this task resumes on the window's UI thread.
+            #[allow(unsafe_code)]
+            // SAFETY: Win32 `GetCapture` has no pointer/aliasing preconditions and reads
+            // the current UI thread's capture HWND without mutating state.
             let capture = unsafe { GetCapture() };
             let watch = (!capture.is_invalid()).then(|| {
                 let executor = cx.background_executor().clone();
@@ -132,7 +147,11 @@ impl DragCapture {
                             if !is_active(window, cx) {
                                 return false;
                             }
-                            if unsafe { GetCapture() } == capture {
+                            #[allow(unsafe_code)]
+                            // SAFETY: `window.spawn` runs this closure on the window's UI
+                            // thread, where `GetCapture` safely returns the thread-local HWND.
+                            let current = unsafe { GetCapture() };
+                            if current == capture {
                                 return true;
                             }
                             if let Some(on_lost) = on_lost.take() {
@@ -159,5 +178,50 @@ impl DragCapture {
     pub fn cancel(self, window: &mut Window, cx: &mut App) {
         window.release_pointer();
         cx.stop_active_drag(window);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{KeyDownEvent, Keystroke, Modifiers};
+
+    use super::{is_activation_key, is_dismiss_key};
+
+    fn key_event(key: &str, modifiers: Modifiers, is_held: bool) -> KeyDownEvent {
+        KeyDownEvent {
+            keystroke: Keystroke {
+                modifiers,
+                key: key.to_owned(),
+                key_char: None,
+            },
+            is_held,
+            prefer_character_input: false,
+        }
+    }
+
+    #[test]
+    fn activation_and_dismiss_key_helpers_enforce_unmodified_non_held_presses() {
+        let none = Modifiers::default();
+        let ctrl = Modifiers {
+            control: true,
+            ..Default::default()
+        };
+        let shift = Modifiers {
+            shift: true,
+            ..Default::default()
+        };
+
+        assert!(is_activation_key(&key_event("enter", none, false)));
+        assert!(is_activation_key(&key_event("space", none, false)));
+        assert!(!is_activation_key(&key_event("enter", none, true)));
+        assert!(!is_activation_key(&key_event("space", ctrl, false)));
+        assert!(!is_activation_key(&key_event("enter", shift, false)));
+        assert!(!is_activation_key(&key_event("escape", none, false)));
+        assert!(!is_activation_key(&key_event("tab", none, false)));
+
+        assert!(is_dismiss_key(&key_event("escape", none, false)));
+        assert!(!is_dismiss_key(&key_event("escape", none, true)));
+        assert!(!is_dismiss_key(&key_event("escape", ctrl, false)));
+        assert!(!is_dismiss_key(&key_event("enter", none, false)));
     }
 }

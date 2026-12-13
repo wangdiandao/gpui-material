@@ -8,13 +8,17 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    App, Bounds, ClickEvent, ElementId, EntityId, FocusHandle, MouseButton, Pixels, Point,
-    StatefulInteractiveElement, Window,
+    AnyElement, App, Bounds, ClickEvent, ElementId, Empty, EntityId, FocusHandle, Hsla,
+    IntoElement, MouseButton, Pixels, Point, RenderOnce, StatefulInteractiveElement, Styled,
+    Window, canvas,
 };
 use gpui_material_theme::{CornerShape, Direction};
 use web_time::Instant;
 
-use crate::{InteractionState, InteractionTracker, Ripple, Shape, ShapeFit, ShapePolygon};
+use crate::{
+    FocusRingPlacement, InteractionFeedback, InteractionState, InteractionTracker, Ripple, Shape,
+    ShapeFit, ShapePolygon,
+};
 
 struct FeedbackUpdate {
     tracker: Option<(InteractionTracker, InteractionState)>,
@@ -512,4 +516,182 @@ pub fn ripple_state(
         state.cancel_unavailable(enabled, window);
     }
     state
+}
+
+/// Returns `provided` when present, otherwise retrieves or creates a keyed [`FocusHandle`]
+/// under `(id, "focus")`.
+pub fn keyed_focus(
+    id: impl Into<ElementId>,
+    provided: Option<FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> FocusHandle {
+    match provided {
+        Some(handle) => handle,
+        None => window
+            .use_keyed_state((id.into(), "focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone(),
+    }
+}
+
+/// Returns `provided` when present, otherwise retrieves or creates a keyed [`FocusHandle`]
+/// scoped under `(scope, "focus")` and `key`.
+pub fn keyed_focus_in_scope(
+    scope: &ElementId,
+    key: impl Into<ElementId>,
+    provided: Option<FocusHandle>,
+    window: &mut Window,
+    cx: &mut App,
+) -> FocusHandle {
+    match provided {
+        Some(handle) => handle,
+        None => window.with_id(ElementId::from((scope.clone(), "focus")), |window| {
+            window
+                .use_keyed_state(key.into(), cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone()
+        }),
+    }
+}
+
+/// Reusable absolute canvas overlay that prepares rounded feedback geometry on prepaint
+/// and paints Material state layers, ripples, and keyboard focus rings on paint.
+#[derive(IntoElement)]
+pub struct FeedbackOverlay {
+    feedback: Rc<RefCell<FeedbackState>>,
+    corners: CornerShape,
+    direction: Direction,
+    interaction: InteractionState,
+    ink: Hsla,
+    focus_ring: Hsla,
+    placement: FocusRingPlacement,
+    state_layer_opacity: Option<f32>,
+    ripple: bool,
+}
+
+impl FeedbackOverlay {
+    /// Sets whether the focus ring renders outside (`Outer`, default) or flush inside (`Inset`).
+    pub fn focus_ring_placement(mut self, placement: FocusRingPlacement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// Overrides state-layer opacity with a caller-animated value (clamped to `0.0..=1.0`).
+    pub fn state_layer_opacity(mut self, opacity: f32) -> Self {
+        self.state_layer_opacity = Some(if opacity.is_finite() {
+            opacity.clamp(0., 1.)
+        } else {
+            0.
+        });
+        self
+    }
+
+    /// Enables or disables ink ripple painting on this overlay (defaults to `true`).
+    pub fn ripple(mut self, enabled: bool) -> Self {
+        self.ripple = enabled;
+        self
+    }
+}
+
+impl RenderOnce for FeedbackOverlay {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let prepaint_state = self.feedback.clone();
+        let corners = self.corners;
+        let direction = self.direction;
+        let interaction = self.interaction;
+        let ink = self.ink;
+        let focus_ring = self.focus_ring;
+        let placement = self.placement;
+        let state_layer_opacity = self.state_layer_opacity;
+        let show_ripple = self.ripple;
+        let paint_state = self.feedback;
+        canvas(
+            move |bounds, window, _| {
+                prepaint_state
+                    .borrow_mut()
+                    .set_rounded_shape(bounds, corners, direction, window);
+            },
+            move |_, _, window, cx| {
+                let state = paint_state.borrow();
+                let Some(shape) = state.shape() else {
+                    return;
+                };
+                let now = cx.background_executor().now();
+                let reduced = cx.reduce_motion();
+                let ripple = state.ripple().filter(|_| show_ripple);
+                let painter = InteractionFeedback::new(interaction, ink, focus_ring)
+                    .focus_ring_placement(placement);
+                match state_layer_opacity {
+                    Some(opacity) => {
+                        painter.paint_with_opacity(shape, ripple, opacity, now, reduced, window);
+                    }
+                    None => painter.paint(shape, ripple, now, reduced, window),
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+}
+
+/// Builds a [`FeedbackOverlay`] canvas that prepares `corners` on prepaint and paints
+/// Material state layers, ripples, and keyboard focus rings on paint.
+pub fn feedback_overlay(
+    feedback: Rc<RefCell<FeedbackState>>,
+    corners: CornerShape,
+    direction: Direction,
+    interaction: InteractionState,
+    ink: Hsla,
+    focus_ring: Hsla,
+) -> FeedbackOverlay {
+    FeedbackOverlay {
+        feedback,
+        corners,
+        direction,
+        interaction,
+        ink,
+        focus_ring,
+        placement: FocusRingPlacement::Outer,
+        state_layer_opacity: None,
+        ripple: true,
+    }
+}
+
+/// Builds an absolute canvas overlay that paints only a Material 3 keyboard focus ring
+/// for `corners` and `direction` when `focus_visible` is `true`, or [`Empty`] otherwise.
+pub fn focus_ring_overlay(
+    focus_visible: bool,
+    corners: CornerShape,
+    direction: Direction,
+    focus_ring: Hsla,
+    placement: FocusRingPlacement,
+) -> AnyElement {
+    if !focus_visible {
+        return Empty.into_any_element();
+    }
+    canvas(
+        move |bounds, _, _| Shape::rounded(bounds, corners, direction),
+        move |_, prepared, window, cx| {
+            let Some(shape) = prepared else {
+                return;
+            };
+            let interaction = InteractionState {
+                focus_visible: true,
+                ..Default::default()
+            };
+            InteractionFeedback::new(interaction, gpui::transparent_black(), focus_ring)
+                .focus_ring_placement(placement)
+                .paint(
+                    &shape,
+                    None,
+                    cx.background_executor().now(),
+                    cx.reduce_motion(),
+                    window,
+                );
+        },
+    )
+    .absolute()
+    .inset_0()
+    .into_any_element()
 }

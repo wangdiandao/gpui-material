@@ -527,3 +527,51 @@ fn multi_width_stroke_cache_and_outer_focus_ring_geometry() {
         assert_eq!(a, b);
     }
 }
+
+#[test]
+fn apply_corner_shape_and_scaled_corner_shape_respect_direction_and_full() {
+    use gpui::{AbsoluteLength, div};
+
+    let shape = CornerShape::Radii([4., 8., 12., 16.]);
+    let mut ltr = apply_corner_shape(div(), shape, Direction::Ltr);
+    let ltr_radii = &ltr.style().corner_radii;
+    assert_eq!(ltr_radii.top_left, Some(AbsoluteLength::Pixels(px(4.))));
+    assert_eq!(ltr_radii.top_right, Some(AbsoluteLength::Pixels(px(8.))));
+    assert_eq!(
+        ltr_radii.bottom_right,
+        Some(AbsoluteLength::Pixels(px(12.)))
+    );
+    assert_eq!(ltr_radii.bottom_left, Some(AbsoluteLength::Pixels(px(16.))));
+
+    let mut rtl = apply_corner_shape(div(), shape, Direction::Rtl);
+    let rtl_radii = &rtl.style().corner_radii;
+    assert_eq!(rtl_radii.top_left, Some(AbsoluteLength::Pixels(px(8.))));
+    assert_eq!(rtl_radii.top_right, Some(AbsoluteLength::Pixels(px(4.))));
+    assert_eq!(
+        rtl_radii.bottom_right,
+        Some(AbsoluteLength::Pixels(px(16.)))
+    );
+    assert_eq!(rtl_radii.bottom_left, Some(AbsoluteLength::Pixels(px(12.))));
+
+    let mut scaled = apply_scaled_corner_shape(div(), shape, 0.5, Direction::Ltr);
+    let scaled_radii = &scaled.style().corner_radii;
+    assert_eq!(scaled_radii.top_left, Some(AbsoluteLength::Pixels(px(2.))));
+    assert_eq!(scaled_radii.top_right, Some(AbsoluteLength::Pixels(px(4.))));
+    assert_eq!(
+        scaled_radii.bottom_right,
+        Some(AbsoluteLength::Pixels(px(6.)))
+    );
+    assert_eq!(
+        scaled_radii.bottom_left,
+        Some(AbsoluteLength::Pixels(px(8.)))
+    );
+
+    let mut nan_scaled = apply_scaled_corner_shape(div(), shape, f32::NAN, Direction::Ltr);
+    assert_eq!(
+        nan_scaled.style().corner_radii.top_left,
+        Some(AbsoluteLength::Pixels(px(0.)))
+    );
+
+    let mut full = apply_corner_shape(div(), CornerShape::Full, Direction::Ltr);
+    assert!(full.style().corner_radii.top_left.is_some());
+}

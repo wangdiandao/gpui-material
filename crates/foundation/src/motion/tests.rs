@@ -207,3 +207,110 @@ fn overlay_motion_and_scaled_overlay_protect_bounds_and_zero_scale() {
     let scaled = ScaledOverlay::new(gpui::div(), zero_motion, |_| point(0.5, 0.5));
     assert!(scaled.safe_scale() > 0.0);
 }
+
+#[test]
+fn sampled_presence_helpers_match_phase_and_status() {
+    use super::{PresencePhase, SampledPresence};
+
+    assert!(!SampledPresence::ABSENT.should_render());
+    assert!(!SampledPresence::ABSENT.is_exiting());
+    assert!(!SampledPresence::ABSENT.is_running());
+
+    let entering = SampledPresence {
+        phase: PresencePhase::Entering,
+        progress: 0.4,
+        status: MotionStatus::Running,
+    };
+    assert!(entering.should_render());
+    assert!(!entering.is_exiting());
+    assert!(entering.is_running());
+
+    let exiting = SampledPresence {
+        phase: PresencePhase::Exiting,
+        progress: 0.5,
+        status: MotionStatus::Running,
+    };
+    assert!(exiting.should_render());
+    assert!(exiting.is_exiting());
+    assert!(exiting.is_running());
+}
+
+#[cfg(feature = "test-support")]
+#[gpui::test]
+fn overlay_presence_clamps_to_zero_duration_under_reduced_motion(cx: &mut gpui::TestAppContext) {
+    use std::{cell::Cell, rc::Rc};
+
+    use gpui::{AppContext, Context, ElementId, IntoElement, Render, Window, WindowOptions, div};
+    use gpui_material_theme::MaterialTheme;
+
+    use super::{PresencePhase, SampledPresence, overlay_presence};
+    use crate::{
+        MaterialRoot, ReduceMotionPreference, set_reduce_motion_preference,
+        test::{TestAppContextExt as _, TestWindowExt as _},
+    };
+
+    struct PresenceProbe {
+        visible: bool,
+        last: Rc<Cell<Option<SampledPresence>>>,
+    }
+
+    impl Render for PresenceProbe {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let id = ElementId::from("reduced-presence");
+            let sample = overlay_presence(&id, self.visible, 240, window, cx);
+            self.last.set(Some(sample));
+            div()
+        }
+    }
+
+    cx.update(|cx| {
+        MaterialRoot::init(MaterialTheme::default(), cx);
+        set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
+    });
+    let last = Rc::new(Cell::new(None));
+    let probe_last = last.clone();
+    let (handle, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+        cx.new(|_| PresenceProbe {
+            visible: false,
+            last: probe_last,
+        })
+    });
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .unwrap();
+    let closed_initial = last.get().expect("initial sample recorded");
+    assert_eq!(closed_initial.phase, PresencePhase::Absent);
+    assert!(!closed_initial.should_render());
+
+    cx.update(|cx| {
+        view.update(cx, |probe, cx| {
+            probe.visible = true;
+            cx.notify();
+        });
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .unwrap();
+    let opened = last.get().expect("opened sample recorded");
+    assert!(opened.should_render());
+    assert_eq!(opened.progress, 1.0);
+    assert!(!opened.is_running());
+
+    cx.update(|cx| {
+        view.update(cx, |probe, cx| {
+            probe.visible = false;
+            cx.notify();
+        });
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .unwrap();
+    let closed = last.get().expect("closed sample recorded");
+    assert_eq!(closed.phase, PresencePhase::Absent);
+    assert_eq!(closed.progress, 0.0);
+    assert!(!closed.should_render());
+}

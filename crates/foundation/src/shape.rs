@@ -10,8 +10,8 @@ use std::{
 };
 
 use gpui::{
-    Bounds, FillOptions, FillRule, Hsla, Path, PathBuilder, PathStyle, Pixels, Point, Window,
-    point, px, size,
+    Bounds, FillOptions, FillRule, Hsla, Path, PathBuilder, PathStyle, Pixels, Point, Styled,
+    Window, point, px, size,
 };
 use gpui_material_theme::{CornerShape, Direction, MaterialShape};
 use polymorpher::{Cubic, geometry::Point as PolygonPoint};
@@ -28,6 +28,41 @@ pub use morph::{PolygonMorph, ShapeMorph, ShapeMorphSequence};
 pub use polygon::ShapePolygon;
 
 const MAX_STROKE_CACHE_ENTRIES: usize = 8;
+
+/// Applies a Material [`CornerShape`] to a GPUI [`Styled`] element for `direction`.
+pub fn apply_corner_shape<E: Styled>(element: E, shape: CornerShape, direction: Direction) -> E {
+    if shape == CornerShape::Full {
+        element.rounded_full()
+    } else {
+        let [tl, tr, br, bl] = shape.radii(f32::MAX, f32::MAX, direction);
+        element
+            .rounded_tl(px(tl))
+            .rounded_tr(px(tr))
+            .rounded_br(px(br))
+            .rounded_bl(px(bl))
+    }
+}
+
+/// Applies a Material [`CornerShape`] scaled by `scale` (clamped to non-negative finite values)
+/// to a GPUI [`Styled`] element for `direction`.
+pub fn apply_scaled_corner_shape<E: Styled>(
+    element: E,
+    shape: CornerShape,
+    scale: f32,
+    direction: Direction,
+) -> E {
+    if shape == CornerShape::Full {
+        element.rounded_full()
+    } else {
+        let scale = if scale.is_finite() { scale.max(0.) } else { 0. };
+        let [tl, tr, br, bl] = shape.radii(f32::MAX, f32::MAX, direction);
+        element
+            .rounded_tl(px(tl * scale))
+            .rounded_tr(px(tr * scale))
+            .rounded_br(px(br * scale))
+            .rounded_bl(px(bl * scale))
+    }
+}
 
 /// How a normalized polygon contour maps into layout bounds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

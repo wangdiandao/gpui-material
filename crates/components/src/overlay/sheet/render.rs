@@ -345,6 +345,7 @@ impl RenderOnce for Sheet {
         let show_chrome =
             retained_layout.is_none() || handle.is_none() || geometry.height >= px(120.);
         let close = build_close_control(
+            &self.id,
             self.show_close,
             show_default_close,
             bottom,
@@ -355,6 +356,7 @@ impl RenderOnce for Sheet {
         );
         let header = self.show_header.then(|| {
             build_header(
+                &self.id,
                 self.title.clone(),
                 self.header,
                 self.back,
@@ -412,6 +414,7 @@ impl RenderOnce for Sheet {
                     .flex_none()
                     .child(styled_divider(Divider::vertical(), self.colors.divider))
             });
+        let sheet_accessibility_id = self.id.to_string();
         let panel = div()
             .id(self.id.clone())
             .test_support()
@@ -419,7 +422,10 @@ impl RenderOnce for Sheet {
             .when(open, |panel| {
                 panel
                     .role(if modal { Role::Dialog } else { Role::Group })
-                    .aria_label(self.title)
+                    .accessibility_id(sheet_accessibility_id.clone())
+                    .when(!self.title.trim().is_empty(), |panel| {
+                        panel.aria_label(self.title)
+                    })
                     .when(modal, |panel| {
                         panel.a11y_synthetic_children(|tree| tree.parent_node().set_modal())
                     })
@@ -428,6 +434,7 @@ impl RenderOnce for Sheet {
             .when(standard_presence && !open, |panel| {
                 panel
                     .role(Role::Group)
+                    .accessibility_id(sheet_accessibility_id)
                     .capture_key_down(|_, _, cx| cx.stop_propagation())
                     .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
             })

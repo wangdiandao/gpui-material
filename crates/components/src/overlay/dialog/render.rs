@@ -70,6 +70,7 @@ fn build_surface_shell(
 
 #[allow(clippy::too_many_arguments)]
 fn build_actions(
+    id: &ElementId,
     confirm: Option<(SharedString, Confirm)>,
     confirm_tone: SemanticTone,
     confirm_disabled: bool,
@@ -88,6 +89,7 @@ fn build_actions(
         Some(content) => Some(content(confirm_action)),
         None => confirm.map(|(label, _)| {
             Button::new("confirm", label)
+                .accessibility_id(format!("{id}-confirm"))
                 .track_focus(confirm_focus)
                 .variant(ButtonVariant::Text)
                 .tone(confirm_tone)
@@ -105,12 +107,14 @@ fn build_actions(
                 cancel_label,
                 crate::Icon::new(crate::IconName::Close),
             )
+            .accessibility_id(format!("{id}-cancel"))
             .track_focus(cancel_focus)
             .on_activate(move |window, cx| dismiss_action.activate(window, cx))
             .into_any_element(),
         ),
         None if show_cancel => Some(
             Button::new("cancel", cancel_label)
+                .accessibility_id(format!("{id}-cancel"))
                 .track_focus(cancel_focus)
                 .variant(ButtonVariant::Text)
                 .on_activate(move |window, cx| dismiss_action.activate(window, cx))
@@ -337,7 +341,8 @@ fn render_active_dialog<E: IntoElement>(
                 .items_center()
                 .justify_center()
                 .role(Role::Dialog)
-                .aria_label(title)
+                .accessibility_id(id.to_string())
+                .when(!title.trim().is_empty(), |host| host.aria_label(title))
                 .a11y_synthetic_children(|builder| builder.parent_node().set_modal())
                 .track_focus(&focus)
                 .focus_trap((id, "dialog-host"), &focus)
@@ -480,6 +485,7 @@ impl RenderOnce for Dialog {
                 SharedString::from(current_material_strings(window, cx).cancel.clone())
             });
             let (cancel, confirm) = build_actions(
+                &self.id,
                 self.confirm,
                 self.confirm_tone,
                 self.confirm_disabled,

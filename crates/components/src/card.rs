@@ -189,8 +189,10 @@ impl Card {
     }
 
     /// Sets the accessible name exposed to assistive technology for static or actionable cards.
+    /// Blank strings are ignored.
     pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
-        self.accessible_label = Some(label.into());
+        let label = label.into();
+        self.accessible_label = (!label.trim().is_empty()).then_some(label);
         self
     }
 
@@ -431,6 +433,10 @@ impl RenderOnce for Card {
             .w_full()
             .child(visual)
             .child(content);
+        let card_a11y_id = self.id.to_string();
+        let accessible_label = self
+            .accessible_label
+            .filter(|label| !label.trim().is_empty());
         match (self.activation, interactive_state) {
             (Some(activate), Some((feedback, focus))) => {
                 let activate = Rc::new(ThemeScope::bind_action(
@@ -441,13 +447,14 @@ impl RenderOnce for Card {
                 let invoke = activate.clone();
                 let press = feedback.clone();
                 gpui_base::Button::new(self.id)
+                    .accessibility_id(card_a11y_id)
                     .track_focus(&focus)
                     .tab_stop(true)
                     .disabled(self.disabled)
                     .w_full()
                     .border_2()
                     .border_color(gpui::transparent_black())
-                    .when_some(self.accessible_label, |control, label| {
+                    .when_some(accessible_label, |control, label| {
                         control.accessibility_label(label)
                     })
                     .when(enabled && !dragged, |control| {
@@ -476,15 +483,28 @@ impl RenderOnce for Card {
                     .child(surface)
                     .into_any_element()
             }
-            _ => div()
-                .id(self.id)
+            _ => build_static_card_shell(self.id, accessible_label, surface)
                 .test_support()
-                .role(Role::Group)
-                .when_some(self.accessible_label, |card, label| card.aria_label(label))
-                .child(surface)
                 .into_any_element(),
         }
     }
+}
+
+fn build_static_card_shell(
+    id: ElementId,
+    accessible_label: Option<SharedString>,
+    surface: impl IntoElement,
+) -> gpui::Stateful<gpui::Div> {
+    let card_a11y_id = id.to_string();
+    div()
+        .id(id)
+        .role(Role::Group)
+        .accessibility_id(card_a11y_id)
+        .when_some(
+            accessible_label.filter(|label| !label.trim().is_empty()),
+            |card, label| card.aria_label(label),
+        )
+        .child(surface)
 }
 
 fn apply_corner_shape<E: Styled>(element: E, shape: CornerShape, direction: Direction) -> E {
@@ -563,5 +583,36 @@ mod tests {
         assert_eq!(Card::elevated("c1").variant, CardVariant::Elevated);
         assert_eq!(Card::filled("c2").variant, CardVariant::Filled);
         assert_eq!(Card::outlined("c3").variant, CardVariant::Outlined);
+    }
+
+    #[test]
+    fn static_cards_expose_distinct_accessibility_ids_and_ignore_blank_labels() {
+        use gpui::{Element as _, accesskit};
+
+        let named = build_static_card_shell("card-a".into(), Some("Overview".into()), div());
+        let mut node_a = accesskit::Node::new(Role::Group);
+        named.write_a11y_info(&mut node_a);
+        assert_eq!(node_a.author_id(), Some("card-a"));
+        assert_eq!(node_a.label(), Some("Overview"));
+
+        let blank = build_static_card_shell("card-b".into(), Some("  \t ".into()), div());
+        let mut node_b = accesskit::Node::new(Role::Group);
+        blank.write_a11y_info(&mut node_b);
+        assert_eq!(node_b.author_id(), Some("card-b"));
+        assert_eq!(node_b.label(), None);
+        assert_ne!(node_a.author_id(), node_b.author_id());
+
+        assert_eq!(
+            Card::new("c-blank")
+                .accessible_label("   ")
+                .accessible_label,
+            None
+        );
+        assert_eq!(
+            Card::new("c-named")
+                .accessible_label("Stats")
+                .accessible_label,
+            Some("Stats".into())
+        );
     }
 }

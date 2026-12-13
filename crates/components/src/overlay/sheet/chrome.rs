@@ -72,7 +72,9 @@ pub(super) fn build_handle(
         })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_close_control(
+    id: &ElementId,
     show_close: bool,
     show_default_close: bool,
     bottom: bool,
@@ -88,6 +90,7 @@ pub(super) fn build_close_control(
         Some(content) => Some(content(close_action)),
         None if show_default_close && bottom => Some(
             Button::new("close", close_label)
+                .accessibility_id(format!("{id}-close"))
                 .variant(ButtonVariant::Text)
                 .when(open, |button| {
                     button.on_activate(move |window, cx| close_action.activate(window, cx))
@@ -96,6 +99,7 @@ pub(super) fn build_close_control(
         ),
         None if show_default_close => Some(
             IconButton::new("close", close_label, Icon::new(IconName::Close))
+                .accessibility_id(format!("{id}-close"))
                 .when(open, |button| {
                     button.on_activate(move |window, cx| close_action.activate(window, cx))
                 })
@@ -107,6 +111,7 @@ pub(super) fn build_close_control(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_header(
+    id: &ElementId,
     title: SharedString,
     header_override: Option<AnyElement>,
     back: Option<AnyElement>,
@@ -162,11 +167,13 @@ pub(super) fn build_header(
                 };
                 header.child(
                     Button::new("expand", toggle_label)
+                        .accessibility_id(format!("{id}-expand"))
+                        .aria_expanded(expanded)
                         .variant(ButtonVariant::Text)
-                        .on_activate(move |window, cx| {
-                            if open {
+                        .when(open, |button| {
+                            button.on_activate(move |window, cx| {
                                 change(!expanded, window, cx);
-                            }
+                            })
                         }),
                 )
             },

@@ -96,6 +96,20 @@ impl Element for SuppressedOverlay {
     }
 }
 
+fn toggle_persistent_tooltip(
+    open: bool,
+    visibility: &gpui::Entity<super::TooltipState>,
+    dismiss: &Dismiss,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if open {
+        dismiss.request(window, cx);
+    } else {
+        visibility.update(cx, |state, cx| state.show(cx));
+    }
+}
+
 impl RenderOnce for Tooltip {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let label = self.label_visible.is_some();
@@ -152,19 +166,40 @@ impl RenderOnce for Tooltip {
             request: self.on_dismiss_request.clone(),
         };
         let on_escape = dismiss.clone();
+        let dismiss_click = dismiss.clone();
+        let dismiss_collapse = dismiss.clone();
         let hover = state.clone();
         let measured = geometry.anchor.clone();
-        // Avoid setting an outer `Role::Group` wrapper around the trigger so
+        let persistent_trigger = self.persistent.is_some() && !label;
+        let trigger_label = self
+            .title
+            .as_ref()
+            .filter(|title| !title.trim().is_empty())
+            .cloned()
+            .or_else(|| (!self.text.trim().is_empty()).then(|| self.text.clone()));
+        let trigger_id: ElementId = if label {
+            "label-anchor".into()
+        } else if persistent_trigger {
+            (self.id.clone(), "trigger").into()
+        } else {
+            "tooltip-trigger".into()
+        };
+        let trigger_a11y_id = format!("{}-trigger", self.id);
+        // Avoid setting an outer `Role::Group` wrapper around transient triggers so
         // Windows UIA does not emit a duplicate container node around controls.
+        // Persistent tooltips expose a scoped `Role::Group` trigger container so
+        // `aria_expanded` and `Expand`/`Collapse` actions are exported to AccessKit.
         let trigger = div()
-            .id(if label {
-                "label-anchor"
-            } else {
-                "tooltip-trigger"
+            .id(trigger_id)
+            .when(persistent_trigger, |trigger| {
+                trigger
+                    .role(Role::Group)
+                    .accessibility_id(trigger_a11y_id)
+                    .when_some(trigger_label, |trigger, label| trigger.aria_label(label))
+                    .aria_expanded(open)
             })
-            .aria_description(self.text.clone())
-            .when(self.persistent.is_some(), |trigger| {
-                trigger.aria_expanded(open)
+            .when(!self.text.trim().is_empty(), |trigger| {
+                trigger.aria_description(self.text.clone())
             })
             .when(open && !label, |trigger| {
                 trigger.when_some(first.clone(), |trigger, first| {
@@ -187,7 +222,8 @@ impl RenderOnce for Tooltip {
                     let release = state.clone();
                     let release_outside = state.clone();
                     let key = visibility.clone();
-                    let accessible = visibility.clone();
+                    let click_visibility = visibility.clone();
+                    let expand_visibility = visibility.clone();
                     trigger
                         .capture_any_mouse_down(move |event, _, cx| {
                             if event.button == MouseButton::Left {
@@ -211,9 +247,31 @@ impl RenderOnce for Tooltip {
                                 key.update(cx, |state, cx| state.show(cx));
                             }
                         })
-                        .on_a11y_action(AccessibleAction::Click, move |_, _, cx| {
-                            accessible.update(cx, |state, cx| state.show(cx));
+                        .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                            toggle_persistent_tooltip(
+                                open,
+                                &click_visibility,
+                                &dismiss_click,
+                                window,
+                                cx,
+                            );
                         })
+                        .on_a11y_action(
+                            if open {
+                                AccessibleAction::Collapse
+                            } else {
+                                AccessibleAction::Expand
+                            },
+                            move |_, window, cx| {
+                                toggle_persistent_tooltip(
+                                    open,
+                                    &expand_visibility,
+                                    &dismiss_collapse,
+                                    window,
+                                    cx,
+                                );
+                            },
+                        )
                 },
             )
             .relative()
@@ -247,6 +305,8 @@ impl RenderOnce for Tooltip {
                     });
                 })
                 .into_any_element()
+        } else if persistent_trigger {
+            trigger.test_support().into_any_element()
         } else {
             trigger.into_any_element()
         };
@@ -318,7 +378,14 @@ impl RenderOnce for Tooltip {
             .opacity(motion.alpha)
             .when(open, |tip| {
                 tip.role(Role::Tooltip)
-                    .aria_label(self.text)
+                    .accessibility_id(format!(
+                        "{}-{}",
+                        self.id,
+                        if label { "label" } else { "tooltip" }
+                    ))
+                    .when(!self.text.trim().is_empty(), |tip| {
+                        tip.aria_label(self.text)
+                    })
                     .when(!label, |tip| {
                         tip.track_focus(&surface)
                             .key_context("MaterialTooltipContent")
@@ -399,5 +466,67 @@ impl RenderOnce for Tooltip {
         };
         root = root.child(deferred(overlay).with_priority(ZLayer::TOOLTIP.priority()));
         root
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use std::cell::Cell;
+
+    use gpui::{AppContext as _, Context, Render, TestAppContext, WindowOptions};
+    use gpui_material_foundation::{MaterialRoot, test::TestAppContextExt as _};
+    use gpui_material_theme::MaterialTheme;
+
+    use super::*;
+    use crate::TooltipState;
+
+    #[gpui::test]
+    fn persistent_tooltip_toggle_shows_and_honors_dismiss_request(cx: &mut TestAppContext) {
+        struct Empty;
+        impl Render for Empty {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty));
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            let interaction = cx.new(|cx| Interaction::new(window, cx));
+            let state = cx.new(|_| TooltipState::new());
+
+            // Without on_dismiss_request, Expand opens and Collapse dismisses directly.
+            let direct_dismiss = Dismiss {
+                transient: interaction.clone(),
+                persistent: Some(state.clone()),
+                request: None,
+            };
+            toggle_persistent_tooltip(false, &state, &direct_dismiss, window, cx);
+            assert!(state.read(cx).is_visible());
+            toggle_persistent_tooltip(true, &state, &direct_dismiss, window, cx);
+            assert!(!state.read(cx).is_visible());
+
+            // With on_dismiss_request, Collapse delegates to the caller callback.
+            let dismiss_calls = Rc::new(Cell::new(0));
+            let calls = dismiss_calls.clone();
+            let guarded_dismiss = Dismiss {
+                transient: interaction,
+                persistent: Some(state.clone()),
+                request: Some(Rc::new(move |_, _| {
+                    calls.set(calls.get() + 1);
+                })),
+            };
+            toggle_persistent_tooltip(false, &state, &guarded_dismiss, window, cx);
+            assert!(state.read(cx).is_visible());
+            toggle_persistent_tooltip(true, &state, &guarded_dismiss, window, cx);
+            assert_eq!(dismiss_calls.get(), 1);
+            assert!(
+                state.read(cx).is_visible(),
+                "caller veto keeps persistent tooltip open"
+            );
+        })
+        .unwrap();
     }
 }

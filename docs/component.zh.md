@@ -127,7 +127,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ### 卡片
 
-通过 `Card::new(id).variant(CardVariant::Elevated)`、`Filled` 或 `Outlined`（或变体快捷构造器 `Card::elevated(id)`、`Card::filled(id)` 和 `Card::outlined(id)`）选择当前 Material 变体。静态卡片将内容分组（`Role::Group`）而不占用键盘焦点，支持通过 `.accessible_label(label)` 命名该分组。使用 `.on_activate(callback)` 可添加卡片操作及键盘焦点（可通过 `.accessible_label(label)` 提供无障碍名称），子控件仍各自处理操作。`.disabled(true)` 禁用卡片操作，并为卡片和继承内容提供禁用颜色。
+通过 `Card::new(id).variant(CardVariant::Elevated)`、`Filled` 或 `Outlined`（或变体快捷构造器 `Card::elevated(id)`、`Card::filled(id)` 和 `Card::outlined(id)`）选择当前 Material 变体。静态卡片将内容分组（`Role::Group`）而不占用键盘焦点，支持通过 `.accessible_label(label)` 命名该分组（空白字符串将被忽略）。使用 `.on_activate(callback)` 可添加卡片操作及键盘焦点（可通过 `.accessible_label(label)` 提供无障碍名称），静态与可操作卡片均将其元素 ID 暴露为无障碍 ID（`AutomationId`），子控件仍各自处理操作。`.disabled(true)` 禁用卡片操作，并为卡片和继承内容提供禁用颜色。
 
 使用 `.shape(CornerShape)` 设置容器、描边、阴影和交互反馈的形状；子内容按卡片圆角裁剪并随窗口书写方向调整。可通过 `.content_padding(LogicalEdges)`（默认 16 dp）与 `.gap(Pixels)`（默认 8 dp）自定义内部留白与子项间距。通过 `.border(ControlBorder { width, color })` 自定义描边，宽度为零时移除描边。`.colors(CardColors)` 独立覆盖启用和禁用时的容器色与内容色。`.elevations(ControlElevations)` 独立覆盖静止、按下、聚焦、悬停、拖动和禁用时的阴影高度。未指定的值沿用变体默认值，包括 Medium 圆角、Outlined 描边以及 Outlined 悬停时的平坦外观。禁用高度优先，其次依次为拖动、按下、键盘聚焦、悬停和静止。
 
@@ -137,7 +137,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 使用 `List::new(id).item(row)` 或 `.items(rows)` 创建 Standard 列表，或用 `.variant(ListVariant::Segmented)` 设置分组圆角和 2 像素行间距，支持在 `Role::List` 容器上通过 `.accessible_label(label)` 设置无障碍名称。为每个 `ListItem::new(id, label)` 提供稳定的 ID 和无障碍名称。`.content(element)`、`.overline_content(element)` 和 `.supporting_content(element)` 接收任意元素。行操作的无障碍名称仍来自标签。`.overline(text)` 和 `.supporting(text)` 使用 Material 字体样式，辅助文本会换行。`.leading(element)` 和 `.trailing(element)` 随窗口书写方向排列。内嵌控件独立接收焦点和激活。
 
-用 `.on_activate(...)` 设置行操作。`.selected(bool)` 在统一的具名行无障碍节点上控制选中样式和语义。`.checked(bool).on_checked_change(...)` 独立提供勾选值和请求反转值的回调。具备勾选值的行提供复选框角色。`.expanded_content(expanded, element).on_expanded_change(...)` 提供展开状态，通过激活该行请求切换。展开内容渲染在行下方，可包含独立操作的控件。各状态更新由应用负责。列表的游标式 Tab 停靠点可用上下方向键以及 `Home` / `End` 在启用的行操作间移动。`.track_focus(&focus)` 与 `.tab_stop(bool)` 允许虚拟列表或调用方提供自定义 `FocusHandle` 和漫游 Tab 停靠点，`List` 与 `ListSection` 均会保留调用方提供的句柄。
+用 `.on_activate(...)` 设置行操作。`.selected(bool)` 在统一的具名行无障碍节点上控制选中样式和语义。`.checked(bool).on_checked_change(...)` 独立提供勾选值和请求反转值的回调。具备勾选值的行提供复选框角色。`.expanded_content(expanded, element).on_expanded_change(...)` 提供展开状态（暴露 `aria_expanded`、`AccessibleAction::Expand`/`Collapse` 及按项隔离的展开焦点作用域），通过激活该行请求切换（省略 `on_expanded_change` 时回退到主激活回调）。展开内容渲染在行下方，可包含独立操作的控件。各状态更新由应用负责。列表的游标式 Tab 停靠点可用上下方向键以及 `Home` / `End` 在启用的行操作间移动。`.track_focus(&focus)` 与 `.tab_stop(bool)` 允许虚拟列表或调用方提供自定义 `FocusHandle` 和漫游 Tab 停靠点，`List` 与 `ListSection` 均会保留调用方提供的句柄。
 
 用 `.on_long_press(label, callback)` 设置具名次要操作。在行的前置、主体或尾部任意区域按住指针、桌面端右键点击（`MouseButton::Right`）、`Shift+F10`、`contextmenu` 键或平台支持的无障碍上下文操作均可触发。提前松开、开始拖动或中断输入都会取消长按。`.long_press_button(id)` 在逻辑尾部添加使用相同名称和回调的可见按钮，适用于缺少次要上下文操作的平台。长按完成后会消费对应的行点击。
 
@@ -155,7 +155,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 `SliderTile::new(id, label, &state)` 将 `ListItem` 行头（支持 `.overline`、`.leading`、`.supporting` 及尾侧通过 `.format_value(...)` 实时格式化的当前值）与绑定到调用方 `Entity<SliderState>` 的内嵌 `Slider` 组合（需要 `settings-tiles`）。支持 `.disabled(bool)`、`.variant(ListVariant)`、`.colors(ListItemColors)`、`.track_focus(&focus)`、`.interaction_source(&source)` 与 `.slider(|slider| ...)` 配置闭包，无需重复暴露全部滑块方法。
 
-`ChoiceTile::new(id, label, options, selected)` 将 `ListItem` 与由 `ChoiceOption` 构成的锚定 Material `Menu` 组合（需要 `settings-tiles`）。行尾显示当前选中项的标签（或 `.placeholder(...)`）与下拉箭头，并通过行的无障碍描述向辅助技术暴露该当前值；菜单中以勾选标记标识当前选项，选中后通过 `.on_select(...)` 报告选项 ID 并在关闭时恢复焦点。可传入外部 `.menu_state(&state)`（`Entity<DialogState>`）进行受控管理，或由组件保留内部的键控 `DialogState`，并支持 `.track_focus(&focus)` 与 `.interaction_source(&source)`。
+`ChoiceTile::new(id, label, options, selected)` 将 `ListItem` 与由 `ChoiceOption` 构成的锚定 Material `Menu` 组合（需要 `settings-tiles`）。行尾显示当前选中项的标签（或 `.placeholder(...)`）与下拉箭头，并通过行的无障碍描述、`aria_expanded` 以及触发行上的 `AccessibleAction::Expand`/`Collapse` 向辅助技术暴露该当前值与展开能力；菜单中以勾选标记标识当前选项，选中后通过 `.on_select(...)` 报告选项 ID 并在关闭时恢复焦点。可传入外部 `.menu_state(&state)`（`Entity<DialogState>`）进行受控管理，或由组件保留内部的键控 `DialogState`，并支持 `.track_focus(&focus)` 与 `.interaction_source(&source)`。
 
 `ListSection::new(id)`（或 `ListSection::segmented(id)`，需要 `surfaces` 或 `settings-tiles`）在可选的 `.title(...)` 分组标题（`LabelMedium` 与逻辑水平缩进）下通过 `.item(...)` / `.items(...)`（`ListSectionItem`）混排任意 `ListItem`、`SwitchTile`、`CheckboxTile`、`RadioTile`、`SliderTile` 和 `ChoiceTile`。在 `ListVariant::Segmented` 模式下应用 Material 3 Expressive 分组圆角几何（首项 `[16, 16, 4, 4]`、中间项 `[4, 4, 4, 4]`、末项 `[4, 4, 16, 16]`、单项 `[16, 16, 16, 16]` 及 2 dp 间距），并在交互行之间接入统一的纵向漫游焦点（`Up`/`Down`/`Home`/`End`，跳过禁用行，并保留调用方提供的 `.track_focus(...)` 句柄），同时保留 `SliderTile` 内嵌滑块的原生键盘调节。
 
@@ -296,7 +296,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ### 提示
 
-`Tooltip::plain`（或后缀形式的 `MaterialElementExt::tooltip(id, text)`）和 `Tooltip::rich` 在指针悬停后显示（默认 500 ms 延迟显示、200 ms 延迟隐藏，可通过 `.show_delay(Duration)` 与 `.hide_delay(Duration)` 覆盖），也可通过 `.track_focus(&focus)` 在触发控件获得键盘焦点时显示。对于持久富内容提示，用 `cx.new(|_| TooltipState::new())` 创建 `Entity<TooltipState>`，再调用 `.persistent(&state)`。点击或用键盘激活触发控件可以显示提示，调用方也可执行 `state.show(cx)`。触发按钮负责自己的无障碍 Invoke 操作，在其 `on_activate` 回调中执行 `state.update(cx, |state, cx| state.show(cx))` 即可让该操作显示提示。指针离开后，持久提示仍保持显示。调用 `state.dismiss(cx)` 可主动关闭，`is_visible()` 返回已请求的显示状态。
+`Tooltip::plain`（或后缀形式的 `MaterialElementExt::tooltip(id, text)`）和 `Tooltip::rich` 在指针悬停后显示（默认 500 ms 延迟显示、200 ms 延迟隐藏，可通过 `.show_delay(Duration)` 与 `.hide_delay(Duration)` 覆盖），也可通过 `.track_focus(&focus)` 在触发控件获得键盘焦点时显示。临时提示省略外层 `Role::Group` 包装器，避免为触发控件生成重复的无障碍容器。对于持久富内容提示，用 `cx.new(|_| TooltipState::new())` 创建 `Entity<TooltipState>`，再调用 `.persistent(&state)`；其触发包装器暴露带作用域的 `<id>-trigger` `Role::Group` 容器、`aria_expanded`、可切换开关的 `AccessibleAction::Click` 以及 `AccessibleAction::Expand`/`Collapse`（收起时遵循 `.on_dismiss_request(...)`）。点击或用键盘激活触发控件可以显示提示，调用方也可执行 `state.show(cx)`。触发按钮负责自己的无障碍 Invoke 操作，在其 `on_activate` 回调中执行 `state.update(cx, |state, cx| state.show(cx))` 即可让该操作显示提示。指针离开后，持久提示仍保持显示。调用 `state.dismiss(cx)` 可主动关闭，`is_visible()` 返回已请求的显示状态。
 
 `.enable_user_input(false)` 将激活操作交给调用方。当任意子级 Material 菜单或弹出层（`Menu`、`SplitButton`、`ExposedDropdown`、停靠式 `DatePicker`、`SearchBar`、`ColorPicker` 或 `FabMenu`）处于展开状态时，临时提示会自动立即关闭并保持抑制；自定义弹出层也可在展开时调用 `gpui_material::foundation::suppress_ancestor_tooltips(window, cx)` 复用同一祖先抑制机制。焦点位于触发控件或提示内容时，可以按 Escape 关闭。点击持久提示外部也会关闭它。使用 `.on_dismiss_request(callback)` 时，持久提示的调用方通过 `dismiss(cx)` 接受关闭请求。临时提示在按 Escape 时关闭，并通过同一回调报告请求。`.focus_target(&focus)` 允许用 Tab 从触发控件进入调用方提供的控件。`.focusable(true)` 会在打开时将焦点移入提示，默认保留焦点。关闭时若焦点位于提示内，则返回触发控件或原来拥有焦点的控件。
 
@@ -322,7 +322,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 每个对话框创建一个 `Entity<DialogState>`。调用 `open(window, cx)` 与 `close(window, cx)` 控制窗口内对话框。用 `Dialog::new(id, &state, title)` 创建采用 Material 默认布局的对话框，或用 `Dialog::alert(id, &state, title, description)` 快速创建带说明文本且隐藏默认取消按钮的基础提示对话框。`DialogVariant::FullScreen` 在内容宽度小于 600 逻辑像素时填满窗口内容区，在较宽窗口中采用基本布局。Tab 和 Shift+Tab 在模态范围内切换焦点。在同一窗口中嵌套时，为内层对话框设置更高的 `.layer(index)`，并从当前对话框内打开它。如果关闭时焦点仍在对话框内，则恢复此前的焦点。
 
-用 `.icon(element)`、`.title_content(element)`、`.description(text)` 和 `.body(element)` 构造图标、标题、辅助文字和正文。构造器的标题用于无障碍名称。用 `.show_title(false)` 隐藏可见标题。`.confirm(label, validate)` 提供默认确认操作，也能在焦点位于对话框容器时用 Enter 触发；校验返回 false 时，对话框保持打开。`.on_confirm(label, action)` 是无需校验的快捷方法，执行 `action` 后总是关闭对话框；`.confirm_tone(SemanticTone)` 为基本和全屏布局中的默认确认按钮应用语义色调；`.confirm_disabled(bool)` 与 `.confirm_loading(bool)` 可禁用默认确认按钮或显示内嵌加载指示，同时抑制 Enter 确认。`DialogState::focus_handle()` 与 `DialogState::scroll_handle()` 暴露保留的容器焦点句柄与正文滚动句柄。`.confirm_content(|confirm| ...)` 与 `.dismiss_content(|dismiss| ...)` 分别构造确认和取消控件。使用 `Button` 等控件，将指针、键盘及辅助技术的激活操作连接到传入的 `DialogAction::activate(window, cx)`。自定义确认控件可复用同一校验函数，并自行处理快捷键。`.show_cancel(false)` 省略默认的取消按钮或紧凑布局中的关闭图标。
+用 `.icon(element)`、`.title_content(element)`、`.description(text)` 和 `.body(element)` 构造图标、标题、辅助文字和正文。构造器的非空标题用于无障碍名称，且对话框容器与默认确认/取消按钮均暴露带作用域的无障碍 ID（`<id>`、`<id>-confirm`、`<id>-cancel`）。用 `.show_title(false)` 隐藏可见标题。`.confirm(label, validate)` 提供默认确认操作，也能在焦点位于对话框容器时用 Enter 触发；校验返回 false 时，对话框保持打开。`.on_confirm(label, action)` 是无需校验的快捷方法，执行 `action` 后总是关闭对话框；`.confirm_tone(SemanticTone)` 为基本和全屏布局中的默认确认按钮应用语义色调；`.confirm_disabled(bool)` 与 `.confirm_loading(bool)` 可禁用默认确认按钮或显示内嵌加载指示，同时抑制 Enter 确认。`DialogState::focus_handle()` 与 `DialogState::scroll_handle()` 暴露保留的容器焦点句柄与正文滚动句柄。`.confirm_content(|confirm| ...)` 与 `.dismiss_content(|dismiss| ...)` 分别构造确认和取消控件。使用 `Button` 等控件，将指针、键盘及辅助技术的激活操作连接到传入的 `DialogAction::activate(window, cx)`。自定义确认控件可复用同一校验函数，并自行处理快捷键。`.show_cancel(false)` 省略默认的取消按钮或紧凑布局中的关闭图标。
 
 用 `Dialog::unstructured(id, &state, accessible_name).body(element)` 自定义对话框结构。外壳提供焦点范围、无障碍名称、受限视口与关闭策略。调用方指定内边距、滚动、标题、操作和表面。`.body_content(|confirm, dismiss| ...)` 将两个激活句柄传给自定义内容。`.width(pixels)` 设置居中对话框的最大宽度，并受可用空间限制。用 `.shape`、`.colors(DialogColors)`、`.tonal_elevation` 和 `.shadow_elevation` 配置表面及插槽样式。用 `.scrim_color` 和 `.scrim_opacity` 自定义窗口内遮罩。使用 `.viewport_insets(LogicalEdges)`（或 `.scrim_top_inset(Pixels)`）可让模态遮罩与对话框避开自定义 `TitleBar` 等客户端窗口装饰区。透明遮罩仍拦截该内缩视口内指向对话框后方的指针输入。
 
@@ -340,7 +340,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 用 `.extent(height)` 设置完全展开的高度，用 `.peek_height(height)` 设置部分展开的可见高度。标准面板默认露出 56 逻辑像素。模态面板默认将部分展开高度限制在视口的一半以内。默认宽度上限为 640 逻辑像素，可用 `.max_width(width)` 调整。通过 `.content_insets(LogicalEdges)` 为可滚动的面板正文添加逻辑内边距。形状、颜色、遮罩和海拔沿用 Sheet 的构建方法。
 
-具名调整手柄支持指针拖动，也可由键盘或辅助技术激活，循环切换可用停靠点。上键和下键在停靠点之间移动，Home 和 End 选择最低或最高的可用位置。用 `.handle_label(label)` 指定无障碍名称，用 `.handle_content(element)` 替换手柄装饰，或用 `.show_handle(false)` 改用文本操作。`.drag_enabled(false)` 保留显式调整操作。`.drag_thresholds(BottomSheetThresholds)` 配置位置阈值和释放速度阈值，默认为 56 逻辑像素和每秒 125 逻辑像素。拖拽中按 Escape、失去指针捕获或窗口调整大小时，面板回到可用的停靠点。正文滚动与手柄拖动相互独立。
+具名调整手柄支持指针拖动，也可由键盘或辅助技术激活，循环切换可用停靠点。上键和下键在停靠点之间移动，Home 和 End 选择最低或最高的可用位置。用 `.handle_label(label)` 指定无障碍名称（默认取自 `MaterialStrings::resize_bottom_sheet`），用 `.handle_content(element)` 替换手柄装饰，或用 `.show_handle(false)` 使用该本地化名称作为可见文本操作。可展开底部面板的拖动手柄与标题栏展开/收起按钮均暴露 `aria_expanded`、点击与键盘激活、`AccessibleAction::Expand`/`Collapse` 以及带作用域的无障碍 ID（`<id>-resize`、`<id>-drag-handle`、`<id>-expand`、`<id>-close`）。`.drag_enabled(false)` 保留显式调整操作。`.drag_thresholds(BottomSheetThresholds)` 配置位置阈值和释放速度阈值，默认为 56 逻辑像素和每秒 125 逻辑像素。拖拽中按 Escape、失去指针捕获或窗口调整大小时，面板回到可用的停靠点。正文滚动与手柄拖动相互独立。
 
 ### 侧边栏
 
@@ -348,7 +348,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 用 `.placement(SheetPlacement::Detached)` 使侧边栏与窗口或布局区域的边缘留出间距。分离布局默认使用 16 逻辑像素的边距，可用 `.margins(LogicalEdges)` 覆盖。停靠布局贴合边缘。`.extent(width)` 设置侧边栏的宽度，默认上限为 400 逻辑像素（可通过 `.max_width(width)` 调整），并受可用空间限制。默认宽度为 320 逻辑像素。用 `.edge_divider(true)` 分隔停靠的标准侧边栏与相邻主内容。
 
-用 `.header_content(element)` 替换可见标题，或在底部面板与侧边栏上用 `.show_header(false)` 省略可见标题行；构造器中的名称继续用于无障碍。`.back(label, callback)` 提供具名的返回按钮，`.back_content(element)` 接收调用方自定义的控件。返回操作默认保留侧边栏，由回调决定是否关闭。模态侧边栏带有关闭操作，可用 `.close_label(label)` 设置名称，或用 `.show_close(false)` 隐藏。用 `.close_content(|close| ...)` 构建自定义具名控件，并在激活时调用 `close.activate(window, cx)`。标准侧边栏可通过 `.on_closed` 启用默认关闭按钮，由调用方移除侧边栏。用 `.footer(element)` 在滚动正文下添加固定操作区，用 `.footer_divider(true)` 将其与正文分开。
+用 `.header_content(element)` 替换可见标题，或在底部面板与侧边栏上用 `.show_header(false)` 省略可见标题行；构造器中的非空名称继续用于无障碍，且面板以自身元素 ID 作为无障碍 ID。`.back(label, callback)` 提供具名的返回按钮，`.back_content(element)` 接收调用方自定义的控件。返回操作默认保留侧边栏，由回调决定是否关闭。模态侧边栏带有关闭操作，可用 `.close_label(label)` 设置名称，或用 `.show_close(false)` 隐藏。用 `.close_content(|close| ...)` 构建自定义具名控件，并在激活时调用 `close.activate(window, cx)`。标准侧边栏可通过 `.on_closed` 启用默认关闭按钮，由调用方移除侧边栏。用 `.footer(element)` 在滚动正文下添加固定操作区，用 `.footer_divider(true)` 将其与正文分开。
 
 `.properties(DialogProperties)` 控制模态侧边栏是否响应 Escape 和外部点击。`.on_dismiss_request(|reason, window, cx| ...)` 可拒绝用户发起的关闭，包括关闭按钮。`.on_closed(|reason, window, cx| ...)` 对已接受的模态关闭只回调一次，也可接收标准侧边栏的关闭操作。原因包括 `Cancel`、`Escape` 或 `OutsideClick`。程序主动关闭模态侧边栏后，`DialogState::last_close_reason()` 返回 `Programmatic`。关闭时若焦点仍在模态范围内，则恢复此前的焦点。使用 `.viewport_insets(LogicalEdges)`（或 `.scrim_top_inset(Pixels)`）可将模态遮罩拦截与面板布局限定在客户端标题栏等装饰区之外的内缩视口内；遮罩即使透明或禁用外部点击关闭，也会拦截该视口内的背景指针和滚动输入，且模态表单以 `Role::Dialog` 及模态标记（`set_modal()`）暴露给辅助技术。
 
@@ -382,7 +382,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ### 自适应多窗格布局
 
-每个布局用 `AdaptivePaneState::new(PaneDestination::new(role))` 创建并保留一个 `Entity<AdaptivePaneState>`。自定义布局使用 `AdaptivePaneLayout::new(id, size, &state)`，典型顺序使用 `ListDetail::adaptive(...)` 和 `SupportingPane::adaptive(...)`。传入可用视口的逻辑尺寸，并为各窗格提供稳定 ID。用 `.pane(PaneRole, AdaptivePane)` 注册窗格，额外窗格使用 `Tertiary`。业务状态、焦点句柄和滚动句柄由调用方保留。现有 `ListDetail`、`SupportingPane` 和 `Feed` 构造器沿用原行为；`Feed` 暴露 `Role::List` 并支持 `.accessible_label(label)`，按 `WidthClass` 断点排布 1、2、3 或 4 列并在列数变更时保持 `ScrollHandle` 滚动锚点。
+每个布局用 `AdaptivePaneState::new(PaneDestination::new(role))` 创建并保留一个 `Entity<AdaptivePaneState>`。自定义布局使用 `AdaptivePaneLayout::new(id, size, &state)`，典型顺序使用 `ListDetail::adaptive(...)` 和 `SupportingPane::adaptive(...)`。传入可用视口的逻辑尺寸，并为各窗格提供稳定 ID。用 `.pane(PaneRole, AdaptivePane)` 注册窗格，额外窗格使用 `Tertiary`；每个可见 `AdaptivePane` 在其 `Role::Group` 容器上将窗格 ID 暴露为无障碍 ID，并支持通过 `.accessible_label(label)` 设置无障碍名称（忽略空白字符串）。业务状态、焦点句柄和滚动句柄由调用方保留。现有 `ListDetail`、`SupportingPane` 和 `Feed` 构造器沿用原行为；`Feed` 暴露 `Role::List` 并支持 `.accessible_label(label)`，按 `WidthClass` 断点排布 1、2、3 或 4 列并在列数变更时保持 `ScrollHandle` 滚动锚点。
 
 `PaneLayoutDirective::for_size(size)` 在紧凑和中等宽度下横向显示一个窗格，在展开宽度下最多显示两个，在大型宽度下最多显示三个。单列视口足够高时，还允许第二个纵向分区。用 `.directive(directive)` 指定横纵分区数上限、间距、默认首选宽高及逻辑宽度排除区间。`AdaptivePane` 可覆盖首选宽高、最小宽度和逻辑 `LogicalEdges` 边距。布局约束在可用视口内，RTL 下镜像逻辑排列，并将窗格内容裁剪到自身边界。
 
@@ -404,7 +404,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 通过 `.track_scroll(&handle)` 接入 GPUI 内容滚动句柄，或通过 `.scroll_state(&state)` 接入保留的 `Entity<AppBarScrollState>`。调用方也可用 `set_content_offset(offset, cx)` 设置内容离顶部的非负距离。接入滚动句柄时由句柄提供该距离。可从状态读取 `content_offset()`、`height_offset()`、`height_offset_limit()`、`collapsed_fraction()` 和 `overlapped_fraction()`。未指定策略时，Flexible 栏按内容离顶部的距离收起。用 `.scroll_behavior(AppBarScrollBehavior::Pinned)` 固定高度并按滚动切换容器色，`EnterAlways` 在滚动反向时立即展开，`ExitUntilCollapsed` 在内容回到顶部之前保持收起。内容区继续持有滚动及其输入。用 `.scroll_enabled(false)` 暂停滚动驱动的更新。用 `set_collapsed_fraction(fraction, cx)` 设置位置，或在滚动结束时调用 `settle(velocity, cx)`。正速度选择收起，负速度在策略允许时选择展开，零选择最近端点。`.scroll_motion(MotionSpec)` 覆盖归位动效，减少动效时即时归位。
 
-`AppBarRow::new(id, items)` 和 `AppBarColumn::new(id, items)` 水平或垂直排列操作，将放不下的项移入 Material 菜单。用 `AppBarItem::clickable(id, label, icon_factory)` 创建行内和溢出共用的命令，并通过 `.on_activate(...)` 和 `.disabled(bool)` 设置行为。通过 `AppBarItem::custom(id, inline, |menu| ...)` 提供自定义行内元素和对应的 `MenuItem`。为各项提供稳定的 ID。`.overflow_indicator(|menu| ...)` 可自定义内置键盘按钮的图形，用 `.overflow_label(label)` 设置按钮名称。`AppBarMenuState` 提供 `is_showing()`、`show(window, cx)` 和 `dismiss(window, cx)`。`.max_item_count(count)` 限制包括触发按钮在内的可见项数。横排在 RTL 中镜像，溢出操作在菜单打开后可访问。
+`AppBarRow::new(id, items)` 和 `AppBarColumn::new(id, items)` 水平或垂直排列操作，将放不下的项移入 Material 菜单。用 `AppBarItem::clickable(id, label, icon_factory)` 创建行内和溢出共用的命令，并通过 `.on_activate(...)` 和 `.disabled(bool)` 设置行为。通过 `AppBarItem::custom(id, inline, |menu| ...)` 提供自定义行内元素和对应的 `MenuItem`，其 `Role::Group` 包装器暴露带作用域的无障碍 ID（`<strip_id>-<item_id>-custom`），并支持通过 `.accessible_label(label)` 设置名称（忽略空白字符串）。为各项提供稳定的 ID。`.overflow_indicator(|menu| ...)` 可自定义内置键盘按钮的图形，用 `.overflow_label(label)` 设置按钮名称。`AppBarMenuState` 提供 `is_showing()`、`show(window, cx)` 和 `dismiss(window, cx)`。`.max_item_count(count)` 限制包括触发按钮在内的可见项数。横排在 RTL 中镜像，溢出操作在菜单打开后可访问。
 
 ### 标签页
 

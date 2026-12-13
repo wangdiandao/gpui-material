@@ -93,6 +93,12 @@ struct TargetWidth {
     full: bool,
 }
 
+#[derive(Clone, Default)]
+pub(crate) struct ActionA11y {
+    pub(crate) accessibility_id: Option<SharedString>,
+    pub(crate) aria_expanded: Option<bool>,
+}
+
 pub(crate) struct ActionControl {
     pub(crate) id: ElementId,
     pub(crate) label: SharedString,
@@ -149,9 +155,28 @@ impl ActionControl {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        self.render_layout_with_a11y(
+            scale,
+            layout,
+            ActionA11y::default(),
+            interaction_source,
+            window,
+            cx,
+        )
+    }
+
+    pub(crate) fn render_layout_with_a11y(
+        self,
+        scale: f32,
+        layout: ActionLayout,
+        a11y: ActionA11y,
+        interaction_source: Option<&Entity<InteractionSource>>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let tracker =
             interaction_source.map(|source| InteractionSource::track(source, &self.id, window, cx));
-        self.render_with_tracker(scale, layout, tracker, window, cx)
+        self.render_with_tracker_a11y(scale, layout, a11y, tracker, window, cx)
     }
 
     pub(crate) fn interaction_snapshot(
@@ -172,6 +197,18 @@ impl ActionControl {
         self,
         scale: f32,
         layout: ActionLayout,
+        tracker: Option<InteractionTracker>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        self.render_with_tracker_a11y(scale, layout, ActionA11y::default(), tracker, window, cx)
+    }
+
+    fn render_with_tracker_a11y(
+        self,
+        scale: f32,
+        layout: ActionLayout,
+        a11y: ActionA11y,
         tracker: Option<InteractionTracker>,
         window: &mut Window,
         cx: &mut App,
@@ -269,6 +306,7 @@ impl ActionControl {
             self.disabled,
             focus,
             layout,
+            a11y,
             self.action,
             content,
             feedback,
@@ -326,6 +364,7 @@ fn render_action_control(
     disabled: bool,
     focus: FocusHandle,
     layout: ActionLayout,
+    a11y: ActionA11y,
     action: Action,
     content: impl IntoElement,
     feedback: Rc<RefCell<FeedbackState>>,
@@ -343,13 +382,26 @@ fn render_action_control(
                 .tab_stop(layout.tab_stop)
                 .disabled(disabled)
                 .accessibility_label(label)
+                .when_some(a11y.accessibility_id, |control, a11y_id| {
+                    control.accessibility_id(a11y_id)
+                })
+                .when_some(a11y.aria_expanded, |control, expanded| {
+                    control.aria_expanded(expanded)
+                })
                 .when(layout.loading, |control| {
                     control.a11y_synthetic_children(|tree| {
                         tree.parent_node().set_busy();
                     })
                 });
-            let control =
-                attach_invoke_handlers(control, on_activate, interactive, &feedback, window, cx);
+            let control = attach_invoke_handlers(
+                control,
+                on_activate,
+                a11y.aria_expanded,
+                interactive,
+                &feedback,
+                window,
+                cx,
+            );
             decorate(
                 control,
                 content,
@@ -375,6 +427,7 @@ fn render_action_control(
                 disabled,
                 &focus,
                 layout,
+                a11y,
                 on_activate,
                 interactive,
                 &feedback,
@@ -401,6 +454,9 @@ fn render_action_control(
                 .pressed(selected)
                 .disabled(disabled)
                 .accessibility_label(label)
+                .when_some(a11y.accessibility_id, |control, a11y_id| {
+                    control.accessibility_id(a11y_id)
+                })
                 .when(layout.loading, |control| {
                     control.a11y_synthetic_children(|tree| {
                         tree.parent_node().set_busy();
@@ -460,6 +516,7 @@ fn build_select_button(
     disabled: bool,
     focus: &FocusHandle,
     layout: ActionLayout,
+    a11y: ActionA11y,
     on_activate: Option<InvokeAction>,
     interactive: bool,
     feedback: &Rc<RefCell<FeedbackState>>,
@@ -473,6 +530,12 @@ fn build_select_button(
         .selected(selected)
         .disabled(disabled)
         .accessibility_label(label)
+        .when_some(a11y.accessibility_id, |control, a11y_id| {
+            control.accessibility_id(a11y_id)
+        })
+        .when_some(a11y.aria_expanded, |control, expanded| {
+            control.aria_expanded(expanded)
+        })
         .when(role == Role::Tab, |control| control.aria_selected(selected))
         .when(role != Role::Tab, |control| {
             control.aria_toggled(if selected {
@@ -491,12 +554,21 @@ fn build_select_button(
                 tree.parent_node().set_busy();
             })
         });
-    attach_invoke_handlers(control, on_activate, interactive, feedback, window, cx)
+    attach_invoke_handlers(
+        control,
+        on_activate,
+        a11y.aria_expanded,
+        interactive,
+        feedback,
+        window,
+        cx,
+    )
 }
 
 fn attach_invoke_handlers(
     control: Button,
     on_activate: Option<InvokeAction>,
+    aria_expanded: Option<bool>,
     interactive: bool,
     feedback: &Rc<RefCell<FeedbackState>>,
     window: &Window,
@@ -512,12 +584,28 @@ fn attach_invoke_handlers(
             ));
             let click_feedback = feedback.clone();
             let semantic_feedback = feedback.clone();
+            let expand_feedback = feedback.clone();
             let invoke = on_activate.clone();
+            let expand_invoke = on_activate.clone();
             control
                 .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                     if !semantic_feedback.borrow().is_dragged() {
                         invoke(window, cx);
                     }
+                })
+                .when_some(aria_expanded, |control, expanded| {
+                    control.on_a11y_action(
+                        if expanded {
+                            AccessibleAction::Collapse
+                        } else {
+                            AccessibleAction::Expand
+                        },
+                        move |_, window, cx| {
+                            if !expand_feedback.borrow().is_dragged() {
+                                expand_invoke(window, cx);
+                            }
+                        },
+                    )
                 })
                 .when(!semantic_only, |control| {
                     control.on_click(move |event, window, cx| {
@@ -660,6 +748,7 @@ mod tests {
                                 false,
                                 &focus,
                                 ActionLayout::default(),
+                                ActionA11y::default(),
                                 None,
                                 true,
                                 &feedback,
@@ -679,6 +768,7 @@ mod tests {
                                 false,
                                 &focus,
                                 ActionLayout::default(),
+                                ActionA11y::default(),
                                 Some(InvokeAction::Full(Rc::new(|_, _| {}))),
                                 true,
                                 &feedback,
@@ -698,6 +788,7 @@ mod tests {
                                 true,
                                 &focus,
                                 ActionLayout::default(),
+                                ActionA11y::default(),
                                 Some(InvokeAction::Full(Rc::new(|_, _| {}))),
                                 false,
                                 &feedback,
@@ -717,6 +808,7 @@ mod tests {
                                 false,
                                 &focus,
                                 ActionLayout::default(),
+                                ActionA11y::default(),
                                 None,
                                 true,
                                 &feedback,
@@ -736,6 +828,7 @@ mod tests {
                                 false,
                                 &focus,
                                 ActionLayout::default(),
+                                ActionA11y::default(),
                                 Some(InvokeAction::Full(Rc::new(|_, _| {}))),
                                 true,
                                 &feedback,
@@ -813,5 +906,105 @@ mod tests {
         assert_eq!(tab_unselected.position_in_set(), Some(2));
         assert_eq!(tab_unselected.size_of_set(), Some(2));
         assert!(tab_unselected.supports_action(accesskit::Action::Click));
+    }
+
+    #[gpui::test]
+    fn action_a11y_forwards_scoped_accessibility_id_and_expand_collapse_actions(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::sync::{Arc, Mutex};
+
+        use gpui::{
+            AppContext as _, Context, Element as _, Render, RenderOnce as _, WindowOptions,
+            accesskit, canvas,
+        };
+        use gpui_material_foundation::{MaterialRoot, test::TestAppContextExt as _};
+        use gpui_material_theme::MaterialTheme;
+
+        type Captured = Arc<Mutex<Option<(accesskit::Node, accesskit::Node)>>>;
+
+        struct Probe {
+            captured: Captured,
+        }
+
+        impl Render for Probe {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let captured = self.captured.clone();
+                canvas(
+                    move |_, window, cx| {
+                        let feedback = Rc::new(RefCell::new(FeedbackState::default()));
+                        let focus = cx.focus_handle();
+                        let inspect = |button: Button, window: &mut Window, cx: &mut App| {
+                            let rendered = button.render(window, cx).into_element();
+                            let role = rendered.a11y_role().unwrap_or(Role::Unknown);
+                            let mut node = accesskit::Node::new(role);
+                            rendered.write_a11y_info(&mut node);
+                            node
+                        };
+                        let collapsed = inspect(
+                            attach_invoke_handlers(
+                                Button::new("expand")
+                                    .track_focus(&focus)
+                                    .accessibility_label("Expand")
+                                    .accessibility_id("sheet-a-expand")
+                                    .aria_expanded(false),
+                                Some(InvokeAction::Full(Rc::new(|_, _| {}))),
+                                Some(false),
+                                true,
+                                &feedback,
+                                window,
+                                cx,
+                            ),
+                            window,
+                            cx,
+                        );
+                        let expanded = inspect(
+                            attach_invoke_handlers(
+                                Button::new("expand")
+                                    .track_focus(&focus)
+                                    .accessibility_label("Collapse")
+                                    .accessibility_id("sheet-b-expand")
+                                    .aria_expanded(true),
+                                Some(InvokeAction::Full(Rc::new(|_, _| {}))),
+                                Some(true),
+                                true,
+                                &feedback,
+                                window,
+                                cx,
+                            ),
+                            window,
+                            cx,
+                        );
+                        *captured.lock().unwrap() = Some((collapsed, expanded));
+                    },
+                    |_, _, _, _| {},
+                )
+            }
+        }
+
+        let captured: Captured = Arc::new(Mutex::new(None));
+        let result = captured.clone();
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| Probe { captured })
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+
+        let (collapsed, expanded) = result.lock().unwrap().take().unwrap();
+        assert_eq!(collapsed.author_id(), Some("sheet-a-expand"));
+        assert_eq!(collapsed.is_expanded(), Some(false));
+        assert!(collapsed.supports_action(accesskit::Action::Click));
+        assert!(collapsed.supports_action(accesskit::Action::Expand));
+        assert!(!collapsed.supports_action(accesskit::Action::Collapse));
+
+        assert_eq!(expanded.author_id(), Some("sheet-b-expand"));
+        assert_eq!(expanded.is_expanded(), Some(true));
+        assert!(expanded.supports_action(accesskit::Action::Click));
+        assert!(expanded.supports_action(accesskit::Action::Collapse));
+        assert!(!expanded.supports_action(accesskit::Action::Expand));
+        assert_ne!(collapsed.author_id(), expanded.author_id());
     }
 }

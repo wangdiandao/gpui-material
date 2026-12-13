@@ -10,17 +10,18 @@ use gpui_base::{
     Button as BaseButton, Pagination as BasePagination, PaginationItem as BasePaginationItem,
     PaginationState as BasePaginationState, TestSupportExt,
 };
-use gpui_material_components::{ControlSize, Icon, IconButton, IconName, Text};
+use gpui_material_components::{Icon, IconName, Text};
 use gpui_material_foundation::{
     FocusRingPlacement, ThemeScope, animate_with_status, color,
-    control_feedback::{activate_feedback, feedback_target},
-    current_material_strings, current_material_theme, move_roving_focus,
+    control_feedback::{
+        activate_feedback, feedback_overlay, feedback_target, keyed_focus_in_scope, ripple_state,
+    },
+    current_material_strings, current_material_theme_rc, move_roving_focus,
 };
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, Direction, MotionKind, MotionSpec, MotionSpeed, TypeRole,
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY,
+    Direction, MotionKind, MotionSpec, MotionSpeed, TypeRole,
 };
-
-use super::{feedback_overlay, keyed_feedback, keyed_focus};
 
 type PageChangeHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 type PageLabelFormatter = Rc<dyn Fn(usize, bool) -> SharedString>;
@@ -53,10 +54,13 @@ pub struct Pagination {
     current_page: usize,
     total_pages: usize,
     visible_pages: usize,
+    show_first_last: bool,
     disabled: bool,
     accessible_label: Option<SharedString>,
+    first_label: Option<SharedString>,
     previous_label: Option<SharedString>,
     next_label: Option<SharedString>,
+    last_label: Option<SharedString>,
     page_label: Option<PageLabelFormatter>,
     shape: Option<CornerShape>,
     colors: PaginationColors,
@@ -72,10 +76,13 @@ impl Pagination {
             current_page,
             total_pages,
             visible_pages: 5,
+            show_first_last: false,
             disabled: false,
             accessible_label: None,
+            first_label: None,
             previous_label: None,
             next_label: None,
+            last_label: None,
             page_label: None,
             shape: None,
             colors: PaginationColors::default(),
@@ -89,7 +96,14 @@ impl Pagination {
         self
     }
 
-    /// Disables previous/next buttons and all page pills.
+    /// Shows or hides optional first-page and last-page jump buttons at the bar's ends
+    /// (defaults to `false`).
+    pub fn show_first_last(mut self, show: bool) -> Self {
+        self.show_first_last = show;
+        self
+    }
+
+    /// Disables previous/next/first/last buttons and all page pills.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -99,6 +113,13 @@ impl Pagination {
     /// [`gpui_material_theme::MaterialStrings::pagination`], `"Pagination"`).
     pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessible_label = Some(label.into());
+        self
+    }
+
+    /// Overrides the accessible name of the optional first-page button when
+    /// [`Self::show_first_last`] is enabled.
+    pub fn first_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.first_label = Some(label.into());
         self
     }
 
@@ -113,6 +134,13 @@ impl Pagination {
     /// [`gpui_material_theme::MaterialStrings::next_page`], `"Next page"`).
     pub fn next_label(mut self, label: impl Into<SharedString>) -> Self {
         self.next_label = Some(label.into());
+        self
+    }
+
+    /// Overrides the accessible name of the optional last-page button when
+    /// [`Self::show_first_last`] is enabled.
+    pub fn last_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.last_label = Some(label.into());
         self
     }
 
@@ -162,7 +190,7 @@ struct PaginationIndicatorState {
 
 impl RenderOnce for Pagination {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let rtl = direction == Direction::Rtl;
         let density = theme.layout.density;
@@ -176,7 +204,7 @@ impl RenderOnce for Pagination {
         let disabled_fg = self
             .colors
             .disabled_content
-            .unwrap_or_else(|| on_surface.opacity(0.38));
+            .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTENT_OPACITY));
 
         let active_bg = self.colors.active_container.unwrap_or(primary_container);
         let active_fg = self.colors.active_content.unwrap_or(on_primary_container);
@@ -185,7 +213,7 @@ impl RenderOnce for Pagination {
         let pill_shape = self.shape.unwrap_or_else(|| CornerRole::Full.shape());
         let pill_size = px(density.visual_size(36.0).max(32.0));
         let indicator_color = if self.disabled {
-            on_surface.opacity(0.12)
+            on_surface.opacity(DISABLED_CONTAINER_OPACITY)
         } else {
             active_bg
         };
@@ -218,74 +246,239 @@ impl RenderOnce for Pagination {
         }
 
         let current_page = base_state.current_page();
+        let total_pages = base_state.total_pages();
         let prev_target = base_state.previous_page();
         let next_target = base_state.next_page();
+        let first_target = (self.show_first_last && prev_target.is_some()).then_some(1);
+        let last_target = (self.show_first_last && next_target.is_some()).then_some(total_pages);
         let items = resolved_items(&base_state);
 
         let strings = current_material_strings(window, cx);
         let nav_label = self
             .accessible_label
             .unwrap_or_else(|| SharedString::from(strings.pagination.clone()));
+        let first_label = self
+            .first_label
+            .unwrap_or_else(|| SharedString::from(format!("{} 1", strings.page)));
         let prev_label = self
             .previous_label
             .unwrap_or_else(|| SharedString::from(strings.previous_page.clone()));
         let next_label = self
             .next_label
             .unwrap_or_else(|| SharedString::from(strings.next_page.clone()));
+        let last_label = self
+            .last_label
+            .unwrap_or_else(|| SharedString::from(format!("{} {total_pages}", strings.page)));
         let page_word = strings.page.clone();
         let current_page_suffix = strings.current_page.clone();
+        drop(strings);
 
+        let first_id = ElementId::from((self.id.clone(), "first"));
         let prev_id = ElementId::from((self.id.clone(), "previous"));
         let next_id = ElementId::from((self.id.clone(), "next"));
-        let prev_focus = keyed_focus(&self.id, "previous", None, window, cx);
-        let next_focus = keyed_focus(&self.id, "next", None, window, cx);
+        let last_id = ElementId::from((self.id.clone(), "last"));
+        let first_focus = self
+            .show_first_last
+            .then(|| keyed_focus_in_scope(&self.id, "first", None, window, cx));
+        let prev_focus = keyed_focus_in_scope(&self.id, "previous", None, window, cx);
+        let next_focus = keyed_focus_in_scope(&self.id, "next", None, window, cx);
+        let last_focus = self
+            .show_first_last
+            .then(|| keyed_focus_in_scope(&self.id, "last", None, window, cx));
 
-        let mut roving: Vec<(FocusHandle, bool)> = Vec::with_capacity(items.len() + 2);
+        let mut roving: Vec<(FocusHandle, bool)> = Vec::with_capacity(items.len() + 4);
+        let first_roving_ix = first_focus.as_ref().map(|handle| {
+            let ix = roving.len();
+            roving.push((handle.clone(), first_target.is_some()));
+            ix
+        });
+        let prev_roving_ix = roving.len();
         roving.push((prev_focus.clone(), prev_target.is_some()));
 
-        let mut page_focuses: Vec<Option<FocusHandle>> = Vec::with_capacity(items.len());
+        let mut page_focuses: Vec<Option<(FocusHandle, usize)>> = Vec::with_capacity(items.len());
+        let mut active_page_roving_ix: Option<usize> = None;
         for item in &items {
             match item {
                 BasePaginationItem::Page(page) => {
-                    let handle = keyed_focus(&self.id, format!("page-{page}"), None, window, cx);
+                    let handle =
+                        keyed_focus_in_scope(&self.id, format!("page-{page}"), None, window, cx);
+                    let ix = roving.len();
+                    if *page == current_page && !self.disabled {
+                        active_page_roving_ix = Some(ix);
+                    }
                     roving.push((handle.clone(), !self.disabled));
-                    page_focuses.push(Some(handle));
+                    page_focuses.push(Some((handle, ix)));
                 }
                 BasePaginationItem::Ellipsis(_) => page_focuses.push(None),
             }
         }
+        let next_roving_ix = roving.len();
         roving.push((next_focus.clone(), next_target.is_some()));
+        let last_roving_ix = last_focus.as_ref().map(|handle| {
+            let ix = roving.len();
+            roving.push((handle.clone(), last_target.is_some()));
+            ix
+        });
 
-        let prev_state = base_state.clone();
-        let prev_button = IconButton::standard(
+        let active_tab_stop = roving
+            .iter()
+            .position(|(focus, enabled)| *enabled && focus.is_focused(window))
+            .or(active_page_roving_ix)
+            .or_else(|| roving.iter().position(|(_, enabled)| *enabled));
+
+        let nav_icon_shape = CornerRole::Full.shape();
+        let build_nav_button = |btn_id: ElementId,
+                                label: SharedString,
+                                icon_el: gpui::AnyElement,
+                                focus: FocusHandle,
+                                roving_ix: usize,
+                                target: Option<usize>,
+                                window: &mut Window,
+                                cx: &mut App| {
+            let enabled = target.is_some();
+            let is_tab_stop = enabled && active_tab_stop == Some(roving_ix);
+            let feedback = ripple_state(&btn_id, enabled, window, cx);
+            let interaction = feedback.borrow().interaction(enabled, &focus, window);
+            let fg = if enabled {
+                on_surface_variant
+            } else {
+                disabled_fg
+            };
+
+            let mut button = BaseButton::new(btn_id)
+                .accessibility_label(label)
+                .disabled(!enabled)
+                .track_focus(&focus)
+                .tab_stop(is_tab_stop)
+                .relative()
+                .w(pill_size)
+                .h(pill_size)
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(fg)
+                .when(enabled, Styled::cursor_pointer)
+                .child(
+                    feedback_overlay(
+                        feedback.clone(),
+                        nav_icon_shape,
+                        direction,
+                        interaction,
+                        fg,
+                        focus_ring,
+                    )
+                    .focus_ring_placement(FocusRingPlacement::Outer),
+                )
+                .child(icon_el);
+
+            if let Some(target_page) = target {
+                let click_state = base_state.clone();
+                let a11y_state = base_state.clone();
+                let request_click = Rc::new(ThemeScope::bind_action(
+                    move |window, cx| click_state.request_page(target_page, window, cx),
+                    window,
+                    cx,
+                ));
+                let request_a11y = Rc::new(ThemeScope::bind_action(
+                    move |window, cx| a11y_state.request_page(target_page, window, cx),
+                    window,
+                    cx,
+                ));
+                button = feedback_target(button, feedback.clone(), true, Some(focus));
+                let click_feedback = feedback;
+                button = button
+                    .on_click(move |event, window, cx| {
+                        if click_feedback.borrow().blocks_activation(event) {
+                            return;
+                        }
+                        activate_feedback(event, &click_feedback, window, cx);
+                        request_click(window, cx);
+                        cx.stop_propagation();
+                    })
+                    .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                        request_a11y(window, cx);
+                    });
+            }
+            button
+        };
+
+        let double_chevron = |points_start: bool| {
+            let icon = || {
+                let mut ic = Icon::new(IconName::ChevronRight)
+                    .size(px(16.))
+                    .inherit_color()
+                    .mirror_in_rtl(true);
+                if points_start {
+                    ic = ic.rotate(radians(PI));
+                }
+                ic
+            };
+            div()
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(rtl, Styled::flex_row_reverse)
+                .child(div().mr(px(-8.)).child(icon()))
+                .child(icon())
+                .into_any_element()
+        };
+
+        let first_button = first_focus.zip(first_roving_ix).map(|(focus, ix)| {
+            build_nav_button(
+                first_id,
+                first_label,
+                double_chevron(true),
+                focus,
+                ix,
+                first_target,
+                window,
+                cx,
+            )
+        });
+
+        let prev_button = build_nav_button(
             prev_id,
             prev_label,
             Icon::new(IconName::ChevronRight)
+                .size(px(20.))
+                .inherit_color()
                 .rotate(radians(PI))
-                .mirror_in_rtl(true),
-        )
-        .size(ControlSize::ExtraSmall)
-        .track_focus(&prev_focus)
-        .disabled(prev_target.is_none())
-        .on_activate(move |window, cx| {
-            if let Some(target) = prev_state.previous_page() {
-                prev_state.request_page(target, window, cx);
-            }
-        });
+                .mirror_in_rtl(true)
+                .into_any_element(),
+            prev_focus,
+            prev_roving_ix,
+            prev_target,
+            window,
+            cx,
+        );
 
-        let next_state = base_state.clone();
-        let next_button = IconButton::standard(
+        let next_button = build_nav_button(
             next_id,
             next_label,
-            Icon::new(IconName::ChevronRight).mirror_in_rtl(true),
-        )
-        .size(ControlSize::ExtraSmall)
-        .track_focus(&next_focus)
-        .disabled(next_target.is_none())
-        .on_activate(move |window, cx| {
-            if let Some(target) = next_state.next_page() {
-                next_state.request_page(target, window, cx);
-            }
+            Icon::new(IconName::ChevronRight)
+                .size(px(20.))
+                .inherit_color()
+                .mirror_in_rtl(true)
+                .into_any_element(),
+            next_focus,
+            next_roving_ix,
+            next_target,
+            window,
+            cx,
+        );
+
+        let last_button = last_focus.zip(last_roving_ix).map(|(focus, ix)| {
+            build_nav_button(
+                last_id,
+                last_label,
+                double_chevron(false),
+                focus,
+                ix,
+                last_target,
+                window,
+                cx,
+            )
         });
 
         let clear_active = active_bounds.clone();
@@ -370,6 +563,7 @@ impl RenderOnce for Pagination {
             }
         })
         .child(indicator_layer)
+        .children(first_button)
         .child(prev_button);
 
         let pill_radius = pill_shape.radii(36., 36., direction)[0];
@@ -379,13 +573,11 @@ impl RenderOnce for Pagination {
                     let is_active = page == current_page;
                     let enabled = !self.disabled;
                     let pill_id = ElementId::from((self.id.clone(), format!("page-{page}")));
-                    let focus = page_focus.expect("page item always allocates focus handle");
-                    let feedback = keyed_feedback(&self.id, format!("page-{page}"), window, cx);
-                    let interaction = {
-                        let mut state = feedback.borrow_mut();
-                        state.cancel_unavailable(enabled, window);
-                        state.interaction(enabled, &focus, window)
-                    };
+                    let (focus, roving_ix) =
+                        page_focus.expect("page item always allocates focus handle");
+                    let is_tab_stop = enabled && active_tab_stop == Some(roving_ix);
+                    let feedback = ripple_state(&pill_id, enabled, window, cx);
+                    let interaction = feedback.borrow().interaction(enabled, &focus, window);
 
                     let bg = if is_active {
                         None
@@ -424,6 +616,7 @@ impl RenderOnce for Pagination {
                         .accessibility_label(aria_name)
                         .disabled(!enabled)
                         .track_focus(&focus)
+                        .tab_stop(is_tab_stop)
                         .relative()
                         .min_w(pill_size)
                         .h(pill_size)
@@ -443,16 +636,17 @@ impl RenderOnce for Pagination {
                                 .inset_0(),
                             )
                         })
-                        .child(feedback_overlay(
-                            feedback.clone(),
-                            pill_shape,
-                            direction,
-                            interaction,
-                            fg,
-                            focus_ring,
-                            FocusRingPlacement::Outer,
-                            reduced_motion,
-                        ))
+                        .child(
+                            feedback_overlay(
+                                feedback.clone(),
+                                pill_shape,
+                                direction,
+                                interaction,
+                                fg,
+                                focus_ring,
+                            )
+                            .focus_ring_placement(FocusRingPlacement::Outer),
+                        )
                         .child(
                             Text::new(page.to_string())
                                 .role(TypeRole::LabelLarge)
@@ -556,7 +750,10 @@ impl RenderOnce for Pagination {
         .absolute()
         .inset_0();
 
-        nav = nav.child(next_button).child(indicator_probe);
+        nav = nav
+            .child(next_button)
+            .children(last_button)
+            .child(indicator_probe);
 
         div().id(self.id).test_support().child(nav)
     }

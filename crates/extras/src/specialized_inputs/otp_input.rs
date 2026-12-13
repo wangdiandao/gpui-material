@@ -1,15 +1,18 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext, Context, ElementId, Empty, Entity, EventEmitter, FocusHandle, Focusable, Hsla,
-    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Render,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    AccessibleAction, App, AppContext, Context, ElementId, Empty, Entity, EventEmitter,
+    FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
+    ParentElement, Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Subscription, Window, accesskit, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{OtpEvent as BaseOtpEvent, OtpState as BaseOtpState, TestSupportExt};
 use gpui_material_components::Text;
-use gpui_material_foundation::{color, current_material_theme};
-use gpui_material_theme::{ColorRole, CornerRole, Density, Direction, TypeRole};
+use gpui_material_foundation::{ThemeScope, color, current_material_theme_rc};
+use gpui_material_theme::{
+    ColorRole, CornerRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY,
+    DISABLED_FILLED_CONTAINER_OPACITY, Density, Direction, TypeRole,
+};
 
 /// Events emitted by [`OtpInputState`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +71,7 @@ pub struct OtpInputState {
     base: Entity<BaseOtpState>,
     length: usize,
     active_slot: usize,
+    alphanumeric: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -111,18 +115,27 @@ impl OtpInputState {
             base,
             length,
             active_slot: 0,
+            alphanumeric: false,
             _subscriptions: subscriptions,
         }
     }
 
-    /// Sets an initial digit value during construction (non-digits are stripped and truncated to `length`).
+    /// Enables or disables alphanumeric (`A-Z`, `0-9`, uppercase-normalized) code entry
+    /// during construction (defaults to `false`, digit-only).
+    pub fn alphanumeric(mut self, alphanumeric: bool) -> Self {
+        self.alphanumeric = alphanumeric;
+        self
+    }
+
+    /// Sets an initial code value during construction (unsupported characters are stripped
+    /// and truncated to `length`).
     pub fn default_value(
         mut self,
         value: impl Into<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let sanitized = sanitize_digits(value.into().as_str(), self.length);
+        let sanitized = sanitize_code(value.into().as_str(), self.length, self.alphanumeric);
         self.active_slot = sanitized.chars().count().min(self.length - 1);
         self.base
             .update(cx, |base, cx| base.set_value(sanitized, window, cx));
@@ -173,14 +186,27 @@ impl OtpInputState {
         cx.notify();
     }
 
-    /// Replaces the entered digits programmatically without emitting [`OtpInputEvent::Change`].
+    /// Returns whether alphanumeric (`A-Z`/`0-9`) code entry is enabled.
+    pub fn is_alphanumeric(&self) -> bool {
+        self.alphanumeric
+    }
+
+    /// Enables or disables alphanumeric (`A-Z`/`0-9`) code entry.
+    pub fn set_alphanumeric(&mut self, alphanumeric: bool, cx: &mut Context<Self>) {
+        if self.alphanumeric != alphanumeric {
+            self.alphanumeric = alphanumeric;
+            cx.notify();
+        }
+    }
+
+    /// Replaces the entered code programmatically without emitting [`OtpInputEvent::Change`].
     pub fn set_value(
         &mut self,
         value: impl Into<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sanitized = sanitize_digits(value.into().as_str(), self.length);
+        let sanitized = sanitize_code(value.into().as_str(), self.length, self.alphanumeric);
         self.active_slot = sanitized.chars().count().min(self.length - 1);
         self.base
             .update(cx, |base, cx| base.set_value(sanitized, window, cx));
@@ -200,15 +226,29 @@ impl OtpInputState {
         cx.notify();
     }
 
-    /// Pastes digits extracted from `text` starting at the active slot (or replacing
-    /// the whole code when `text` contains at least `length()` digits).
+    /// Pastes characters extracted from `text` starting at the active slot (or replacing
+    /// the whole code when `text` contains at least `length()` valid characters).
     ///
     /// Returns `true` if the value changed.
     pub fn paste(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.paste_with_mode(text, self.alphanumeric, window, cx)
+    }
+
+    fn paste_with_mode(
+        &mut self,
+        text: &str,
+        alphanumeric: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let current = self.base.read(cx).value().clone();
-        let Some((next, next_slot)) =
-            apply_paste(current.as_str(), self.active_slot, text, self.length)
-        else {
+        let Some((next, next_slot)) = apply_paste(
+            current.as_str(),
+            self.active_slot,
+            text,
+            self.length,
+            alphanumeric,
+        ) else {
             return false;
         };
         if next == current.as_str() {
@@ -226,6 +266,31 @@ impl OtpInputState {
         true
     }
 
+    fn apply_a11y_set_value(
+        &mut self,
+        text: &str,
+        alphanumeric: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(SharedString, bool)> {
+        let current = self.base.read(cx).value().clone();
+        let next = sanitize_code(text, self.length, alphanumeric);
+        if next == current.as_str() {
+            return None;
+        }
+        let shared: SharedString = next.into();
+        let complete = shared.chars().count() == self.length;
+        self.active_slot = shared.chars().count().min(self.length - 1);
+        self.base
+            .update(cx, |base, cx| base.set_value(shared.clone(), window, cx));
+        cx.emit(OtpInputEvent::Change(shared.clone()));
+        if complete {
+            cx.emit(OtpInputEvent::Complete(shared.clone()));
+        }
+        cx.notify();
+        Some((shared, complete))
+    }
+
     /// Focuses the OTP input.
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.base.update(cx, |base, cx| base.focus(window, cx));
@@ -234,6 +299,7 @@ impl OtpInputState {
     fn handle_key_down(
         &mut self,
         event: &KeyDownEvent,
+        alphanumeric: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(SharedString, bool)> {
@@ -244,7 +310,7 @@ impl OtpInputState {
             if let Some(item) = cx.read_from_clipboard()
                 && let Some(text) = item.text()
             {
-                let changed = self.paste(&text, window, cx);
+                let changed = self.paste_with_mode(&text, alphanumeric, window, cx);
                 window.prevent_default();
                 cx.stop_propagation();
                 if changed {
@@ -338,14 +404,15 @@ impl OtpInputState {
             _ => {}
         }
 
-        // Handle digit entry synchronously so `active_slot` stays exact even across
+        // Handle character entry synchronously so `active_slot` stays exact even across
         // rapid multi-key input within a single frame.
-        if let Some(digit) = extract_single_digit(key, event.keystroke.key_char.as_deref()) {
+        if let Some(ch) =
+            extract_single_code_char(key, event.keystroke.key_char.as_deref(), alphanumeric)
+        {
             if self.active_slot >= self.length {
                 return None;
             }
-            let (next, next_slot) =
-                replace_at(current.as_str(), self.active_slot, digit, self.length);
+            let (next, next_slot) = replace_at(current.as_str(), self.active_slot, ch, self.length);
             let shared: SharedString = next.into();
             let complete = shared.chars().count() == self.length;
             self.active_slot = next_slot;
@@ -361,10 +428,10 @@ impl OtpInputState {
             return Some((shared, complete));
         }
 
-        // Handle multi-digit IME commits via paste when key_char contains multiple characters.
+        // Handle multi-character IME commits via paste when key_char contains multiple characters.
         if let Some(kc) = event.keystroke.key_char.as_deref()
             && kc.chars().count() > 1
-            && self.paste(kc, window, cx)
+            && self.paste_with_mode(kc, alphanumeric, window, cx)
         {
             window.prevent_default();
             cx.stop_propagation();
@@ -405,8 +472,10 @@ pub struct OtpInput {
     state: Entity<OtpInputState>,
     variant: OtpInputVariant,
     masked_override: Option<bool>,
+    alphanumeric_override: Option<bool>,
     disabled: bool,
     invalid: bool,
+    required: bool,
     error: Option<SharedString>,
     supporting: Option<SharedString>,
     show_label: bool,
@@ -431,8 +500,10 @@ impl OtpInput {
             state: state.clone(),
             variant: OtpInputVariant::Outlined,
             masked_override: None,
+            alphanumeric_override: None,
             disabled: false,
             invalid: false,
+            required: false,
             error: None,
             supporting: None,
             show_label: true,
@@ -451,15 +522,29 @@ impl OtpInput {
         self
     }
 
-    /// Overrides whether entered digits render as bullets (`•`).
+    /// Overrides whether entered characters render as bullets (`•`).
     pub fn masked(mut self, masked: bool) -> Self {
         self.masked_override = Some(masked);
+        self
+    }
+
+    /// Enables or disables alphanumeric (`A-Z`, `a-z`, `0-9`, uppercase-normalized) code entry.
+    ///
+    /// Defaults to digit-only mode (`false`) unless enabled on [`OtpInputState::alphanumeric`].
+    pub fn alphanumeric(mut self, alphanumeric: bool) -> Self {
+        self.alphanumeric_override = Some(alphanumeric);
         self
     }
 
     /// Disables keyboard and pointer interaction.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Exposes the code input as required to assistive technology.
+    pub fn required(mut self, required: bool) -> Self {
+        self.required = required;
         self
     }
 
@@ -543,11 +628,15 @@ impl OtpInput {
 
 impl RenderOnce for OtpInput {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let rtl = theme.layout.direction == Direction::Rtl;
         let reduce_motion = cx.reduce_motion();
         let disabled = self.disabled;
+        let required = self.required;
         let error_active = self.invalid && !disabled;
+        let alphanumeric = self
+            .alphanumeric_override
+            .unwrap_or_else(|| self.state.read(cx).is_alphanumeric());
 
         let (slot_w, slot_h) = self.slot_size.unwrap_or(match theme.layout.density {
             Density::Compact => (px(44.), px(48.)),
@@ -596,19 +685,30 @@ impl RenderOnce for OtpInput {
         let disabled_bg = self
             .colors
             .disabled_container
-            .unwrap_or(on_surface.opacity(0.04));
+            .unwrap_or(on_surface.opacity(DISABLED_FILLED_CONTAINER_OPACITY));
         let disabled_border = self
             .colors
             .disabled_border
-            .unwrap_or(on_surface.opacity(0.12));
+            .unwrap_or(on_surface.opacity(DISABLED_CONTAINER_OPACITY));
         let disabled_text = self
             .colors
             .disabled_text
-            .unwrap_or(on_surface.opacity(0.38));
+            .unwrap_or(on_surface.opacity(DISABLED_CONTENT_OPACITY));
 
-        let on_change_cb = self.on_change.clone();
-        let on_complete_cb = self.on_complete.clone();
+        let on_change_cb: Option<OtpCallback> = self.on_change.map(|cb| {
+            let bound =
+                ThemeScope::bind_arg(move |value, window, cx| cb(value, window, cx), window, cx);
+            Rc::new(bound) as OtpCallback
+        });
+        let on_complete_cb: Option<OtpCallback> = self.on_complete.map(|cb| {
+            let bound =
+                ThemeScope::bind_arg(move |value, window, cx| cb(value, window, cx), window, cx);
+            Rc::new(bound) as OtpCallback
+        });
         let state_for_key = self.state.clone();
+        let state_for_a11y = self.state.clone();
+        let on_change_a11y = on_change_cb.clone();
+        let on_complete_a11y = on_complete_cb.clone();
 
         let mut slot_elements =
             Vec::with_capacity(length + usize::from(self.separator_after.is_some()));
@@ -702,6 +802,12 @@ impl RenderOnce for OtpInput {
             value
         };
 
+        let caption = if error_active {
+            self.error.or(self.supporting)
+        } else {
+            self.supporting
+        };
+
         let input_row = div()
             .id((self.id.clone(), "input"))
             .test_support()
@@ -712,20 +818,26 @@ impl RenderOnce for OtpInput {
             })
             .aria_label(self.label.clone())
             .aria_value(display_value)
+            .when_some(caption.clone(), |el, desc| el.aria_description(desc))
             .a11y_synthetic_children(move |tree| {
                 let node = tree.parent_node();
                 if disabled {
                     node.set_disabled();
                 }
                 if error_active {
-                    node.set_invalid(gpui::accesskit::Invalid::True);
+                    node.set_invalid(accesskit::Invalid::True);
+                }
+                if required {
+                    node.set_required();
                 }
             })
             .when(!disabled, |this| {
-                this.track_focus(&focus_handle).tab_stop(true).on_key_down(
-                    move |event, window, cx| {
-                        let handled = state_for_key
-                            .update(cx, |state, cx| state.handle_key_down(event, window, cx));
+                this.track_focus(&focus_handle)
+                    .tab_stop(true)
+                    .on_key_down(move |event, window, cx| {
+                        let handled = state_for_key.update(cx, |state, cx| {
+                            state.handle_key_down(event, alphanumeric, window, cx)
+                        });
                         if let Some((next_value, complete)) = handled {
                             if let Some(cb) = on_change_cb.as_ref() {
                                 cb(next_value.clone(), window, cx);
@@ -734,20 +846,28 @@ impl RenderOnce for OtpInput {
                                 cb(next_value, window, cx);
                             }
                         }
-                    },
-                )
+                    })
+                    .on_a11y_action(AccessibleAction::SetValue, move |data, window, cx| {
+                        if let Some(accesskit::ActionData::Value(value)) = data {
+                            let handled = state_for_a11y.update(cx, |state, cx| {
+                                state.apply_a11y_set_value(value.as_ref(), alphanumeric, window, cx)
+                            });
+                            if let Some((next_value, complete)) = handled {
+                                if let Some(cb) = on_change_a11y.as_ref() {
+                                    cb(next_value.clone(), window, cx);
+                                }
+                                if complete && let Some(cb) = on_complete_a11y.as_ref() {
+                                    cb(next_value, window, cx);
+                                }
+                            }
+                        }
+                    })
             })
             .flex()
             .flex_row()
             .items_center()
             .gap(self.gap)
             .children(slot_elements);
-
-        let caption = if error_active {
-            self.error.or(self.supporting)
-        } else {
-            self.supporting
-        };
 
         div()
             .id(self.id.clone())
@@ -806,28 +926,61 @@ fn to_digit_char(ch: char) -> Option<char> {
     }
 }
 
-fn extract_single_digit(key: &str, key_char: Option<&str>) -> Option<char> {
+fn to_code_char(ch: char, alphanumeric: bool) -> Option<char> {
+    if let Some(digit) = to_digit_char(ch) {
+        return Some(digit);
+    }
+    if !alphanumeric {
+        return None;
+    }
+    if ch.is_ascii_alphabetic() {
+        return Some(ch.to_ascii_uppercase());
+    }
+    let code = ch as u32;
+    if let Some(offset) = code.checked_sub('Ａ' as u32)
+        && offset < 26
+    {
+        return char::from_u32(('A' as u32) + offset);
+    }
+    if let Some(offset) = code.checked_sub('ａ' as u32)
+        && offset < 26
+    {
+        return char::from_u32(('A' as u32) + offset);
+    }
+    None
+}
+
+fn extract_single_code_char(key: &str, key_char: Option<&str>, alphanumeric: bool) -> Option<char> {
     let from_key = if key.chars().count() == 1 {
-        key.chars().next().and_then(to_digit_char)
+        key.chars()
+            .next()
+            .and_then(|c| to_code_char(c, alphanumeric))
     } else {
         None
     };
     from_key.or_else(|| {
         let kc = key_char?;
         if kc.chars().count() == 1 {
-            kc.chars().next().and_then(to_digit_char)
+            kc.chars()
+                .next()
+                .and_then(|c| to_code_char(c, alphanumeric))
         } else {
             None
         }
     })
 }
 
-fn sanitize_digits(input: &str, max_len: usize) -> String {
+fn sanitize_code(input: &str, max_len: usize, alphanumeric: bool) -> String {
     input
         .chars()
-        .filter_map(to_digit_char)
+        .filter_map(|c| to_code_char(c, alphanumeric))
         .take(max_len)
         .collect()
+}
+
+#[cfg(test)]
+fn sanitize_digits(input: &str, max_len: usize) -> String {
+    sanitize_code(input, max_len, false)
 }
 
 fn replace_at(current: &str, slot: usize, digit: char, length: usize) -> (String, usize) {
@@ -851,22 +1004,31 @@ fn delete_at(current: &str, slot: usize, length: usize) -> Option<(String, usize
     Some((chars.into_iter().collect(), next_slot))
 }
 
-fn apply_paste(current: &str, slot: usize, pasted: &str, length: usize) -> Option<(String, usize)> {
-    let digits: Vec<char> = pasted.chars().filter_map(to_digit_char).collect();
-    if digits.is_empty() {
+fn apply_paste(
+    current: &str,
+    slot: usize,
+    pasted: &str,
+    length: usize,
+    alphanumeric: bool,
+) -> Option<(String, usize)> {
+    let chars_in: Vec<char> = pasted
+        .chars()
+        .filter_map(|c| to_code_char(c, alphanumeric))
+        .collect();
+    if chars_in.is_empty() {
         return None;
     }
-    if digits.len() >= length {
-        let next: String = digits.into_iter().take(length).collect();
+    if chars_in.len() >= length {
+        let next: String = chars_in.into_iter().take(length).collect();
         return Some((next, length - 1));
     }
     let mut chars: Vec<char> = current.chars().take(length).collect();
     let mut cursor = slot.min(chars.len()).min(length - 1);
-    for digit in digits {
+    for ch in chars_in {
         if cursor < chars.len() {
-            chars[cursor] = digit;
+            chars[cursor] = ch;
         } else if chars.len() < length {
-            chars.push(digit);
+            chars.push(ch);
         }
         if cursor + 1 < length {
             cursor += 1;
@@ -883,12 +1045,26 @@ mod tests {
     #[test]
     fn sanitize_and_paste_handle_ascii_fullwidth_and_noise() {
         assert_eq!(sanitize_digits("12-34 ５６78", 6), "123456");
-        assert_eq!(apply_paste("12", 1, "98", 4), Some(("198".to_owned(), 3)));
         assert_eq!(
-            apply_paste("1234", 2, "654321", 4),
+            apply_paste("12", 1, "98", 4, false),
+            Some(("198".to_owned(), 3))
+        );
+        assert_eq!(
+            apply_paste("1234", 2, "654321", 4, false),
             Some(("6543".to_owned(), 3))
         );
-        assert_eq!(apply_paste("12", 0, "abc", 4), None);
+        assert_eq!(apply_paste("12", 0, "abc", 4, false), None);
+
+        // Alphanumeric mode normalizes ASCII & fullwidth letters to uppercase.
+        assert_eq!(sanitize_code("ab-12 ｃＤ!34", 6, true), "AB12CD");
+        assert_eq!(
+            apply_paste("A1", 1, "b9", 4, true),
+            Some(("AB9".to_owned(), 3))
+        );
+        assert_eq!(
+            apply_paste("A1B2", 0, "xy-9z", 4, true),
+            Some(("XY9Z".to_owned(), 3))
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use std::{ops::Range, sync::Arc, time::Duration};
+use std::{ops::Range, sync::Arc};
 
 use gpui::{
     App, AppContext, ClickEvent, Context, ElementId, Empty, Entity, FontWeight, HighlightStyle,
@@ -12,11 +12,11 @@ use gpui_base::{
     TextViewState as BaseTextViewState, TextViewStyle as BaseTextViewStyle,
 };
 use gpui_material_foundation::{
-    color, current_material_theme, font_for_style, monospace_font_family,
+    color, current_material_theme, font_for_style, monospace_font_family, motion_duration,
 };
 use gpui_material_theme::{
-    Appearance, ColorRole, CornerRole, Direction, LayoutPolicy, MaterialTheme, TypeRole,
-    TypographyEmphasis,
+    Appearance, ColorRole, CornerRole, Direction, LayoutPolicy, MaterialTheme, MotionKind,
+    MotionSpeed, TypeRole, TypographyEmphasis,
 };
 
 /// Format used when reading or copying selected content from [`RichText`].
@@ -353,8 +353,13 @@ impl RenderOnce for RichText {
         let body_font = font_for_style(&theme.typography, body_type, cx);
         let tv_style = project_text_view_style(&theme, &self.rich_style, self.font_scale, cx);
 
-        let motion = if self.stream_fade && !cx.reduce_motion() {
-            BaseTextViewMotion::default().with_stream_fade(Duration::from_millis(120))
+        let fade_duration = motion_duration(theme.motion.spec(
+            MotionKind::Effects,
+            MotionSpeed::Fast,
+            cx.reduce_motion(),
+        ));
+        let motion = if self.stream_fade && !fade_duration.is_zero() {
+            BaseTextViewMotion::default().with_stream_fade(fade_duration)
         } else {
             BaseTextViewMotion::default()
         };
@@ -501,11 +506,8 @@ fn project_text_view_style(
         .rounded(inline_code_radius)
         .px_1();
 
-    let blockquote_style = StyleRefinement::default()
-        .text_color(muted_color)
-        .border_l(px(3.))
-        .border_color(blockquote_border)
-        .pl_3();
+    let blockquote_style =
+        project_blockquote_style(theme.layout.direction, muted_color, blockquote_border);
 
     let table_style = StyleRefinement::default()
         .rounded(code_radius)
@@ -543,6 +545,26 @@ fn project_text_view_style(
         .with_dark(is_dark)
 }
 
+fn project_blockquote_style(
+    direction: Direction,
+    muted_color: Hsla,
+    blockquote_border: Hsla,
+) -> StyleRefinement {
+    if direction == Direction::Rtl {
+        StyleRefinement::default()
+            .text_color(muted_color)
+            .border_r(px(3.))
+            .border_color(blockquote_border)
+            .pr_3()
+    } else {
+        StyleRefinement::default()
+            .text_color(muted_color)
+            .border_l(px(3.))
+            .border_color(blockquote_border)
+            .pl_3()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -561,6 +583,22 @@ mod tests {
             BaseSelectionFormat::from(RichTextSelectionFormat::SourceAcrossStyles),
             BaseSelectionFormat::SourceAcrossStyles
         );
+    }
+
+    #[test]
+    fn blockquote_style_mirrors_border_and_padding_in_rtl() {
+        let ltr = project_blockquote_style(Direction::Ltr, gpui::black(), gpui::white());
+        let rtl = project_blockquote_style(Direction::Rtl, gpui::black(), gpui::white());
+
+        assert_eq!(ltr.border_widths.left, Some(px(3.).into()));
+        assert_eq!(ltr.border_widths.right, None);
+        assert!(ltr.padding.left.is_some());
+        assert!(ltr.padding.right.is_none());
+
+        assert_eq!(rtl.border_widths.right, Some(px(3.).into()));
+        assert_eq!(rtl.border_widths.left, None);
+        assert!(rtl.padding.right.is_some());
+        assert!(rtl.padding.left.is_none());
     }
 
     #[test]

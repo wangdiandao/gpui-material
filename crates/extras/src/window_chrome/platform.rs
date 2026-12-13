@@ -3,6 +3,7 @@ use std::rc::Rc;
 use gpui::{
     App, Decorations, Pixels, SharedString, Window, WindowDecorations, WindowOptions, point, px,
 };
+use gpui_material_foundation::{sanitize_non_negative_px, sanitize_positive_px};
 
 /// Default logical height for a client-drawn [`super::TitleBar`].
 pub const DEFAULT_TITLE_BAR_HEIGHT: Pixels = px(48.);
@@ -120,20 +121,14 @@ pub(super) fn configure_window_options(
 }
 
 pub(super) fn sanitize_positive(value: Pixels, fallback: Pixels) -> Pixels {
-    let raw = f32::from(value);
-    if raw.is_finite() && raw > 0. {
-        value
-    } else {
-        fallback
-    }
+    sanitize_positive_px(value).unwrap_or(fallback)
 }
 
 pub(super) fn sanitize_nonnegative(value: Pixels, fallback: Pixels) -> Pixels {
-    let raw = f32::from(value);
-    if raw.is_finite() && raw >= 0. {
-        value
+    if f32::from(value) == 0. {
+        sanitize_non_negative_px(value)
     } else {
-        fallback
+        sanitize_positive_px(value).unwrap_or(fallback)
     }
 }
 
@@ -242,6 +237,9 @@ mod win32 {
 
         // GPUI's window_title getter currently only reads the platform title on macOS.
         // Windows reads the title from the live HWND into a caller-owned buffer.
+        #[allow(unsafe_code)]
+        // SAFETY: `hwnd` was obtained from the live `Window` handle on the UI thread;
+        // `GetWindowTextLengthW` only queries the window's title length without writing memory.
         let length = unsafe { GetWindowTextLengthW(hwnd) };
         if length < 0 {
             return None;
@@ -250,6 +248,9 @@ mod win32 {
             SharedString::new_static("")
         } else {
             let mut buffer = vec![0u16; length as usize + 1];
+            #[allow(unsafe_code)]
+            // SAFETY: `hwnd` is a live Win32 window handle and `buffer` is an exclusively owned
+            // UTF-16 slice sized to hold the title plus its trailing NUL terminator.
             let copied = unsafe { GetWindowTextW(hwnd, &mut buffer) };
             if copied < 0 {
                 return None;
@@ -282,6 +283,9 @@ mod win32 {
         };
         // Queue the command so GPUI handles it after the current input dispatch.
         // The HWND comes from the live window, and neither message carries pointers.
+        #[allow(unsafe_code)]
+        // SAFETY: `hwnd` comes from the live `Window` handle and only value-only Win32 messages
+        // (`WM_SYSCOMMAND`/`SC_RESTORE` or `WM_CLOSE`, with `LPARAM(0)`) are posted.
         unsafe { PostMessageW(Some(hwnd), message, wparam, LPARAM(0)) }.is_ok()
     }
 

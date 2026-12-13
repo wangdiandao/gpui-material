@@ -1,12 +1,16 @@
 use gpui::{App, ElementId, Hsla, Pixels, Window, px};
-use gpui_material_foundation::{animate, color, current_material_theme};
-use gpui_material_theme::{ColorRole, CornerRole, Elevation, MotionKind, MotionSpeed};
+use gpui_material_foundation::{
+    animate, color, current_material_theme, mix_color, sanitize_non_negative_px,
+};
+use gpui_material_theme::{
+    ColorRole, CornerRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Elevation,
+    MotionKind, MotionSpeed,
+};
 
 use crate::SemanticTone;
 use crate::action::{ActionLayout, ActionStyle, DisabledStyle};
 use crate::control_style::{
-    ButtonColors, ButtonStyle, ControlBorder, ControlElevations, ControlShapes, finite_length,
-    mix_color,
+    ButtonColors, ButtonStyle, ControlBorder, ControlElevations, ControlShapes,
 };
 
 use super::{ChipColors, ChipVariant};
@@ -49,7 +53,7 @@ fn chip_tone_roles(
                 (ChipVariant::Input, false, _) | (ChipVariant::Filter, false, true) => {
                     OnSurfaceVariant
                 }
-                (ChipVariant::Filter, true, _) => OnSecondaryContainer,
+                (ChipVariant::Filter | ChipVariant::Input, true, _) => OnSecondaryContainer,
                 _ => Primary,
             },
             trailing: if selected {
@@ -84,7 +88,7 @@ fn default_idle_container_role(
 
 fn default_disabled_container_opacity(selected: bool, elevated: bool, tonal: bool) -> f32 {
     if selected || elevated || tonal {
-        0.12
+        DISABLED_CONTAINER_OPACITY
     } else {
         0.
     }
@@ -97,7 +101,7 @@ fn resolve_border_width(
     tonal: bool,
 ) -> Pixels {
     border.map_or(px(f32::from(!elevated && !selected && !tonal)), |border| {
-        finite_length(border.width)
+        sanitize_non_negative_px(border.width)
     })
 }
 
@@ -138,21 +142,21 @@ pub(super) fn resolve_palette(
         let on_surface = theme_color(OnSurface);
         let label = colors.label.unwrap_or_else(|| {
             if disabled {
-                on_surface.opacity(0.38)
+                on_surface.opacity(DISABLED_CONTENT_OPACITY)
             } else {
                 theme_color(foreground)
             }
         });
         let leading = colors.leading.unwrap_or_else(|| {
             if disabled {
-                on_surface.opacity(0.38)
+                on_surface.opacity(DISABLED_CONTENT_OPACITY)
             } else {
                 theme_color(roles.leading)
             }
         });
         let trailing = colors.trailing.unwrap_or_else(|| {
             if disabled {
-                on_surface.opacity(0.38)
+                on_surface.opacity(DISABLED_CONTENT_OPACITY)
             } else {
                 theme_color(roles.trailing)
             }
@@ -176,7 +180,7 @@ pub(super) fn resolve_palette(
             .or(border.map(|border| border.color))
             .unwrap_or_else(|| {
                 if disabled {
-                    on_surface.opacity(0.12)
+                    on_surface.opacity(DISABLED_CONTAINER_OPACITY)
                 } else {
                     theme_color(roles.border)
                 }
@@ -252,7 +256,7 @@ pub(super) fn build_chip_style(
         disabled: DisabledStyle {
             foreground: ColorRole::OnSurface,
             background: None,
-            outline: (ColorRole::OnSurface, 0.12),
+            outline: (ColorRole::OnSurface, DISABLED_CONTAINER_OPACITY),
         },
         height: 32.,
         min_width: 0.,
@@ -355,6 +359,12 @@ mod tests {
         assert_eq!(default_selected.foreground, OnSecondaryContainer);
         assert_eq!(default_selected.leading, OnSecondaryContainer);
         assert_eq!(default_selected.trailing, OnSecondaryContainer);
+
+        let input_selected =
+            chip_tone_roles(ChipVariant::Input, true, false, SemanticTone::Default);
+        assert_eq!(input_selected.foreground, OnSecondaryContainer);
+        assert_eq!(input_selected.leading, OnSecondaryContainer);
+        assert_eq!(input_selected.trailing, OnSecondaryContainer);
 
         for (tone, role, container, on_container) in [
             (

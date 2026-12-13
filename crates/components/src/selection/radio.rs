@@ -8,8 +8,9 @@ use gpui::{
 };
 use gpui_base::{Radio as BaseRadio, RadioGroup as BaseRadioGroup, TestSupportExt};
 use gpui_material_foundation::{
-    InteractionSource, ThemeScope, animate, control_feedback::activate_feedback,
-    current_material_theme, move_roving_focus,
+    InteractionSource, ThemeScope, animate,
+    control_feedback::{activate_feedback, keyed_focus_in_scope},
+    current_material_theme, mix_color, move_roving_focus,
 };
 use gpui_material_theme::{ColorRole, Direction, MotionKind, MotionSpeed};
 
@@ -142,7 +143,7 @@ impl Radio {
             cx,
         )
         .clamp(0., 1.);
-        let accent = crate::control_style::mix_color(
+        let accent = mix_color(
             self.colors.resolve(false, disabled, window, cx),
             self.colors.resolve(true, disabled, window, cx),
             tint,
@@ -173,12 +174,20 @@ impl Radio {
         let density = theme.layout.density;
         let disabled = self.base.disabled;
         let interaction = self.base.prepare_interaction(focus, window, cx);
+        let focus_visible =
+            !disabled && interaction.focus.is_focused(window) && window.last_input_was_keyboard();
+        let state_layer_accent = if self.selected {
+            accent
+        } else {
+            tone(ColorRole::OnSurface, window, cx)
+        };
         let group = self.base.group_name("material-radio");
         let target = selection_target(
             group.clone(),
             indicator,
-            accent,
+            state_layer_accent,
             !disabled,
+            focus_visible,
             interaction.ripple.clone(),
             direction,
             density,
@@ -314,17 +323,13 @@ impl RenderOnce for RadioGroup {
             .options
             .iter()
             .map(|item| {
-                if let Some(focus) = &item.base.focus {
-                    focus.clone()
-                } else {
-                    let id = ElementId::from((self.id.clone(), "radio-focus"));
-                    window.with_id(id, |window| {
-                        window
-                            .use_keyed_state(item.base.id.clone(), cx, |_, cx| cx.focus_handle())
-                            .read(cx)
-                            .clone()
-                    })
-                }
+                keyed_focus_in_scope(
+                    &self.id,
+                    item.base.id.clone(),
+                    item.base.focus.clone(),
+                    window,
+                    cx,
+                )
             })
             .collect();
         let navigation: Vec<_> = self

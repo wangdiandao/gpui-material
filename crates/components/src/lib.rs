@@ -1,4 +1,5 @@
 //! Material 3 components built on the pinned GPUI and Base interaction primitives.
+#![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![deny(rustdoc::broken_intra_doc_links)]
 

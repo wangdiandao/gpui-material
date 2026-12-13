@@ -8,7 +8,7 @@ use gpui::{
 pub use gpui_base::ScrollbarHandle;
 use gpui_base::motion::Easing;
 use gpui_material_foundation::{color, current_material_theme, is_bounds_visible};
-use gpui_material_theme::{ColorRole, Direction};
+use gpui_material_theme::{ColorRole, CubicBezier, Direction};
 use web_time::Instant;
 
 /// Display scrollbar colors and dimensions. Lengths are in logical pixels.
@@ -355,12 +355,14 @@ impl FadeState {
             self.scrolled_at = None;
             return 0.;
         }
-        window.request_animation_frame();
+        if window.is_visible() {
+            window.request_animation_frame();
+        }
         let easing = Easing::CubicBezier {
-            x1: 0.4,
-            y1: 0.,
-            x2: 0.2,
-            y2: 1.,
+            x1: CubicBezier::LEGACY.x1,
+            y1: CubicBezier::LEGACY.y1,
+            x2: CubicBezier::LEGACY.x2,
+            y2: CubicBezier::LEGACY.y2,
         };
         1. - easing.sample(fading_for.as_secs_f32() / fade.duration.as_secs_f32())
     }

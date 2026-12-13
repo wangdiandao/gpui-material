@@ -2,7 +2,7 @@ use gpui::{
     AnyElement, App, ElementId, Empty, IntoElement, ParentElement, Pixels, RenderOnce,
     SharedString, Styled, Window, anchored, deferred, div, point, px,
 };
-use gpui_material_foundation::{ThemeScope, current_material_theme, logical_anchor};
+use gpui_material_foundation::{ThemeScope, ZLayer, current_material_theme, logical_anchor};
 use gpui_material_theme::Direction;
 
 use crate::action::icon_slot;
@@ -129,5 +129,6 @@ impl RenderOnce for FloatingAction {
                     cx,
                 )),
         )
+        .with_priority(ZLayer::layer_priority(0, 1).priority())
     }
 }

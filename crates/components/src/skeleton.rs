@@ -2,12 +2,13 @@ use std::f32::consts::TAU;
 
 use gpui::{
     App, Bounds, Corners, ElementId, Entity, Hsla, InteractiveElement, IntoElement, ParentElement,
-    Path, Pixels, RenderOnce, Rgba, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    Path, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window,
     canvas, div, fill, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
     LoopClock, Shape, ShapeFit, ShapePolygon, color, current_material_theme, is_bounds_visible,
+    mix_color, sanitize_non_negative_px as sanitize_extent,
 };
 use gpui_material_theme::{ColorRole, CornerRole, CornerShape, TypeRole, TypographyEmphasis};
 use web_time::Instant;
@@ -379,35 +380,6 @@ fn pulse_fraction(phase: f32) -> f32 {
         return 0.;
     }
     (0.5 - 0.5 * (phase.fract() * TAU).cos()).clamp(0., 1.)
-}
-
-fn sanitize_extent(value: Pixels) -> Pixels {
-    let raw = f32::from(value);
-    if raw.is_finite() && raw >= 0. {
-        value
-    } else {
-        px(0.)
-    }
-}
-
-fn mix_color(from: Hsla, to: Hsla, fraction: f32) -> Hsla {
-    let fraction = fraction.clamp(0., 1.);
-    if fraction == 0. {
-        return from;
-    }
-    if fraction == 1. {
-        return to;
-    }
-    let from = Rgba::from(from);
-    let to = Rgba::from(to);
-    let lerp = |a, b| a + (b - a) * fraction;
-    Rgba {
-        r: lerp(from.r, to.r),
-        g: lerp(from.g, to.g),
-        b: lerp(from.b, to.b),
-        a: lerp(from.a, to.a),
-    }
-    .into()
 }
 
 #[cfg(test)]

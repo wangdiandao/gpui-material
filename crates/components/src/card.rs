@@ -1,24 +1,25 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, BorderStyle, ClickEvent, Corners, ElementId, Entity,
-    FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder,
-    px, quad,
+    AccessibleAction, AnyElement, App, ClickEvent, ElementId, Entity, FocusHandle, Hsla,
+    InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt as _;
 use gpui_material_foundation::{
-    InteractionFeedback, InteractionSource, InteractionState, Shape, ThemeScope, animate, color,
-    current_material_theme, elevation_shadow_pair, resolve_edges,
+    ContainerSurfaceFeedback, ContainerSurfaceStyle, InteractionFeedback, InteractionSource,
+    InteractionState, Shape, SurfaceBorder, ThemeScope, animate, apply_corner_shape, color,
+    control_feedback::keyed_focus, current_material_theme, paint_container_surface, resolve_edges,
+    sanitize_non_negative_px,
 };
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, Direction, Elevation, LogicalEdges, MotionKind, MotionSpec,
-    MotionSpeed,
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY,
+    Elevation, LogicalEdges, MotionKind, MotionSpec, MotionSpeed,
 };
 
 use crate::{
     action::{Activate, activate_feedback, feedback_target, ripple_state},
-    control_style::{ControlBorder, ControlElevations, finite_length},
+    control_style::{ControlBorder, ControlElevations},
 };
 
 /// Visual container style for [`Card`].
@@ -44,6 +45,31 @@ pub struct CardColors {
     pub disabled_container: Option<Hsla>,
     /// Disabled foreground text and icon color inherited by card children.
     pub disabled_content: Option<Hsla>,
+}
+
+fn resolve_card_background(
+    variant: CardVariant,
+    disabled: bool,
+    colors: CardColors,
+    tone: impl Fn(ColorRole) -> Hsla,
+) -> Hsla {
+    let container = match variant {
+        CardVariant::Elevated => ColorRole::SurfaceContainerLow,
+        CardVariant::Filled => ColorRole::SurfaceContainerHighest,
+        CardVariant::Outlined => ColorRole::Surface,
+    };
+    if disabled {
+        colors.disabled_container.unwrap_or_else(|| match variant {
+            CardVariant::Elevated => {
+                tone(container).blend(tone(ColorRole::Surface).opacity(DISABLED_CONTENT_OPACITY))
+            }
+            CardVariant::Filled => tone(container)
+                .blend(tone(ColorRole::SurfaceVariant).opacity(DISABLED_CONTENT_OPACITY)),
+            CardVariant::Outlined => tone(ColorRole::Surface),
+        })
+    } else {
+        colors.container.unwrap_or_else(|| tone(container))
+    }
 }
 
 fn resolve_card_elevation(
@@ -228,14 +254,7 @@ impl RenderOnce for Card {
         let dragged = enabled && self.dragged;
         let interactive_state = actionable.then(|| {
             let feedback = ripple_state(&self.id, enabled, window, cx);
-            let focus = self.focus.unwrap_or_else(|| {
-                window
-                    .use_keyed_state((self.id.clone(), "card-focus"), cx, |_, cx| {
-                        cx.focus_handle()
-                    })
-                    .read(cx)
-                    .clone()
-            });
+            let focus = keyed_focus(self.id.clone(), self.focus, window, cx);
             (feedback, focus)
         });
         let tracker = self
@@ -260,27 +279,11 @@ impl RenderOnce for Card {
         let direction = theme.layout.direction;
         let reduced = cx.reduce_motion();
         let tone = |role| color(theme.colors.color(role));
-        let container = match self.variant {
-            CardVariant::Elevated => ColorRole::SurfaceContainerLow,
-            CardVariant::Filled => ColorRole::SurfaceContainerHighest,
-            CardVariant::Outlined => ColorRole::Surface,
-        };
-        let background = if self.disabled {
-            self.colors
-                .disabled_container
-                .unwrap_or_else(|| match self.variant {
-                    CardVariant::Filled => {
-                        tone(container).blend(tone(ColorRole::SurfaceVariant).opacity(0.38))
-                    }
-                    _ => tone(ColorRole::Surface),
-                })
-        } else {
-            self.colors.container.unwrap_or_else(|| tone(container))
-        };
+        let background = resolve_card_background(self.variant, self.disabled, self.colors, tone);
         let foreground = if self.disabled {
             self.colors
                 .disabled_content
-                .unwrap_or_else(|| tone(ColorRole::OnSurface).opacity(0.38))
+                .unwrap_or_else(|| tone(ColorRole::OnSurface).opacity(DISABLED_CONTENT_OPACITY))
         } else {
             self.colors
                 .content
@@ -292,12 +295,13 @@ impl RenderOnce for Card {
             color: if self.variant != CardVariant::Outlined {
                 gpui::transparent_black()
             } else if self.disabled {
-                tone(ColorRole::SurfaceContainerLow).blend(tone(ColorRole::Outline).opacity(0.12))
+                tone(ColorRole::SurfaceContainerLow)
+                    .blend(tone(ColorRole::Outline).opacity(DISABLED_CONTAINER_OPACITY))
             } else {
                 tone(ColorRole::OutlineVariant)
             },
         });
-        let border_width = finite_length(border.width);
+        let border_width = sanitize_non_negative_px(border.width);
         let border_color = if border_width > px(0.) {
             border.color
         } else {
@@ -307,7 +311,7 @@ impl RenderOnce for Card {
         let shadow = tone(ColorRole::Shadow);
         let elevation_motion = theme
             .motion
-            .spec(MotionKind::Spatial, MotionSpeed::Fast, reduced);
+            .spec(MotionKind::Effects, MotionSpeed::Fast, reduced);
         let layer_motion = theme
             .motion
             .spec(MotionKind::Effects, MotionSpeed::Fast, reduced);
@@ -355,52 +359,59 @@ impl RenderOnce for Card {
                         geometry.borrow_mut().set_shape(None, window);
                     }
                 }
-                let [top_left, top_right, bottom_right, bottom_left] = shape
+                shape
                     .radii(
                         f32::from(bounds.size.width),
                         f32::from(bounds.size.height),
                         direction,
                     )
-                    .map(px);
-                Corners {
-                    top_left,
-                    top_right,
-                    bottom_right,
-                    bottom_left,
-                }
+                    .map(px)
             },
-            move |bounds, corners, window, cx| {
-                if let Some(shadows) = elevation_shadow_pair(elevation, 1., shadow) {
-                    window.paint_drop_shadows(bounds, corners, &shadows);
-                }
-                window.paint_quad(quad(
-                    bounds,
-                    corners,
+            move |bounds, radii, window, cx| {
+                let surface_style = ContainerSurfaceStyle {
+                    radii,
+                    elevation,
+                    scale: 1.,
+                    shadow,
                     background,
-                    border_width,
-                    border_color,
-                    BorderStyle::Solid,
-                ));
+                    border: (border_width > px(0.)).then_some(SurfaceBorder {
+                        width: border_width,
+                        color: border_color,
+                    }),
+                };
                 if let Some(paint_feedback) = &paint_feedback {
                     let feedback = paint_feedback.borrow();
-                    if let Some(shape) = feedback.shape() {
-                        InteractionFeedback::new(interaction, foreground, ring).paint_with_opacity(
+                    let surface_feedback = feedback.shape().map(|shape| ContainerSurfaceFeedback {
+                        shape,
+                        feedback: InteractionFeedback::new(interaction, foreground, ring),
+                        ripple: feedback.ripple(),
+                        state_layer_opacity: Some(layer),
+                        now: cx.background_executor().now(),
+                        reduced_motion: reduced,
+                    });
+                    paint_container_surface(
+                        bounds,
+                        &surface_style,
+                        surface_feedback.as_ref(),
+                        window,
+                    );
+                } else {
+                    let drag_shape = dragged
+                        .then(|| Shape::rounded(bounds, shape, direction))
+                        .flatten();
+                    let surface_feedback =
+                        drag_shape.as_ref().map(|shape| ContainerSurfaceFeedback {
                             shape,
-                            feedback.ripple(),
-                            layer,
-                            cx.background_executor().now(),
-                            reduced,
-                            window,
-                        );
-                    }
-                } else if dragged && let Some(drag_shape) = Shape::rounded(bounds, shape, direction)
-                {
-                    InteractionFeedback::new(interaction, foreground, ring).paint_with_opacity(
-                        &drag_shape,
-                        None,
-                        layer,
-                        cx.background_executor().now(),
-                        reduced,
+                            feedback: InteractionFeedback::new(interaction, foreground, ring),
+                            ripple: None,
+                            state_layer_opacity: Some(layer),
+                            now: cx.background_executor().now(),
+                            reduced_motion: reduced,
+                        });
+                    paint_container_surface(
+                        bounds,
+                        &surface_style,
+                        surface_feedback.as_ref(),
                         window,
                     );
                 }
@@ -452,8 +463,6 @@ impl RenderOnce for Card {
                     .tab_stop(true)
                     .disabled(self.disabled)
                     .w_full()
-                    .border_2()
-                    .border_color(gpui::transparent_black())
                     .when_some(accessible_label, |control, label| {
                         control.accessibility_label(label)
                     })
@@ -505,19 +514,6 @@ fn build_static_card_shell(
             |card, label| card.aria_label(label),
         )
         .child(surface)
-}
-
-fn apply_corner_shape<E: Styled>(element: E, shape: CornerShape, direction: Direction) -> E {
-    if shape == CornerShape::Full {
-        element.rounded_full()
-    } else {
-        let [tl, tr, br, bl] = shape.radii(f32::MAX, f32::MAX, direction);
-        element
-            .rounded_tl(px(tl))
-            .rounded_tr(px(tr))
-            .rounded_br(px(br))
-            .rounded_bl(px(bl))
-    }
 }
 
 #[cfg(test)]
@@ -614,5 +610,39 @@ mod tests {
                 .accessible_label,
             Some("Stats".into())
         );
+    }
+
+    #[test]
+    fn disabled_elevated_card_blends_surface_over_surface_container_low() {
+        let surface: Hsla = gpui::rgb(0xFEF7FF).into();
+        let surface_low: Hsla = gpui::rgb(0xF7F2FA).into();
+        let surface_high: Hsla = gpui::rgb(0xE6E0E9).into();
+        let surface_variant: Hsla = gpui::rgb(0xE7E0EC).into();
+        let role = |r: ColorRole| match r {
+            ColorRole::Surface => surface,
+            ColorRole::SurfaceContainerLow => surface_low,
+            ColorRole::SurfaceContainerHighest => surface_high,
+            ColorRole::SurfaceVariant => surface_variant,
+            _ => surface,
+        };
+
+        let elevated =
+            resolve_card_background(CardVariant::Elevated, true, CardColors::default(), role);
+        assert_eq!(
+            elevated,
+            surface_low.blend(surface.opacity(DISABLED_CONTENT_OPACITY))
+        );
+        assert_ne!(elevated, surface);
+
+        let filled =
+            resolve_card_background(CardVariant::Filled, true, CardColors::default(), role);
+        assert_eq!(
+            filled,
+            surface_high.blend(surface_variant.opacity(DISABLED_CONTENT_OPACITY))
+        );
+
+        let outlined =
+            resolve_card_background(CardVariant::Outlined, true, CardColors::default(), role);
+        assert_eq!(outlined, surface);
     }
 }

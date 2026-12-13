@@ -1,6 +1,6 @@
 use gpui::{App, Hsla, Window};
 use gpui_material_foundation::{color, current_material_theme};
-use gpui_material_theme::ColorRole;
+use gpui_material_theme::{ColorRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY};
 
 use super::SliderColors;
 
@@ -33,17 +33,19 @@ pub(super) fn resolve_palette(
         (
             colors
                 .disabled_active_track
-                .unwrap_or_else(|| muted.opacity(0.38)),
+                .unwrap_or_else(|| muted.opacity(DISABLED_CONTENT_OPACITY)),
             colors
                 .disabled_inactive_track
-                .unwrap_or_else(|| muted.opacity(0.12)),
+                .unwrap_or_else(|| muted.opacity(DISABLED_CONTAINER_OPACITY)),
             colors
                 .disabled_active_tick
-                .unwrap_or_else(|| muted.opacity(0.38)),
+                .unwrap_or_else(|| muted.opacity(DISABLED_CONTENT_OPACITY)),
             colors
                 .disabled_inactive_tick
-                .unwrap_or_else(|| muted.opacity(0.38)),
-            colors.disabled_thumb.unwrap_or_else(|| muted.opacity(0.38)),
+                .unwrap_or_else(|| muted.opacity(DISABLED_CONTENT_OPACITY)),
+            colors
+                .disabled_thumb
+                .unwrap_or_else(|| muted.opacity(DISABLED_CONTENT_OPACITY)),
         )
     } else {
         (
@@ -71,7 +73,7 @@ pub(super) fn resolve_palette(
         ring: resolve(ColorRole::Secondary),
         active_icon: resolve(ColorRole::OnPrimary),
         inactive_icon: resolve(ColorRole::OnSecondaryContainer),
-        disabled_icon: muted.opacity(0.38),
+        disabled_icon: muted.opacity(DISABLED_CONTENT_OPACITY),
         inverse_surface: resolve(ColorRole::InverseSurface),
         inverse_on_surface: resolve(ColorRole::InverseOnSurface),
     }

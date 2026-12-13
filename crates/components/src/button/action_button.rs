@@ -132,7 +132,12 @@ impl Button {
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let metrics = self.common.size.metrics();
+        let mut metrics = self.common.size.metrics();
+        if self.variant == ButtonVariant::Text
+            && self.common.size == crate::control_style::ControlSize::Small
+        {
+            metrics.padding = 12.;
+        }
         let appearance = button_appearance(self.variant, None, self.common.tone);
         let style = appearance.style(
             metrics,

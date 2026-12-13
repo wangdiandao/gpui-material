@@ -121,8 +121,6 @@ impl RenderOnce for Slider {
         let end_gap = layout.thumb_gap + layout.handle_sizes[1].width / 2.;
         let center_gap = if range {
             layout.thumb_gap + layout.handle_sizes[0].width / 2.
-        } else if centered {
-            layout.thumb_gap
         } else {
             px(0.)
         };
@@ -137,6 +135,7 @@ impl RenderOnce for Slider {
             geometry,
             first,
             last,
+            centered.then_some((end, end_gap)),
             layout,
             palette,
             self.disabled,

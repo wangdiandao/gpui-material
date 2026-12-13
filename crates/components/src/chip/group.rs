@@ -6,12 +6,14 @@ use gpui::{
     Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
-use gpui_material_foundation::{current_material_theme, move_roving_focus};
+use gpui_material_foundation::{
+    control_feedback::keyed_focus_in_scope, current_material_theme, move_roving_focus,
+    sanitize_non_negative_px,
+};
 use gpui_material_theme::Direction;
 
 use crate::SemanticTone;
 use crate::action::Activate;
-use crate::control_style::finite_length;
 
 use super::{Chip, ChipVariant};
 
@@ -287,13 +289,13 @@ impl ChipGroup {
 
     /// Sets horizontal spacing between chips in logical pixels. Defaults to `8 dp`.
     pub fn spacing(mut self, spacing: Pixels) -> Self {
-        self.spacing = finite_length(spacing);
+        self.spacing = sanitize_non_negative_px(spacing);
         self
     }
 
     /// Sets vertical spacing between wrapped rows in logical pixels. Defaults to `8 dp`.
     pub fn row_spacing(mut self, row_spacing: Pixels) -> Self {
-        self.row_spacing = finite_length(row_spacing);
+        self.row_spacing = sanitize_non_negative_px(row_spacing);
         self
     }
 }
@@ -304,15 +306,7 @@ impl RenderOnce for ChipGroup {
         let focus_handles: Vec<FocusHandle> = self
             .items
             .iter()
-            .map(|item| {
-                let scope_id = ElementId::from((self.id.clone(), "chip-focus"));
-                window.with_id(scope_id, |window| {
-                    window
-                        .use_keyed_state(item.id.clone(), cx, |_, cx| cx.focus_handle())
-                        .read(cx)
-                        .clone()
-                })
-            })
+            .map(|item| keyed_focus_in_scope(&self.id, item.id.clone(), None, window, cx))
             .collect();
 
         let group_disabled = self.disabled;

@@ -1,19 +1,21 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    SharedString, Stateful, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, Bounds, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Pixels, SharedString, Stateful, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
+    size,
 };
 use gpui_material_foundation::{
-    InteractionState, InteractionTracker, ThemeScope, animate, color, current_material_theme,
+    ContainerSurfaceStyle, InteractionState, InteractionTracker, SurfaceBorder, ThemeScope,
+    animate, color, current_material_theme, paint_container_surface,
 };
 use gpui_material_theme::{
     ColorRole, CornerRole, Direction, Elevation, LogicalEdges, MotionKind, MotionSpeed,
 };
 
 use crate::action::{
-    Action, ActionControl, ActionLayout, ActionStyle, Activate, InvokeAction, SegmentShape,
-    icon_slot, interpolated_corners, paint_container_surface,
+    Action, ActionAlign, ActionControl, ActionLayout, ActionStyle, Activate, InvokeAction,
+    SegmentShape, icon_slot, interpolated_corners,
 };
 use crate::control_style::{ButtonStyle, ControlBorder, ControlElevations};
 use crate::{Icon, IconName};
@@ -30,9 +32,15 @@ pub(super) fn split_action_style(style: ActionStyle, min_width: f32) -> ActionSt
     }
 }
 
-pub(super) fn measure_height(height: Rc<Cell<Pixels>>) -> gpui::Canvas<()> {
+pub(super) fn measure_bounds(target: Rc<Cell<Option<Bounds<Pixels>>>>) -> gpui::Canvas<()> {
     canvas(
-        move |bounds, _, _| height.set(height.get().max(bounds.size.height)),
+        move |bounds, _, _| {
+            let next = match target.get() {
+                Some(existing) => existing.union(&bounds),
+                None => bounds,
+            };
+            target.set(Some(next));
+        },
         |_, (), _, _| {},
     )
     .absolute()
@@ -57,30 +65,33 @@ pub(super) fn render_split_chip(
     layout: ActionLayout,
     palette: ChipPalette,
     elevations: ControlElevations,
-    visual_height: Rc<Cell<Pixels>>,
+    min_visual_height: Pixels,
+    visual_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     tracker: Option<InteractionTracker>,
     window: &mut Window,
     cx: &mut App,
 ) -> Stateful<Div> {
     let primary_focus = primary.focus_handle(window, cx);
     let key_remove = on_remove.clone();
+    let trailing_end = explicit_padding.map_or(8., |padding| padding.end);
+    let remove_visual_width = 18. + trailing_end;
     let remove = ActionControl {
         id: ElementId::from((id.clone(), "remove")),
         label: remove_label,
         focus: None,
         disabled,
         action: Action::Invoke(Some(InvokeAction::Full(on_remove))),
-        style: split_action_style(style, 32.),
+        style: split_action_style(style, remove_visual_width),
         content: logical_edges(
             div().relative().pt(px(padding.top)).pb(px(padding.bottom)),
             px(0.),
-            explicit_padding.map_or(px(0.), |padding| px(padding.end)),
+            px(trailing_end),
             direction,
         )
         .child(remove_content.unwrap_or_else(|| {
             icon_slot(Icon::new(IconName::Close).into_any_element(), 18.).into_any_element()
         }))
-        .child(measure_height(visual_height.clone()))
+        .child(measure_bounds(visual_bounds.clone()))
         .into_any_element(),
     };
     let primary_state = primary.interaction_snapshot(dragged, window, cx);
@@ -104,7 +115,8 @@ pub(super) fn render_split_chip(
             dragged: elevations.dragged.or(Some(Elevation::Level4)),
             ..elevations
         },
-        visual_height,
+        min_visual_height,
+        visual_bounds,
     }
     .render(interaction, window, cx);
     let primary_layout = ActionLayout {
@@ -115,6 +127,11 @@ pub(super) fn render_split_chip(
             inner: CornerRole::None,
             pressed: CornerRole::None,
         }),
+        content_align: if direction == Direction::Rtl {
+            ActionAlign::Start
+        } else {
+            ActionAlign::End
+        },
         ..layout
     };
     let remove_layout = ActionLayout {
@@ -126,6 +143,11 @@ pub(super) fn render_split_chip(
             pressed: CornerRole::None,
         }),
         presentation_selected: Some(selected),
+        content_align: if direction == Direction::Rtl {
+            ActionAlign::End
+        } else {
+            ActionAlign::Start
+        },
         appearance: ButtonStyle {
             shapes: layout.appearance.shapes,
             colors: action_colors(palette.trailing, gpui::transparent_black()),
@@ -161,7 +183,8 @@ struct SplitSurface {
     container: Hsla,
     border: ControlBorder,
     elevations: ControlElevations,
-    visual_height: Rc<Cell<Pixels>>,
+    min_visual_height: Pixels,
+    visual_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 impl SplitSurface {
@@ -230,9 +253,22 @@ impl SplitSurface {
         canvas(
             |_, _, _| (),
             move |mut bounds, (), window, _| {
-                let height = self.visual_height.get().min(bounds.size.height);
-                bounds.origin += point(px(0.), (bounds.size.height - height) / 2.);
-                bounds.size.height = height;
+                if let Some(measured) = self.visual_bounds.get() {
+                    let height = measured
+                        .size
+                        .height
+                        .max(self.min_visual_height)
+                        .min(bounds.size.height);
+                    let y = bounds.origin.y + (bounds.size.height - height) / 2.;
+                    bounds = Bounds::new(
+                        point(measured.origin.x, y),
+                        size(measured.size.width.min(bounds.size.width), height),
+                    );
+                } else {
+                    let height = self.min_visual_height.min(bounds.size.height);
+                    bounds.origin += point(px(0.), (bounds.size.height - height) / 2.);
+                    bounds.size.height = height;
+                }
                 let shape =
                     interpolated_corners(bounds, self.style, selected, pressed, 1., self.layout);
                 let radii = shape
@@ -242,17 +278,18 @@ impl SplitSurface {
                         self.direction,
                     )
                     .map(px);
-                paint_container_surface(
-                    bounds,
+                let style = ContainerSurfaceStyle {
                     radii,
                     elevation,
-                    1.,
+                    scale: 1.,
                     shadow,
-                    self.container,
-                    outline,
-                    self.border.color,
-                    window,
-                );
+                    background: self.container,
+                    border: (outline > 0.).then_some(SurfaceBorder {
+                        width: px(outline),
+                        color: self.border.color,
+                    }),
+                };
+                paint_container_surface(bounds, &style, None, window);
             },
         )
         .absolute()

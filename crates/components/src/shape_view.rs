@@ -7,7 +7,7 @@ use gpui::{
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
     LoopClock, PaintLayers, Shape, ShapeFit, ShapePolygon, Surface, SurfaceBorder, color,
-    current_material_theme, is_bounds_visible,
+    current_material_theme, is_bounds_visible, sanitize_non_negative_px as sanitize_extent,
 };
 use gpui_material_theme::{ColorRole, Elevation};
 use web_time::Instant;
@@ -511,15 +511,6 @@ impl ShapeViewMotion {
         }
         #[cfg(not(test))]
         let _ = base_rotation_radians;
-    }
-}
-
-fn sanitize_extent(value: Pixels) -> Pixels {
-    let raw = f32::from(value);
-    if raw.is_finite() && raw >= 0. {
-        value
-    } else {
-        px(0.)
     }
 }
 

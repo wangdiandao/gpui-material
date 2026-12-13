@@ -6,7 +6,8 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
-    InteractionSource, ThemeScope, animate, color, current_material_theme,
+    InteractionSource, ThemeScope, animate, color, control_feedback::keyed_focus,
+    current_material_theme,
 };
 use gpui_material_theme::{ColorRole, CornerShape, MotionKind, MotionSpec, MotionSpeed};
 
@@ -33,12 +34,7 @@ impl ListItem {
         cx: &mut App,
     ) -> AnyElement {
         let (focus, tab_stop) = focus.unwrap_or_else(|| {
-            let focus = self.focus.take().unwrap_or_else(|| {
-                window
-                    .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone()
-            });
+            let focus = keyed_focus(self.id.clone(), self.focus.take(), window, cx);
             (focus, self.tab_stop.unwrap_or(true))
         });
         let primary = self.primary_action().map(|primary| {
@@ -134,7 +130,7 @@ impl ListItem {
             "elevation",
             resolve_list_elevation(self.elevations, interaction).dp(),
             if enabled {
-                spatial
+                effects
             } else {
                 MotionSpec::Instant
             },

@@ -4,13 +4,13 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, BorderStyle, Corners, Div, ElementId, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Pixels, SharedString, Stateful, Styled, canvas, div, prelude::FluentBuilder, px,
-    quad,
+    AnyElement, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
+    SharedString, Stateful, Styled, canvas, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
-    InteractionFeedback, InteractionState, elevation_shadow_pair, resolve_edges,
+    ContainerSurfaceFeedback, ContainerSurfaceStyle, InteractionFeedback, InteractionState,
+    paint_container_surface, resolve_edges,
 };
 use gpui_material_theme::{CornerShape, Density, Direction, LayoutPolicy, LogicalEdges, TypeRole};
 
@@ -75,7 +75,7 @@ pub(super) fn render_visual_canvas(
         move |bounds, window, _| {
             let extent = f32::from(bounds.size.width.min(bounds.size.height)) * 0.5;
             let shape = CornerShape::Radii(radii.map(|radius| radius + (extent - radius) * full));
-            let [top_left, top_right, bottom_right, bottom_left] = shape
+            let radii = shape
                 .radii(
                     bounds.size.width.into(),
                     bounds.size.height.into(),
@@ -89,40 +89,32 @@ pub(super) fn render_visual_canvas(
             } else {
                 geometry.borrow_mut().set_shape(None, window);
             }
-            Corners {
-                top_left,
-                top_right,
-                bottom_right,
-                bottom_left,
-            }
+            radii
         },
-        move |bounds, corners, window, cx| {
-            if let Some(shadows) = elevation_shadow_pair(elevation, 1., shadow) {
-                window.paint_drop_shadows(bounds, corners, &shadows);
-            }
-            window.paint_quad(quad(
-                bounds,
-                corners,
-                container,
-                px(0.),
-                gpui::transparent_black(),
-                BorderStyle::Solid,
-            ));
+        move |bounds, radii, window, cx| {
             let feedback = ink.borrow();
-            if let Some(shape) = feedback.shape() {
+            let style = ContainerSurfaceStyle {
+                radii,
+                elevation,
+                scale: 1.,
+                shadow,
+                background: container,
+                border: None,
+            };
+            let surface_feedback = feedback.shape().map(|shape| {
                 // Base's outer ring keeps the existing list focus geometry.
                 let mut visual_interaction = interaction;
                 visual_interaction.focus_visible = false;
-                InteractionFeedback::new(visual_interaction, content_tint, ring)
-                    .paint_with_opacity(
-                        shape,
-                        feedback.ripple(),
-                        layer,
-                        cx.background_executor().now(),
-                        reduced,
-                        window,
-                    );
-            }
+                ContainerSurfaceFeedback {
+                    shape,
+                    feedback: InteractionFeedback::new(visual_interaction, content_tint, ring),
+                    ripple: feedback.ripple(),
+                    state_layer_opacity: Some(layer),
+                    now: cx.background_executor().now(),
+                    reduced_motion: reduced,
+                }
+            });
+            paint_container_surface(bounds, &style, surface_feedback.as_ref(), window);
         },
     )
     .absolute()
@@ -203,8 +195,8 @@ pub(super) fn render_surface(
     enabled: bool,
     dragged: bool,
 ) -> Stateful<Div> {
-    let padding = padding
-        .unwrap_or_else(|| LogicalEdges::symmetric(16., if three_lines { 12. } else { 10. }));
+    let padding =
+        padding.unwrap_or_else(|| LogicalEdges::symmetric(16., if three_lines { 12. } else { 8. }));
     let edges = resolve_edges(padding, layout.direction);
     let press_button = long_press.zip(long_press_button).map(|(press, id)| {
         let invoke = press.handler.clone();
@@ -223,7 +215,7 @@ pub(super) fn render_surface(
     } else {
         alignment
     };
-    let row_slots = align_row(div().flex().w_full().gap(px(12.)), alignment)
+    let row_slots = align_row(div().flex().w_full().gap(px(16.)), alignment)
         .when(layout.direction == Direction::Rtl, Styled::flex_row_reverse)
         .children(leading.map(|element| inherit_color("leading-slot", element, colors.leading)))
         .child(content)

@@ -3,11 +3,14 @@ use std::{rc::Rc, time::Duration};
 use gpui::{
     App, Context, ElementId, Pixels, ScrollHandle, ScrollSource, Window, WindowId, point, px,
 };
-use gpui_material_foundation::RetargetTransition;
-use gpui_material_theme::CubicBezier;
+use gpui_material_foundation::{RetargetTransition, current_material_theme, motion_duration};
+use gpui_material_theme::{CubicBezier, MotionKind, MotionScheme, MotionSpeed};
 
 const DRAG_MULTIPLIER: f32 = 0.5;
-const SETTLE: Duration = Duration::from_millis(180);
+
+fn settle_duration_for(scheme: MotionScheme) -> Duration {
+    motion_duration(scheme.spec(MotionKind::Spatial, MotionSpeed::Fast, false))
+}
 
 pub(super) type ScrollPosition = Rc<dyn Fn(&Window, &App) -> Pixels>;
 
@@ -45,6 +48,7 @@ pub struct PullToRefreshState {
     pub(super) gesture: Option<PullGesture>,
     pub(super) fraction: f32,
     motion: RetargetTransition,
+    settle_duration: Duration,
     pub(super) refreshing: bool,
     pub(super) pending: bool,
     enabled: bool,
@@ -59,6 +63,7 @@ impl Default for PullToRefreshState {
             gesture: None,
             fraction: 0.,
             motion: RetargetTransition::settled(0.),
+            settle_duration: settle_duration_for(MotionScheme::default()),
             refreshing: false,
             pending: false,
             enabled: true,
@@ -156,6 +161,7 @@ impl PullToRefreshState {
         window: &mut Window,
         cx: &App,
     ) {
+        self.settle_duration = settle_duration_for(current_material_theme(window, cx).motion);
         let retargeted = self.viewport.as_ref() != Some(viewport);
         if retargeted && self.viewport.replace(viewport.clone()).is_some() {
             self.gesture = None;
@@ -178,8 +184,8 @@ impl PullToRefreshState {
         let now = cx.background_executor().now();
         self.motion.animate_to(
             target,
-            SETTLE,
-            CubicBezier::EASE_OUT,
+            self.settle_duration,
+            CubicBezier::STANDARD_DECELERATE,
             now,
             cx.reduce_motion(),
         );

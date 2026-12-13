@@ -9,13 +9,14 @@ use gpui_base::{Switch as BaseSwitch, TestSupportExt};
 use gpui_material_foundation::{
     InteractionSource, animate,
     control_feedback::{FeedbackState, activate_feedback},
-    current_material_theme,
+    current_material_theme, mix_color,
 };
 use gpui_material_theme::{
-    ColorRole, Density, Direction, MotionKind, MotionSpec, MotionSpeed, StateLayer,
+    ColorRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Density, Direction,
+    MotionKind, MotionSpec, MotionSpeed, StateLayer,
 };
 
-use crate::action::{Change, ripple_ink};
+use crate::action::{Change, icon_slot, ripple_ink};
 
 use super::{
     base::{BoundValueAction, SelectionControlBase},
@@ -52,6 +53,7 @@ struct SwitchPalette {
     track: Hsla,
     border: Hsla,
     thumb: Hsla,
+    hover_thumb: Hsla,
     content: Hsla,
 }
 
@@ -61,6 +63,7 @@ impl SwitchStateColors {
             track: self.track.unwrap_or(defaults.track),
             border: self.border.unwrap_or(defaults.border),
             thumb: self.thumb.unwrap_or(defaults.thumb),
+            hover_thumb: self.thumb.unwrap_or(defaults.hover_thumb),
             content: self.content.unwrap_or(defaults.content),
         }
     }
@@ -71,6 +74,7 @@ impl SwitchColors {
         self,
         checked: bool,
         disabled: bool,
+        emphasized_thumb: bool,
         tint: f32,
         window: &Window,
         cx: &App,
@@ -80,42 +84,57 @@ impl SwitchColors {
         if disabled {
             return if checked {
                 self.disabled_checked.resolve(SwitchPalette {
-                    track: color(OnSurface).opacity(0.12),
+                    track: color(OnSurface).opacity(DISABLED_CONTAINER_OPACITY),
                     border: gpui::transparent_black(),
                     thumb: color(Surface),
-                    content: color(OnSurface).opacity(0.38),
+                    hover_thumb: color(Surface),
+                    content: color(OnSurface).opacity(DISABLED_CONTENT_OPACITY),
                 })
             } else {
                 self.disabled_unchecked.resolve(SwitchPalette {
-                    track: color(SurfaceContainerHighest).opacity(0.12),
-                    border: color(OnSurface).opacity(0.12),
-                    thumb: color(OnSurface).opacity(0.38),
-                    content: color(SurfaceContainerHighest).opacity(0.38),
+                    track: color(SurfaceContainerHighest).opacity(DISABLED_CONTAINER_OPACITY),
+                    border: color(OnSurface).opacity(DISABLED_CONTAINER_OPACITY),
+                    thumb: color(OnSurface).opacity(DISABLED_CONTENT_OPACITY),
+                    hover_thumb: color(OnSurface).opacity(DISABLED_CONTENT_OPACITY),
+                    content: color(SurfaceContainerHighest).opacity(DISABLED_CONTENT_OPACITY),
                 })
             };
         }
 
+        let unchecked_hover = color(OnSurfaceVariant);
+        let checked_hover = color(PrimaryContainer);
         let unchecked = self.unchecked.resolve(SwitchPalette {
             track: color(SurfaceContainerHighest),
             border: color(Outline),
-            thumb: color(Outline),
+            thumb: if emphasized_thumb {
+                unchecked_hover
+            } else {
+                color(Outline)
+            },
+            hover_thumb: unchecked_hover,
             content: color(SurfaceContainerHighest),
         });
         let on = self.checked.resolve(SwitchPalette {
             track: color(Primary),
             border: unchecked.border.opacity(0.),
-            thumb: color(OnPrimary),
+            thumb: if emphasized_thumb {
+                checked_hover
+            } else {
+                color(OnPrimary)
+            },
+            hover_thumb: checked_hover,
             content: color(OnPrimaryContainer),
         });
         let mix = |off, on| match tint {
             0. => off,
             1. => on,
-            _ => crate::control_style::mix_color(off, on, tint),
+            _ => mix_color(off, on, tint),
         };
         SwitchPalette {
             track: mix(unchecked.track, on.track),
             border: mix(unchecked.border, on.border),
             thumb: mix(unchecked.thumb, on.thumb),
+            hover_thumb: mix(unchecked.hover_thumb, on.hover_thumb),
             content: if checked {
                 on.content
             } else {
@@ -268,7 +287,7 @@ impl Switch {
                     .child(content)
                     .into_any_element()
             })
-            .or(icon)
+            .or_else(|| icon.map(|icon| icon_slot(icon, 16.).into_any_element()))
     }
 
     fn thumb_geometry(
@@ -292,7 +311,7 @@ impl Switch {
             } else {
                 normal_size
             },
-            if active { MotionSpec::Instant } else { motion },
+            motion,
             window,
             cx,
         )
@@ -307,7 +326,7 @@ impl Switch {
                 }
                 (false, false) => (metrics.track_height - normal_size) / 2.,
             },
-            if active { MotionSpec::Instant } else { motion },
+            motion,
             window,
             cx,
         );
@@ -324,6 +343,7 @@ fn render_state_layer(
     checked: bool,
     disabled: bool,
     active: bool,
+    focus_visible: bool,
     group: &SharedString,
     ink: Rc<RefCell<FeedbackState>>,
     direction: Direction,
@@ -344,6 +364,9 @@ fn render_state_layer(
             layer
                 .when(static_pressed, |layer| {
                     layer.bg(accent.opacity(StateLayer::Pressed.opacity()))
+                })
+                .when(!static_pressed && focus_visible, |layer| {
+                    layer.bg(accent.opacity(StateLayer::Focus.opacity()))
                 })
                 .when(!static_pressed, |layer| {
                     layer.group_hover(group.clone(), move |style| {
@@ -369,12 +392,15 @@ fn render_track(
     id: &ElementId,
     metrics: SwitchMetrics,
     palette: SwitchPalette,
+    disabled: bool,
+    group: Option<&SharedString>,
     diameter: f32,
     offset: Pixels,
     direction: Direction,
     state_layer: Stateful<Div>,
     decoration: Option<AnyElement>,
 ) -> impl IntoElement + use<> {
+    let hover_thumb = palette.hover_thumb;
     let handle = div()
         .absolute()
         .top_0()
@@ -393,6 +419,13 @@ fn render_track(
                 .size(px(diameter))
                 .rounded_full()
                 .bg(palette.thumb)
+                .when(!disabled, |thumb| {
+                    thumb.when_some(group.cloned(), |thumb, group| {
+                        thumb
+                            .group_hover(group.clone(), move |style| style.bg(hover_thumb))
+                            .group_active(group, move |style| style.bg(hover_thumb))
+                    })
+                })
                 .text_color(palette.content)
                 .text_size(px(16.))
                 .flex()
@@ -443,17 +476,19 @@ impl RenderOnce for Switch {
             cx,
         )
         .clamp(0., 1.);
-        let palette = self
-            .colors
-            .resolve(self.checked, disabled, tint, window, cx);
         let decoration = self.thumb_decoration();
         if self.base.decorative {
+            let palette = self
+                .colors
+                .resolve(self.checked, disabled, false, tint, window, cx);
             let (diameter, offset) =
                 self.thumb_geometry(metrics, decoration.is_some(), false, motion, window, cx);
             let track = render_track(
                 &self.base.id,
                 metrics,
                 palette,
+                disabled,
+                None,
                 diameter,
                 offset,
                 direction,
@@ -468,6 +503,16 @@ impl RenderOnce for Switch {
         }
         let interaction = self.base.prepare_interaction(None, window, cx);
         let active = interaction.ripple.borrow().pressed();
+        let focus_visible =
+            !disabled && interaction.focus.is_focused(window) && window.last_input_was_keyboard();
+        let palette = self.colors.resolve(
+            self.checked,
+            disabled,
+            !disabled && (active || focus_visible),
+            tint,
+            window,
+            cx,
+        );
         let (diameter, offset) =
             self.thumb_geometry(metrics, decoration.is_some(), active, motion, window, cx);
         let group = self.base.group_name("material-switch");
@@ -477,6 +522,7 @@ impl RenderOnce for Switch {
             self.checked,
             disabled,
             active,
+            focus_visible,
             &group,
             interaction.ripple.clone(),
             direction,
@@ -487,6 +533,8 @@ impl RenderOnce for Switch {
             &self.base.id,
             metrics,
             palette,
+            disabled,
+            Some(&group),
             diameter,
             offset,
             direction,

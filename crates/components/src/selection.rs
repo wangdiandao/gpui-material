@@ -11,7 +11,7 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{color, control_feedback::FeedbackState, current_material_theme};
-use gpui_material_theme::{ColorRole, Density, Direction, StateLayer};
+use gpui_material_theme::{ColorRole, DISABLED_CONTENT_OPACITY, Density, Direction, StateLayer};
 
 use crate::action::ripple_ink;
 
@@ -25,7 +25,7 @@ fn tone(role: ColorRole, window: &Window, cx: &App) -> Hsla {
 
 fn selection_tone(selected: bool, disabled: bool, window: &Window, cx: &App) -> Hsla {
     if disabled {
-        tone(ColorRole::OnSurface, window, cx).opacity(0.38)
+        tone(ColorRole::OnSurface, window, cx).opacity(DISABLED_CONTENT_OPACITY)
     } else if selected {
         tone(ColorRole::Primary, window, cx)
     } else {
@@ -54,7 +54,9 @@ fn selection_label(
         .min_w_0()
         .when(content.is_none(), Styled::truncate)
         .when(disabled, |element| {
-            element.text_color(tone(ColorRole::OnSurface, window, cx).opacity(0.38))
+            element.text_color(
+                tone(ColorRole::OnSurface, window, cx).opacity(DISABLED_CONTENT_OPACITY),
+            )
         })
         .child(content.unwrap_or_else(|| label.into_any_element()))
 }
@@ -65,6 +67,7 @@ fn selection_target(
     indicator: impl IntoElement,
     accent: Hsla,
     enabled: bool,
+    focus_visible: bool,
     ripple: Rc<std::cell::RefCell<FeedbackState>>,
     direction: Direction,
     density: Density,
@@ -93,6 +96,9 @@ fn selection_target(
                     target
                         .when(static_pressed, |target| {
                             target.bg(accent.opacity(StateLayer::Pressed.opacity()))
+                        })
+                        .when(!static_pressed && focus_visible, |target| {
+                            target.bg(accent.opacity(StateLayer::Focus.opacity()))
                         })
                         .when(!static_pressed, |target| {
                             target.group_hover(hover, |style| {

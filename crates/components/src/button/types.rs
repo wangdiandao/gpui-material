@@ -24,7 +24,7 @@ impl ControlSize {
         use CornerRole::*;
         use TypeRole::*;
         let (height, icon, gap, padding, outline, square, pressed, label) = match self {
-            Self::ExtraSmall => (32., 20., 8., 16., 1., Medium, Small, LabelLarge),
+            Self::ExtraSmall => (32., 20., 8., 12., 1., Medium, Small, LabelLarge),
             Self::Small => (40., 20., 8., 16., 1., Medium, Small, LabelLarge),
             Self::Medium => (56., 24., 8., 24., 1., Large, Medium, TitleMedium),
             Self::Large => (96., 32., 12., 48., 2., ExtraLarge, Large, HeadlineSmall),

@@ -95,3 +95,59 @@ impl MorphSample {
             .map(|shape| shape.fill_path().clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use gpui::{point, size};
+
+    use super::*;
+
+    #[test]
+    fn indeterminate_shapes_and_samples_cover_seven_step_cycle_with_valid_geometry() {
+        let shapes = &*INDETERMINATE_SHAPES;
+        assert_eq!(shapes.step_count(), 7);
+
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(48.), px(48.)));
+        for step in 0..14 {
+            for frac in [0., 0.25, 0.5, 0.85] {
+                let sample = indeterminate_sample(shapes, step as f32 + frac);
+                assert_eq!(sample.step, step % 7);
+                assert!((0. ..=1.).contains(&sample.progress));
+                assert!(sample.angle.is_finite());
+                assert!(sample.path(bounds, 38., shapes).is_some());
+            }
+        }
+
+        // Negative and non-finite phases clamp cleanly to phase 0.
+        let zero = indeterminate_sample(shapes, 0.);
+        for invalid in [-1., f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let sample = indeterminate_sample(shapes, invalid);
+            assert_eq!(sample.step, zero.step);
+            assert_eq!(sample.progress, zero.progress);
+            assert_eq!(sample.angle, zero.angle);
+        }
+    }
+
+    #[test]
+    fn indeterminate_motion_pauses_offscreen_and_resets_under_reduced_motion() {
+        let now = Instant::now();
+        let at = |ms| now + Duration::from_millis(ms);
+        let mut motion = IndeterminateMotion::default();
+        assert!(motion.is_visible());
+
+        assert_eq!(motion.phase(at(0), true, false), 0.);
+        let running_phase = motion.phase(at(650), true, false);
+        assert!((running_phase - 1.).abs() < 1e-4);
+
+        motion.set_visible(false, at(650));
+        assert!(!motion.is_visible());
+        assert!((motion.phase(at(2000), false, false) - running_phase).abs() < 1e-4);
+
+        motion.set_visible(true, at(2000));
+        assert!(motion.is_visible());
+        // Reduced motion resets phase to zero.
+        assert_eq!(motion.phase(at(2500), false, true), 0.);
+    }
+}

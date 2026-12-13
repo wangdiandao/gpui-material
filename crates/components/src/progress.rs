@@ -5,7 +5,9 @@ use gpui::{
     App, Bounds, ContentMask, ElementId, Hsla, IntoElement, ParentElement, Pixels, RenderOnce,
     SharedString, StatefulInteractiveElement, Styled, Window, canvas, px,
 };
-use gpui_material_foundation::{animate, color, current_material_theme, is_bounds_visible};
+use gpui_material_foundation::{
+    animate, color, current_material_theme, is_bounds_visible, sanitize_positive_px,
+};
 use gpui_material_theme::{ColorRole, Direction, MotionKind, MotionSpec, MotionSpeed};
 
 use crate::SemanticTone;
@@ -92,6 +94,7 @@ struct Progress {
     wavelength: Option<f32>,
     wave_speed: Option<f32>,
     animate_determinate_wave: Option<bool>,
+    size: Option<f32>,
 }
 
 impl Progress {
@@ -111,6 +114,7 @@ impl Progress {
             wavelength: None,
             wave_speed: None,
             animate_determinate_wave: None,
+            size: None,
         }
     }
 
@@ -118,7 +122,7 @@ impl Progress {
         let theme = current_material_theme(window, cx);
         let (active_role, track_role) = progress_tone_roles(self.tone);
         let active = Stroke::resolve(self.active, color(theme.colors.color(active_role)));
-        let track = Stroke::resolve(self.track, color(theme.colors.color(track_role)));
+        let base_track_color = color(theme.colors.color(track_role));
         let reduced = cx.reduce_motion();
         let window_active = window.is_window_active();
         let direction = theme.layout.direction;
@@ -151,6 +155,14 @@ impl Progress {
             cx,
         )
         .clamp(0., 1.);
+        let track = Stroke::resolve(
+            self.track,
+            if circular {
+                base_track_color.opacity((1. - mode).clamp(0., 1.))
+            } else {
+                base_track_color
+            },
+        );
         let measured_value = animate(
             (self.id.clone(), "determinate-value"),
             target,
@@ -243,7 +255,7 @@ impl Progress {
 
         let wave_space = if wavy { 2. * LINEAR_AMPLITUDE } else { 0. };
         let side = if circular {
-            if wavy { 48. } else { 40. }
+            self.size.unwrap_or(if wavy { 48. } else { 40. })
         } else {
             STROKE_WIDTH
                 .max(active.width)
@@ -279,9 +291,9 @@ impl Progress {
                         paint.circular(bounds, arc, wavy, window);
                     } else {
                         paint.linear(bounds, lines, direction, window);
-                        if measured && self.stop_size > 0. {
+                        if measured && measured_value < 1. && self.stop_size > 0. {
                             let stop = ProgressStop {
-                                bounds: stop_bounds(bounds, self.stop_size, wavy, direction),
+                                bounds: stop_bounds(bounds, self.stop_size, direction),
                                 color: active.color,
                                 cap: active.cap,
                                 direction,
@@ -343,8 +355,7 @@ fn resolve_wave_hz(
     wave_speed: Option<f32>,
     animate_determinate_wave: Option<bool>,
 ) -> f64 {
-    let allow_determinate_wave =
-        animate_determinate_wave.unwrap_or_else(|| wave_speed.is_some_and(|speed| speed > 0.));
+    let allow_determinate_wave = animate_determinate_wave.unwrap_or(true);
     let wave_active = !measured || mode > 0. || allow_determinate_wave;
     if wave_active {
         wave_speed.map_or(1., |speed| f64::from(speed) / f64::from(wavelength))
@@ -374,6 +385,15 @@ impl LinearProgress {
         draw: impl Fn(ProgressStop, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.0.stop_painter = Some(Box::new(draw));
+        self
+    }
+}
+
+impl CircularProgress {
+    /// Overrides the circular indicator diameter in logical pixels.
+    /// Non-positive or non-finite values fall back to the default (`40 dp` straight, `48 dp` wavy).
+    pub fn size(mut self, size: Pixels) -> Self {
+        self.0.size = sanitize_positive_px(size).map(f32::from);
         self
     }
 }
@@ -452,14 +472,10 @@ macro_rules! progress_api {
             /// Sets wave travel speed in logical pixels per second. Zero holds the phase static in
             /// all modes.
             ///
-            /// In indeterminate mode (and while transitioning between indeterminate and determinate
-            /// modes), [`ProgressShape::Wavy`] travels at `1.0 Hz` by default or at
-            /// `length_per_second / wavelength` when a positive speed is supplied.
-            ///
-            /// In determinate mode, wavy progress remains static at rest by default so idle
-            /// indicators do not schedule animation frames. Supplying a positive `wave_speed` opts
-            /// determinate mode into continuous wave motion unless overridden with
-            /// [`Self::animate_determinate_wave`].
+            /// By default, [`ProgressShape::Wavy`] travels at `1.0 Hz` (`wavelength` per second)
+            /// while `0 < progress < 1` or indeterminate, flattening at endpoints and pausing
+            /// under reduced motion or when off-screen. Supplying `length_per_second` sets the
+            /// travel frequency to `length_per_second / wavelength`.
             pub fn wave_speed(mut self, length_per_second: Pixels) -> Self {
                 self.0.wave_speed = nonnegative_length(length_per_second);
                 self
@@ -468,14 +484,11 @@ macro_rules! progress_api {
             /// Controls whether [`ProgressShape::Wavy`] continuously animates its wave phase while
             /// resting in determinate mode.
             ///
-            /// By default (`None`), determinate wavy indicators render a static wavy stroke at
-            /// `0 fps` once value and mode transitions settle, unless a positive
-            /// [`Self::wave_speed`] is explicitly configured. Pass `true` to animate determinate
-            /// wave motion continuously (at `1.0 Hz` or the configured [`Self::wave_speed`]), or
-            /// `false` to keep determinate mode static even when a positive [`Self::wave_speed`]
-            /// is set for indeterminate mode.
-            ///
-            /// Indeterminate motion and reduced-motion suppression are unaffected by this setting.
+            /// By default (`None`), determinate wavy indicators flow continuously at `1.0 Hz` (or
+            /// the configured [`Self::wave_speed`]) per Material 3 Expressive, pausing under
+            /// reduced motion, at `0.0` / `1.0` endpoints, or when off-screen. Pass `false` to
+            /// opt out of continuous determinate wave motion while keeping indeterminate and
+            /// mode-transition animation active.
             pub fn animate_determinate_wave(mut self, animate: bool) -> Self {
                 self.0.animate_determinate_wave = Some(animate);
                 self
@@ -554,15 +567,15 @@ mod tests {
 
     #[test]
     fn resolve_wave_hz_handles_determinate_defaults_overrides_and_transitions() {
-        // Default determinate wavy progress stays static at 0 Hz.
-        assert_eq!(resolve_wave_hz(true, 0., 40., None, None), 0.);
+        // Default determinate wavy progress flows continuously at 1.0 Hz (M3E).
+        assert_eq!(resolve_wave_hz(true, 0., 40., None, None), 1.);
 
         // Indeterminate wavy progress animates at 1.0 Hz by default.
         assert_eq!(resolve_wave_hz(false, 1., 20., None, None), 1.);
 
         // Mode transition (indeterminate -> determinate) keeps animating while mode > 0.
         assert_eq!(resolve_wave_hz(true, 0.5, 30., None, None), 1.);
-        assert_eq!(resolve_wave_hz(true, 0., 40., None, None), 0.);
+        assert_eq!(resolve_wave_hz(true, 0., 40., None, Some(false)), 0.);
 
         // Explicit animate_determinate_wave(true) enables 1.0 Hz default or configured speed.
         assert_eq!(resolve_wave_hz(true, 0., 40., None, Some(true)), 1.);
@@ -580,5 +593,23 @@ mod tests {
         assert_eq!(resolve_wave_hz(true, 0., 40., Some(0.), None), 0.);
         assert_eq!(resolve_wave_hz(true, 0., 40., Some(0.), Some(true)), 0.);
         assert_eq!(resolve_wave_hz(false, 1., 20., Some(0.), None), 0.);
+    }
+
+    #[test]
+    fn circular_progress_size_override_sanitizes_invalid_values() {
+        assert_eq!(CircularProgress::new("c0", "Loading").0.size, None);
+        assert_eq!(
+            CircularProgress::new("c1", "Loading").size(px(32.)).0.size,
+            Some(32.)
+        );
+        for invalid in [0., -8., f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                CircularProgress::new("c2", "Loading")
+                    .size(px(invalid))
+                    .0
+                    .size,
+                None
+            );
+        }
     }
 }

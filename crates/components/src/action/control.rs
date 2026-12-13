@@ -9,6 +9,7 @@ use gpui::{
     accesskit::Toggled, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{Button, Toggle};
+pub(crate) use gpui_material_foundation::sanitize_positive_px as sanitize_positive_pixels;
 use gpui_material_foundation::{
     InteractionSource, InteractionState, InteractionTracker, ThemeScope,
     control_feedback::{FeedbackState, activate_feedback, feedback_target},
@@ -17,7 +18,7 @@ use gpui_material_foundation::{
 use gpui_material_theme::{Density, MotionKind, MotionSpeed};
 
 use super::{
-    style::{ActionLayout, ActionStyle, animate_visuals, resolve_palette},
+    style::{ActionAlign, ActionLayout, ActionStyle, animate_visuals, resolve_palette},
     surface::render_visual_surface,
 };
 
@@ -56,15 +57,6 @@ pub(crate) enum Action {
         set_position: Option<(usize, usize)>,
         on_activate: Option<InvokeAction>,
     },
-}
-
-pub(crate) fn sanitize_positive_pixels(length: Pixels) -> Option<Pixels> {
-    let value = f32::from(length);
-    if value.is_finite() && value > 0. {
-        Some(length)
-    } else {
-        None
-    }
 }
 
 fn resolve_heights(
@@ -409,6 +401,7 @@ fn render_action_control(
                 foreground,
                 target_height,
                 width,
+                layout.content_align,
                 interactive,
             )
         }
@@ -441,6 +434,7 @@ fn render_action_control(
                 foreground,
                 target_height,
                 width,
+                layout.content_align,
                 interactive,
             )
         }
@@ -500,6 +494,7 @@ fn render_action_control(
                 foreground,
                 target_height,
                 width,
+                layout.content_align,
                 interactive,
             )
         }
@@ -621,6 +616,7 @@ fn attach_invoke_handlers(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn decorate(
     control: impl Styled + StatefulInteractiveElement + ParentElement + IntoElement,
     content: impl IntoElement,
@@ -628,8 +624,14 @@ fn decorate(
     foreground: Hsla,
     height: Pixels,
     width: TargetWidth,
+    align: ActionAlign,
     enabled: bool,
 ) -> AnyElement {
+    let control = match align {
+        ActionAlign::Center => control,
+        ActionAlign::Start => control.justify_start(),
+        ActionAlign::End => control.justify_end(),
+    };
     control
         .min_h(height)
         .min_w(width.min)

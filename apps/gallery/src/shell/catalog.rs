@@ -193,7 +193,9 @@ impl GalleryPage {
                     "data table table sortable columns rows tree treeview hierarchical virtual list virtualized scrollbar"
                 }
                 Story::Dialog => "dialog modal alert confirm scrim overlay",
-                Story::ExposedDropdown => "dropdown select combobox menu options",
+                Story::ExposedDropdown => {
+                    "dropdown select combobox tag input multi-select chips menu options"
+                }
                 Story::Fab => "floating action button surface primary secondary tertiary",
                 Story::List => {
                     "list item segmented list settings tiles switch tile checkbox tile radio tile slider tile choice tile list section swipe to dismiss scrollbar"
@@ -208,6 +210,9 @@ impl GalleryPage {
                     "surface shape view material shape view polygon morph scrim elevation"
                 }
                 Story::Tooltip => "tooltip plain rich label popover hint",
+                Story::VerticalDragHandle => {
+                    "vertical drag handle split pane splitter resizable nested panes"
+                }
                 _ => "",
             },
             Self::Style(style) => match style {

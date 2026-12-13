@@ -69,9 +69,10 @@ mod specialized_inputs;
 #[cfg(feature = "specialized-inputs")]
 pub use specialized_inputs::{
     ColorPicker, ColorPickerColors, ColorPickerEvent, ColorPickerLabels, ColorPickerPreset,
-    ColorPickerState, NumberInput, NumberInputEvent, NumberInputState, NumberInputStepper,
-    NumberStepAction, OtpInput, OtpInputColors, OtpInputEvent, OtpInputState, OtpInputVariant,
-    argb_to_hsla, format_hex_argb, hsla_to_argb, parse_hex_argb,
+    ColorPickerState, Combobox, ComboboxEvent, ComboboxOption, ComboboxState, NumberInput,
+    NumberInputEvent, NumberInputState, NumberInputStepper, NumberStepAction, OtpInput,
+    OtpInputColors, OtpInputEvent, OtpInputState, OtpInputVariant, argb_to_hsla, format_hex_argb,
+    hsla_to_argb, parse_hex_argb,
 };
 
 #[cfg(feature = "toolbars")]

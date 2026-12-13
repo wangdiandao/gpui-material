@@ -14,8 +14,8 @@ use gpui_material_components::{
     ChoiceTile, Dialog, DialogState, DropdownOption, EmptyView, ExposedDropdown,
     ExposedDropdownState, Icon, IconName, List, ListItem, Menu, MenuItem, NavigationDrawer,
     NavigationDrawerMode, NavigationItem, NavigationItems, PaneDestination, PaneRole, Popover,
-    PopoverState, SemanticTone, Sheet, SheetEdge, SheetMode, Snackbar, SnackbarHost, TabVariant,
-    Tabs, Text, TextField, TextFieldState, Tooltip, TooltipState,
+    PopoverState, SemanticTone, Sheet, SheetEdge, SheetMode, Snackbar, SnackbarHost, SplitPane,
+    SplitPaneState, TabVariant, Tabs, Text, TextField, TextFieldState, Tooltip, TooltipState,
 };
 use gpui_material_foundation::{
     MaterialRoot,
@@ -1691,4 +1691,249 @@ fn popover_a11y_expand_collapse_and_surface_metadata(cx: &mut TestAppContext) {
             "open Popover must not expose Expand action:\n{trigger_block}"
         );
     });
+}
+
+#[gpui::test]
+fn split_pane_keyboard_resize_clamping_double_click_reset_and_a11y(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, point};
+    use std::{cell::RefCell, rc::Rc};
+
+    struct SplitHost {
+        outer: Entity<SplitPaneState>,
+        inner: Entity<SplitPaneState>,
+        reported: Rc<RefCell<Vec<f32>>>,
+    }
+
+    impl Render for SplitHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let reported = self.reported.clone();
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(
+                    div().w(px(416.)).h(px(240.)).child(
+                        SplitPane::horizontal(
+                            "main-split",
+                            div().size_full().child(Text::body_medium("First pane")),
+                            SplitPane::vertical(
+                                "nested-split",
+                                div().size_full().child(Text::body_medium("Top right")),
+                                div().size_full().child(Text::body_medium("Bottom right")),
+                            )
+                            .state(&self.inner)
+                            .default_ratio(0.4)
+                            .handle_accessible_label("Vertical editor split"),
+                        )
+                        .state(&self.outer)
+                        .default_ratio(0.5)
+                        .min_first(px(100.))
+                        .min_second(px(100.))
+                        .keyboard_step(0.05)
+                        .handle_accessible_label("Editor split")
+                        .on_ratio_change(move |ratio, _, _| {
+                            reported.borrow_mut().push(ratio);
+                        }),
+                    ),
+                )
+                .child(
+                    div().w(px(300.)).h(px(60.)).child(
+                        SplitPane::horizontal("locked-split", div().size_full(), div().size_full())
+                            .ratio(0.3)
+                            .resizable(false),
+                    ),
+                )
+        }
+    }
+
+    let reported = Rc::new(RefCell::new(Vec::new()));
+    let reported_host = reported.clone();
+    let (handle, view) = open_test_window_with_view(cx, true, move |_, cx| {
+        let outer = cx.new(|_| SplitPaneState::new(0.5));
+        let inner = cx.new(|_| SplitPaneState::new(0.4));
+        cx.new(|cx| {
+            cx.observe(&outer, |_, _, cx| cx.notify()).detach();
+            cx.observe(&inner, |_, _, cx| cx.notify()).detach();
+            SplitHost {
+                outer,
+                inner,
+                reported: reported_host,
+            }
+        })
+    });
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    // Two frames so the bounds probe measures the 416px container and settles clamping.
+    for _ in 0..3 {
+        visual.update(|window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+        });
+        visual.run_until_parked();
+    }
+
+    let handle_id: ElementId = (ElementId::from("main-split"), "handle").into();
+    let locked_handle_id: ElementId = (ElementId::from("locked-split"), "handle").into();
+    visual.update(|window, _| {
+        let splitter = window.find(handle_id.clone());
+        assert_eq!(splitter.role(), Some(Role::Splitter));
+        assert_eq!(splitter.label(), Some("Editor split"));
+        assert_eq!(splitter.value(), Some("50%"));
+
+        let locked = window.find(locked_handle_id.clone());
+        assert_eq!(locked.role(), None);
+
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let block = node_block_for_element_id(&tree, &handle_id);
+        assert!(
+            block.contains("\"Increment\""),
+            "missing Increment:\n{block}"
+        );
+        assert!(
+            block.contains("\"Decrement\""),
+            "missing Decrement:\n{block}"
+        );
+        assert!(block.contains("\"SetValue\""), "missing SetValue:\n{block}");
+    });
+
+    // Focus the outer handle via Tab and test ArrowRight, Home, End, Enter reset.
+    visual.update(|window, cx| window.focus_next(cx));
+    visual.update(|window, cx| window.render_frame(cx));
+
+    for (key, expected) in [
+        ("right", 0.55_f32),
+        ("left", 0.50_f32),
+        ("home", 0.25_f32),
+        ("end", 0.75_f32),
+        ("enter", 0.50_f32),
+    ] {
+        visual.simulate_keystrokes(key);
+        visual.update(|window, cx| window.render_frame(cx));
+        visual.run_until_parked();
+        let actual = visual.read_entity(&view, |host, cx| host.outer.read(cx).ratio());
+        assert!(
+            (actual - expected).abs() < 1e-4,
+            "after key `{key}`, expected ratio {expected}, got {actual}"
+        );
+    }
+
+    // Drag the handle right by 40px on 400px usable space -> +0.10 (to 0.60).
+    let origin = visual.update(|window, _| window.find(handle_id.clone()).bounds().center());
+    visual.simulate_mouse_down(origin, MouseButton::Left, Modifiers::none());
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.simulate_mouse_move(
+        origin + point(px(40.), px(0.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.simulate_mouse_up(
+        origin + point(px(40.), px(0.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.run_until_parked();
+    let dragged = visual.read_entity(&view, |host, cx| host.outer.read(cx).ratio());
+    assert!(
+        (dragged - 0.60).abs() < 0.01,
+        "expected dragged ratio ~0.60, got {dragged}"
+    );
+
+    // Double-click the handle to reset back to default_ratio (0.50).
+    let new_center = visual.update(|window, _| window.find(handle_id.clone()).bounds().center());
+    visual.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: new_center,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.run_until_parked();
+    let after_dblclick = visual.read_entity(&view, |host, cx| host.outer.read(cx).ratio());
+    assert!(
+        (after_dblclick - 0.50).abs() < 1e-4,
+        "double-click should reset ratio to 0.50, got {after_dblclick}"
+    );
+    assert!(!reported.borrow().is_empty());
+
+    // Tab to nested vertical splitter and resize with ArrowDown.
+    visual.update(|window, cx| window.focus_next(cx));
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.simulate_keystrokes("down");
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.run_until_parked();
+    let nested_ratio = visual.read_entity(&view, |host, cx| host.inner.read(cx).ratio());
+    assert!(
+        (nested_ratio - 0.45).abs() < 1e-4,
+        "nested vertical split should grow on ArrowDown to 0.45, got {nested_ratio}"
+    );
+}
+
+#[gpui::test]
+fn split_pane_rtl_mirrors_layout_and_keyboard_direction(cx: &mut TestAppContext) {
+    use gpui_material_foundation::ThemeScope;
+    use gpui_material_theme::Direction;
+
+    struct RtlSplitHost {
+        state: Entity<SplitPaneState>,
+    }
+
+    impl Render for RtlSplitHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ThemeScope::new(
+                div().w(px(416.)).h(px(200.)).child(
+                    SplitPane::horizontal("rtl-split", div().size_full(), div().size_full())
+                        .state(&self.state)
+                        .default_ratio(0.5)
+                        .keyboard_step(0.1),
+                ),
+            )
+            .direction(Direction::Rtl)
+        }
+    }
+
+    let (handle, view) = open_test_window_with_view(cx, true, |_, cx| {
+        let state = cx.new(|_| SplitPaneState::new(0.5));
+        cx.new(|cx| {
+            cx.observe(&state, |_, _, cx| cx.notify()).detach();
+            RtlSplitHost { state }
+        })
+    });
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    for _ in 0..3 {
+        visual.update(|window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+        });
+        visual.run_until_parked();
+    }
+
+    let first_id: ElementId = (ElementId::from("rtl-split"), "first").into();
+    let second_id: ElementId = (ElementId::from("rtl-split"), "second").into();
+    visual.update(|window, _| {
+        let first_bounds = window.find(first_id.clone()).bounds();
+        let second_bounds = window.find(second_id.clone()).bounds();
+        assert!(
+            first_bounds.left() > second_bounds.left(),
+            "in RTL, first pane ({first_bounds:?}) must sit to the right of second pane ({second_bounds:?})"
+        );
+    });
+
+    // Focus the splitter handle; pressing ArrowLeft in RTL grows the logical start (first) pane.
+    visual.update(|window, cx| window.focus_next(cx));
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.simulate_keystrokes("left");
+    visual.update(|window, cx| window.render_frame(cx));
+    visual.run_until_parked();
+    let ratio = visual.read_entity(&view, |host, cx| host.state.read(cx).ratio());
+    assert!(
+        (ratio - 0.6).abs() < 1e-4,
+        "in RTL, ArrowLeft must grow first pane to 0.6, got {ratio}"
+    );
 }

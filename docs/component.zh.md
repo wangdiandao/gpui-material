@@ -375,7 +375,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 | `AdaptiveNavigation` | 适配导航类型与动画可见性，支持自定义插槽和样式。 | [断点](https://m3.material.io/foundations/layout/breakpoints/overview) |
 | `Scaffold` | 组合导航、应用栏、内容、可定位的悬浮操作按钮和消息条，并根据已占空间计算内容内边距。 | [Scaffold](https://m3.material.io/foundations/layout/scaffold/overview) |
 | `ListDetail`、`SupportingPane`、`Feed` | 列表、详情、辅助窗格及响应式信息流的典型布局，支持自适应三窗格容器。 | [典型布局](https://m3.material.io/foundations/layout/canonical-examples/overview) |
-| `VerticalDragHandle` | 用于横向调整窗格尺寸的纵向把手，可分别设置静止、按下和拖动外观。 | [布局要素](https://m3.material.io/foundations/layout/understanding-layout/parts-of-layout#314a4c32-be52-414c-8da7-31f059f1776d) · [Compose VerticalDragHandle](https://developer.android.com/reference/kotlin/androidx/compose/material3/VerticalDragHandle.composable) |
+| `VerticalDragHandle`、`SplitPane` | 用于横向调整窗格尺寸的纵向把手，可分别设置静止、按下和拖动外观；以及支持横向/纵向与任意嵌套的可组合 `SplitPane` 分割窗格，具备比例钳制、键盘调整、双击/Enter 重置、RTL 镜像与 `Role::Splitter` 语义。 | [布局要素](https://m3.material.io/foundations/layout/understanding-layout/parts-of-layout#314a4c32-be52-414c-8da7-31f059f1776d) · [Compose VerticalDragHandle](https://developer.android.com/reference/kotlin/androidx/compose/material3/VerticalDragHandle.composable) |
 
 ### 自适应导航
 
@@ -471,6 +471,8 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 传入 `.interaction_source(&source)` 可通过共享的 `Entity<InteractionSource>` 观察悬停、按下、拖动和可见键盘焦点。观察多个把手时，请为它们提供不同的标识。运行 `cargo gallery vertical-drag-handle` 可体验分割窗格示例。
 
+若需要开箱即用且支持任意嵌套的双窗格分割布局，可使用 `SplitPane::horizontal(id, first, second)` 或 `SplitPane::vertical(id, first, second)`（或 `SplitPane::new` 搭配 `.axis(SplitAxis)`）。既可通过 `.ratio(f32)` 与 `.on_ratio_change(|ratio, window, cx| ...)` 受控管理比例，也可传入保留的 `Entity<SplitPaneState>`（`.state(&state)`）或依赖 `.default_ratio(f32)` 的非受控状态。支持 `.min_first(Pixels)`、`.min_second(Pixels)`、`.resizable(bool)`、`.keyboard_step(f32)`、`.handle_accessible_label(label)`、`.handle_sizes(DragHandleSizes)`、`.handle_colors(DragHandleColors)`、`.handle_shapes(DragHandleShapes)` 和 `.interaction_source(&source)`。分割把手采用 `DragCapture`（在捕获丢失、焦点/窗口失焦或按 `Escape` 时干净取消并恢复拖拽前比例），在 RTL 中镜像横向排布与 `ArrowLeft`/`ArrowRight` 方向键，纵向分割支持 `ArrowUp`/`ArrowDown`，并支持 `Home`/`End` 边界跳转以及 `Enter` 或双击重置回 `default_ratio`，同时暴露 `Role::Splitter`、百分比 `aria_value` 与 `Increment`/`Decrement`/`SetValue` 无障碍操作。
+
 ### Scaffold 布局
 
 `Scaffold::new(id, content)` 测量并预留独立的 `.app_bar`、`.rail` 和 `.bottom_bar` 插槽所占的空间。应用持有这些插槽、FAB 和消息条宿主。请使用稳定的 ID，并为 Scaffold 提供有界的尺寸。用 `.content_insets(LogicalEdges)` 设置可用内容距各边的最小距离，单位为逻辑单位。各边已占用的空间计入最小距离。普通构造器会在内容区内应用剩余内边距。
@@ -491,7 +493,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 | `actions` | `Button`、`ToggleButton`、`IconButton`、`IconToggleButton`、`Fab`、`ExtendedFab` 及控件样式 | `display` |
 | `selection` | `Checkbox`、`Radio`、`RadioGroup`、`Switch`、`Chip`、`ChipGroup`、`Slider` | `display` |
 | `inputs` | `TextField`、`TextFieldState`、`TextAreaState`、`ExposedDropdown`、`ExposedDropdownState` | `display`、`actions` |
-| `surfaces` | `Card`、`DropTarget`、`List`、`ListItem`、`ListSection`、`SwipeToDismiss`、`VerticalDragHandle` | `display`、`actions` |
+| `surfaces` | `Card`、`DropTarget`、`List`、`ListItem`、`ListSection`、`SplitAxis`、`SplitPane`、`SplitPaneState`、`SwipeToDismiss`、`VerticalDragHandle` | `display`、`actions` |
 | `settings-tiles` | `SwitchTile`、`CheckboxTile`、`RadioTile`、`SliderTile`、`ChoiceTile`、`ChoiceOption`、`ListSection` | `display`、`surfaces`、`selection`、`feedback` |
 | `feedback` | `Banner`、`CircularProgress`、`LinearProgress`、`LoadingIndicator`、`PullToRefresh`、`Dialog`、`Sheet`、`BottomSheet*`、`Menu`、`Popover`、`PopoverState`、`Snackbar`、`SnackbarHost`、`Tooltip`、`Label` | `display`、`actions` |
 | `navigation` | `AppBar`、`AppBarRow`、`AppBarColumn`、`BottomAppBar`、`Breadcrumbs`、`Tabs`、`NavigationBar`、`NavigationRail`、`NavigationDrawer`、`Stepper`、`AdaptiveNavigation`、`Scaffold`、`ListDetail`、`SupportingPane`、`Feed`、`AdaptivePane` | `display`、`actions`、`feedback` |
@@ -509,7 +511,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 | `data-views` | `DataTable`、`Tree`、`VirtualList` | Material 3 Expressive 数据表，支持类型化列、排序、行选择、空态插槽与密度自适应行高；虚拟化层级树，支持 RTL 镜像展开箭头、可交互 `Scrollbar` 与 WAI-ARIA 键盘导航；集成可交互 `Scrollbar` 的 Material 风格虚拟列表。 | [数据表](https://m3.material.io/components) · [列表](https://m3.material.io/components/lists/overview) |
 | `disclosure` | `Collapsible`、`Accordion`、`AccordionItem`、`Pagination` | Material 3 可展开/收起容器、支持单选与多选（Standard 与 Segmented 变体）的手风琴，以及带当前页高亮胶囊与省略号截断的桌面分页栏。 | [列表](https://m3.material.io/components/lists/overview) · [导航](https://m3.material.io/components) |
 | `command-palette` | `CommandPalette`、`CommandPaletteState`、`CommandItem`、`CommandGroup` | 基于 `Dialog` 和 `TextField` 构建的桌面端 `Ctrl+K` / `Cmd+K` 风格模态命令面板，支持分组过滤、键盘导航与快捷键提示徽标。 | [对话框](https://m3.material.io/components/dialogs/overview) · [搜索](https://m3.material.io/components/search/overview) |
-| `specialized-inputs` | `NumberInput`、`OtpInput`、`ColorPicker` | 支持上下限与键盘步进的填充/描边数值输入框；支持掩码、粘贴与方向键导航的分段验证码输入；支持色板预设、HSLA 滑块、十六进制输入及与 `dynamic-color` 衔接的 `Argb` 转换的颜色选择器。 | [文本字段](https://m3.material.io/components/text-fields/overview) · [滑块](https://m3.material.io/components/sliders/overview) |
+| `specialized-inputs` | `Combobox`、`NumberInput`、`OtpInput`、`ColorPicker` | 带行内可移除 `Chip::input` 标签、实时过滤、自定义标签与锚定 Material 菜单的多选组合框；支持上下限与键盘步进的填充/描边数值输入框；支持掩码、粘贴与方向键导航的分段验证码输入；支持色板预设、HSLA 滑块、十六进制输入及与 `dynamic-color` 衔接的 `Argb` 转换的颜色选择器。 | [文本字段](https://m3.material.io/components/text-fields/overview) · [滑块](https://m3.material.io/components/sliders/overview) |
 | `rich-text` | `SelectableText`、`RichText` | 支持 Material 排版体系、指针拖拽选区、键盘复制与 `PrimaryContainer` 选区高亮的可选文本；支持 Material 排版层级、代码块表面、链接、引用与 `ThemeScope` 隔离的 Markdown/HTML 富文本视图。 | [排版](https://m3.material.io/styles/typography/overview) |
 
 <a id="window-chrome"></a>
@@ -672,7 +674,9 @@ Filled、Filled Tonal、Elevated 和 Outlined 预设为各 Material 尺寸提供
 
 ### 专用输入
 
-在 `gpui-material`（或 `gpui-material-extras`）上启用可选特性 `specialized-inputs`，即可使用 `NumberInput`、`OtpInput` 和 `ColorPicker` 及其由 Material 持有的状态实体（`NumberInputState`、`OtpInputState`、`ColorPickerState`）。启用 `specialized-inputs` 仅会激活 `gpui-material-components` 中的 `actions`、`inputs` 与 `selection` 分组。
+在 `gpui-material`（或 `gpui-material-extras`）上启用可选特性 `specialized-inputs`，即可使用 `Combobox`、`NumberInput`、`OtpInput` 和 `ColorPicker` 及其由 Material 持有的状态实体（`ComboboxState`、`NumberInputState`、`OtpInputState`、`ColorPickerState`）。启用 `specialized-inputs` 仅会激活 `gpui-material-components` 中的 `actions`、`inputs` 与 `selection` 分组。
+
+- **`Combobox`**：通过 `ComboboxState::new(window, cx)` 创建保留实体（可选 `.default_selected(...)`），传给 `Combobox::new(id, label, &state, options)`（或 `.filled(...)` / `.outlined(...)`）并配合 `ComboboxOption::new(value, label)` / `ComboboxOption::from_label(label)`（支持 `.disabled(bool)`、`.icon(Icon)` 与 `.supporting(text)`）。组件将 Material Filled / Outlined 文本框外观、已选值的行内可移除 `Chip::input` 标签、大小写不敏感的实时过滤输入，以及带复选状态指示的锚定 Material 3 弹出菜单（`ZLayer::MENU_BASE`、`ThemeScope::inherit`、可交互 `Scrollbar` 与 `suppress_ancestor_tooltips`）融为一体。支持 `.allow_custom_tags(bool)`、`.max_selected(usize)`、`.placeholder(...)`、`.supporting_text(...)`、`.error(...)`、`.disabled(bool)`、`.clearable(bool)`、`.empty_label(...)`、`.appearance(MenuSurfaceStyle)`、`.match_anchor_width(bool)`、`.popup_width(Pixels)` 与 `.on_change(|values, window, cx| ...)`（或订阅 `ComboboxEvent::Change`）。键盘支持 `ArrowDown`/`ArrowUp` 浏览可用过滤项（自动跳过禁用项）、`Enter` 切换高亮/匹配项或创建自定义标签、查询为空时按 `Backspace` 移除最后一个标签、按 `Escape` 关闭弹出层且保留已输入文本与标签，并暴露 `Role::EditableComboBox`、`aria_expanded`、`aria_description` 与 `Expand`/`Collapse` 无障碍操作。
 
 - **`NumberInput`**：为每个数值输入保留一个 `Entity<NumberInputState>`，可通过 `.default_value(f64)`、`.min(f64)`、`.max(f64)`（或 `.bounds(min, max)`）、`.step(f64)` 及可选的 `.precision(usize)` 配置范围与步进精度。使用 `NumberInput::new(id, label, &state)`（或 `.filled(...)` / `.outlined(...)`）渲染 Filled 或 Outlined `TextFieldVariant` 风格的数值输入框；通过 `.stepper(NumberInputStepper)` 配置步进按钮布局（`Split` 在逻辑首尾两侧分别放置 `IconName::Remove` 与 `IconName::Add`，`Trailing` 将二者并排置于逻辑末尾，`None` 隐藏按钮但保留键盘 `Up`/`Down` 步进），并支持 `.supporting_text(...)`、`.error(...)`、`.disabled(bool)`、`.decrement_label(...)` / `.increment_label(...)`（默认取自 `MaterialStrings::decrease` / `increase`）、`.prefix(...)`、`.suffix(...)` 与 `.on_change(...)` / `.on_step(...)`。步进按钮在到达上下限时自动禁用且点击不抢夺编辑器焦点，支持 RTL 镜像、主题密度适配与 `Role::SpinButton` 数值语义。可在 `NumberInputState` 上订阅 `NumberInputEvent`（`Change`、`Step`、`Submit`）。
 - **`OtpInput`**：通过 `OtpInputState::new(length, window, cx)` 创建保留实体（可选 `.default_value(...)` 与 `.masked(true, window, cx)`），传入 `OtpInput::new(id, label, &state)` 渲染 `OtpInputVariant::Outlined`（默认）或 `OtpInputVariant::Filled` 分段验证码槽位，支持 `.separator_after(index)`、`.masked(bool)`、`.alphanumeric(bool)`（也可在 `OtpInputState::alphanumeric(bool)` 上启用字母数字恢复码/许可码模式）、`.error(...)`、`.supporting_text(...)`、`.disabled(bool)`、`.colors(OtpInputColors)` 及 `.on_change(...)` / `.on_complete(...)`。当前激活槽位使用 Material `Primary` 聚焦描边，未激活槽位使用 `Outline` 或 `SurfaceContainerHighest`，错误状态下切换为 `Error` 色板。支持数字输入（含全角数字）、剪贴板粘贴（`Ctrl/Cmd+V`）、`Backspace`/`Delete`、`Left`/`Right`/`Home`/`End` 槽位光标导航以及点击指定槽位聚焦。遵循 Material 3 与 Unicode BiDi 规范，数字验证码槽位在 RTL 窗口中仍保持自左向右排列。可订阅 `OtpInputEvent`（`Change`、`Complete`、`Focus`、`Blur`）。

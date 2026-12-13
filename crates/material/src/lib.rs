@@ -57,7 +57,7 @@ pub use gpui_material_components::{
 pub use gpui_material_components::{
     Card, CardColors, CardVariant, DropTarget, DropTargetColors, List, ListItem, ListItemAlignment,
     ListItemColors, ListItemShapes, ListItemStateColors, ListSection, ListSectionItem, ListVariant,
-    SwipeToDismiss, SwipeToDismissState, SwipeToDismissValue,
+    SplitAxis, SplitPane, SplitPaneState, SwipeToDismiss, SwipeToDismissState, SwipeToDismissValue,
 };
 #[cfg(feature = "selection")]
 #[allow(deprecated)]
@@ -112,9 +112,10 @@ pub use gpui_material_extras::{
 #[cfg(feature = "specialized-inputs")]
 pub use gpui_material_extras::{
     ColorPicker, ColorPickerColors, ColorPickerEvent, ColorPickerLabels, ColorPickerPreset,
-    ColorPickerState, NumberInput, NumberInputEvent, NumberInputState, NumberInputStepper,
-    NumberStepAction, OtpInput, OtpInputColors, OtpInputEvent, OtpInputState, OtpInputVariant,
-    argb_to_hsla, format_hex_argb, hsla_to_argb, parse_hex_argb,
+    ColorPickerState, Combobox, ComboboxEvent, ComboboxOption, ComboboxState, NumberInput,
+    NumberInputEvent, NumberInputState, NumberInputStepper, NumberStepAction, OtpInput,
+    OtpInputColors, OtpInputEvent, OtpInputState, OtpInputVariant, argb_to_hsla, format_hex_argb,
+    hsla_to_argb, parse_hex_argb,
 };
 #[cfg(feature = "command-palette")]
 pub use gpui_material_extras::{

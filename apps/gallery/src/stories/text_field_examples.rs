@@ -9,8 +9,8 @@ use gpui_material::{
 use crate::story::{section, stack};
 
 use gpui_material::{
-    Button, ButtonVariant, DropdownAnchor, DropdownOption, ExposedDropdown, ExposedDropdownState,
-    MenuSurfaceStyle, Text,
+    Button, ButtonVariant, Combobox, ComboboxOption, ComboboxState, DropdownAnchor, DropdownOption,
+    ExposedDropdown, ExposedDropdownState, MenuSurfaceStyle, Text,
     theme::{ColorRole, CornerShape, Elevation},
 };
 
@@ -27,6 +27,8 @@ pub(crate) struct DropdownExamples {
     custom: Entity<ExposedDropdownState>,
     custom_open: bool,
     destination: gpui::SharedString,
+    tags: Entity<ComboboxState>,
+    filled_tags: Entity<ComboboxState>,
 }
 
 impl DropdownExamples {
@@ -35,15 +37,21 @@ impl DropdownExamples {
         let language = cx.new(|cx| ExposedDropdownState::new("English", false, window, cx));
         let editor = cx.new(|cx| TextFieldState::new(window, cx).default_value("Oslo"));
         let custom = cx.new(|cx| ExposedDropdownState::with_editor(&editor, true, window, cx));
+        let tags = cx.new(|cx| ComboboxState::new(window, cx).default_selected(["rust", "gpui"]));
+        let filled_tags = cx.new(|cx| ComboboxState::new(window, cx).default_selected(["design"]));
         cx.observe(&city, |_, _, cx| cx.notify()).detach();
         cx.observe(&language, |_, _, cx| cx.notify()).detach();
         cx.observe(&custom, |_, _, cx| cx.notify()).detach();
+        cx.observe(&tags, |_, _, cx| cx.notify()).detach();
+        cx.observe(&filled_tags, |_, _, cx| cx.notify()).detach();
         Self {
             city,
             language,
             custom,
             custom_open: false,
             destination: "".into(),
+            tags,
+            filled_tags,
         }
     }
 }
@@ -162,6 +170,51 @@ impl Render for DropdownExamples {
             .children(
                 (!self.destination.is_empty())
                     .then(|| Text::new(format!("Destination selected: {}", self.destination))),
+            )
+            .child(
+                section("Multi-select combobox / tag input")
+                    .description(
+                        "Type to filter options, press Enter to toggle or add custom tags, and press Backspace on an empty query to remove the last chip.",
+                    )
+                    .child(
+                        Combobox::outlined(
+                            "gallery-tags",
+                            "Project tags",
+                            &self.tags,
+                            [
+                                ComboboxOption::new("rust", "Rust")
+                                    .icon(Icon::new(IconName::Favorite))
+                                    .supporting("Systems programming"),
+                                ComboboxOption::new("gpui", "GPUI")
+                                    .icon(Icon::new(IconName::MotionPhotosOn))
+                                    .supporting("GPU-accelerated UI"),
+                                ComboboxOption::new("m3", "Material 3")
+                                    .supporting("Expressive design system"),
+                                ComboboxOption::new("wasm", "WebAssembly"),
+                                ComboboxOption::new("legacy", "Deprecated").disabled(true),
+                            ],
+                        )
+                        .placeholder("Filter or add custom tags")
+                        .supporting_text("Up to 5 tags · custom tags enabled")
+                        .allow_custom_tags(true)
+                        .max_selected(5)
+                        .clearable(true),
+                    )
+                    .child(
+                        Combobox::filled(
+                            "gallery-filled-tags",
+                            "Labels (Filled)",
+                            &self.filled_tags,
+                            [
+                                ComboboxOption::from_label("design"),
+                                ComboboxOption::from_label("a11y"),
+                                ComboboxOption::from_label("performance"),
+                                ComboboxOption::from_label("docs"),
+                            ],
+                        )
+                        .placeholder("Add labels")
+                        .clearable(true),
+                    ),
             )
     }
 }

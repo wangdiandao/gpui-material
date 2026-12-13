@@ -5,11 +5,11 @@ use gpui::{
 use gpui_material::foundation::{color, window_material_theme};
 use gpui_material::theme::{ColorRole, CornerRole, Direction, TypeRole};
 use gpui_material::{
-    DragHandleColors, DragHandleShapes, DragHandleSizes, InteractionSource, Surface, Text,
-    VerticalDragHandle,
+    DragHandleColors, DragHandleShapes, DragHandleSizes, InteractionSource, SplitPane,
+    SplitPaneState, Surface, Text, VerticalDragHandle,
 };
 
-use crate::story::section;
+use crate::story::{section, stack};
 
 const MIN_PANE_WIDTH: Pixels = px(72.);
 
@@ -17,14 +17,22 @@ pub(crate) struct DragHandleExamples {
     width: Pixels,
     available: Pixels,
     interaction: Entity<InteractionSource>,
+    split_main: Entity<SplitPaneState>,
+    split_nested: Entity<SplitPaneState>,
 }
 
 impl DragHandleExamples {
     pub(crate) fn new(cx: &mut Context<Self>) -> Self {
+        let split_main = cx.new(|_| SplitPaneState::new(0.38));
+        let split_nested = cx.new(|_| SplitPaneState::new(0.55));
+        cx.observe(&split_main, |_, _, cx| cx.notify()).detach();
+        cx.observe(&split_nested, |_, _, cx| cx.notify()).detach();
         Self {
             width: px(164.),
             available: px(360.),
             interaction: cx.new(|_| InteractionSource::new()),
+            split_main,
+            split_nested,
         }
     }
 }
@@ -64,61 +72,120 @@ impl Render for DragHandleExamples {
                     });
                 },
             );
+        let main_pct = (self.split_main.read(cx).ratio() * 100.0).round() as u32;
+        let nested_pct = (self.split_nested.read(cx).ratio() * 100.0).round() as u32;
         let owner = cx.weak_entity();
-        section("Split panes")
-            .description("Drag the handle or focus it and use the arrow keys.")
+        stack()
             .child(
-                div()
-                    .w_full()
-                    .on_children_prepainted(move |bounds, _, cx| {
-                        let Some(available) = bounds.first().map(|bounds| bounds.size.width) else {
-                            return;
-                        };
-                        let _ = owner.update(cx, |this, cx| {
-                            if this.available != available {
-                                this.available = available;
-                                cx.notify();
-                            }
-                        });
-                    })
+                section("Split panes")
+                    .description("Drag the handle or focus it and use the arrow keys.")
                     .child(
                         div()
-                            .flex()
                             .w_full()
-                            .h(px(160.))
-                            .items_center()
-                            .when(direction == Direction::Rtl, Styled::flex_row_reverse)
+                            .on_children_prepainted(move |bounds, _, cx| {
+                                let Some(available) = bounds.first().map(|bounds| bounds.size.width)
+                                else {
+                                    return;
+                                };
+                                let _ = owner.update(cx, |this, cx| {
+                                    if this.available != available {
+                                        this.available = available;
+                                        cx.notify();
+                                    }
+                                });
+                            })
                             .child(
-                                Surface::new(ColorRole::SecondaryContainer)
-                                    .w(width)
-                                    .h_full()
-                                    .flex_none()
-                                    .rounded_lg()
-                                    .p_3()
+                                div()
+                                    .flex()
+                                    .w_full()
+                                    .h(px(160.))
+                                    .items_center()
+                                    .when(direction == Direction::Rtl, Styled::flex_row_reverse)
                                     .child(
-                                        Text::new(format!(
-                                            "Start pane · {:.0} px",
-                                            f32::from(width)
-                                        ))
-                                        .id("start-pane-label")
-                                        .role(TypeRole::BodyMedium)
-                                        .wrap(),
-                                    ),
-                            )
-                            .child(handle)
-                            .child(
-                                Surface::new(ColorRole::SurfaceContainerHigh)
-                                    .flex_1()
-                                    .h_full()
-                                    .rounded_lg()
-                                    .p_3()
+                                        Surface::new(ColorRole::SecondaryContainer)
+                                            .w(width)
+                                            .h_full()
+                                            .flex_none()
+                                            .rounded_lg()
+                                            .p_3()
+                                            .child(
+                                                Text::new(format!(
+                                                    "Start pane · {:.0} px",
+                                                    f32::from(width)
+                                                ))
+                                                .id("start-pane-label")
+                                                .role(TypeRole::BodyMedium)
+                                                .wrap(),
+                                            ),
+                                    )
+                                    .child(handle)
                                     .child(
-                                        Text::new("End pane")
-                                            .id("end-pane-label")
-                                            .role(TypeRole::BodyMedium)
-                                            .wrap(),
+                                        Surface::new(ColorRole::SurfaceContainerHigh)
+                                            .flex_1()
+                                            .h_full()
+                                            .rounded_lg()
+                                            .p_3()
+                                            .child(
+                                                Text::new("End pane")
+                                                    .id("end-pane-label")
+                                                    .role(TypeRole::BodyMedium)
+                                                    .wrap(),
+                                            ),
                                     ),
                             ),
+                    ),
+            )
+            .child(
+                section("Composable split pane (nested)")
+                    .description(
+                        "Drag either handle, use arrow / Home / End keys, or double-click / press Enter to reset.",
+                    )
+                    .child(
+                        SplitPane::horizontal(
+                            "gallery-split-outer",
+                            Surface::new(ColorRole::SecondaryContainer)
+                                .size_full()
+                                .rounded_lg()
+                                .p_3()
+                                .child(
+                                    Text::body_medium(format!("Sidebar · {main_pct}%"))
+                                        .id("gallery-split-sidebar-label")
+                                        .wrap(),
+                                ),
+                            SplitPane::vertical(
+                                "gallery-split-inner",
+                                Surface::new(ColorRole::SurfaceContainerHigh)
+                                    .size_full()
+                                    .rounded_lg()
+                                    .p_3()
+                                    .child(
+                                        Text::body_medium(format!("Editor · {nested_pct}%"))
+                                            .id("gallery-split-editor-label")
+                                            .wrap(),
+                                    ),
+                                Surface::new(ColorRole::SurfaceContainerHighest)
+                                    .size_full()
+                                    .rounded_lg()
+                                    .p_3()
+                                    .child(
+                                        Text::body_medium("Output console")
+                                            .id("gallery-split-output-label")
+                                            .wrap(),
+                                    ),
+                            )
+                            .state(&self.split_nested)
+                            .default_ratio(0.55)
+                            .min_first(px(64.))
+                            .min_second(px(64.))
+                            .handle_accessible_label("Resize editor and output"),
+                        )
+                        .state(&self.split_main)
+                        .default_ratio(0.38)
+                        .min_first(px(96.))
+                        .min_second(px(160.))
+                        .handle_accessible_label("Resize sidebar and workspace")
+                        .w_full()
+                        .h(px(260.)),
                     ),
             )
     }

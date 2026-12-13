@@ -1392,3 +1392,82 @@ fn rich_text_rtl_blockquote_renders_in_scoped_direction(cx: &mut TestAppContext)
         assert_eq!(doc.label(), Some("RTL Document"));
     });
 }
+
+#[gpui::test]
+fn menu_bar_a11y_roles_expand_collapse_and_title_bar_mounting(cx: &mut TestAppContext) {
+    use crate::window_chrome::{MenuBar, MenuBarMenu, MenuBarState, TitleBar};
+
+    struct Host {
+        state: Entity<MenuBarState>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let menu_bar = MenuBar::new("chrome-menu-bar")
+                .state(&self.state)
+                .accessible_label("Application menu")
+                .menu(MenuBarMenu::new(
+                    "file",
+                    "File",
+                    [MenuItem::new("new", "New document")],
+                ))
+                .menu(MenuBarMenu::new(
+                    "edit",
+                    "Edit",
+                    [MenuItem::new("undo", "Undo")],
+                ))
+                .menu(MenuBarMenu::new("tools", "Tools", []).disabled(true));
+            div().size_full().flex().flex_col().child(
+                TitleBar::new("host-title-bar")
+                    .title("Workspace")
+                    .leading(menu_bar),
+            )
+        }
+    }
+
+    let (mut visual, view) = open_test_window(cx, |_, cx| {
+        let state = cx.new(|_| MenuBarState::new());
+        cx.new(|_| Host { state })
+    });
+
+    let bar_id = ElementId::from("chrome-menu-bar");
+    let file_id = ElementId::from((bar_id.clone(), SharedString::from("file")));
+    let edit_id = ElementId::from((bar_id.clone(), SharedString::from("edit")));
+    let tools_id = ElementId::from((bar_id.clone(), SharedString::from("tools")));
+
+    visual.update(|window, _| {
+        let bar = window.find(bar_id.clone());
+        assert_eq!(bar.role(), Some(Role::MenuBar));
+        assert_eq!(bar.label(), Some("Application menu"));
+
+        let file = window.find(file_id.clone());
+        assert_eq!(file.role(), Some(Role::MenuItem));
+        assert_eq!(file.label(), Some("File"));
+        assert_eq!(file.expanded(), Some(false));
+
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        let file_block = node_block_for_element_id(&tree, &file_id);
+        assert!(file_block.contains("\"Expand\""), "{file_block}");
+        assert!(!file_block.contains("\"Collapse\""), "{file_block}");
+
+        let tools_block = node_block_for_element_id(&tree, &tools_id);
+        assert!(!tools_block.contains("\"Expand\""), "{tools_block}");
+        assert!(!tools_block.contains("\"Collapse\""), "{tools_block}");
+    });
+
+    visual.update(|_, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.open_menu("file", cx));
+    });
+    render_frames(&mut visual, 2);
+
+    visual.update(|window, _| {
+        assert_eq!(window.find(file_id.clone()).expanded(), Some(true));
+        assert_eq!(window.find(edit_id.clone()).expanded(), Some(false));
+
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        let file_block = node_block_for_element_id(&tree, &file_id);
+        assert!(file_block.contains("\"Collapse\""), "{file_block}");
+        assert!(!file_block.contains("\"Expand\""), "{file_block}");
+    });
+}

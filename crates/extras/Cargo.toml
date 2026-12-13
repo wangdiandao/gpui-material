@@ -99,7 +99,16 @@ rich-text = [
     "dep:gpui-material-foundation",
     "dep:gpui-material-theme",
 ]
-window-chrome = ["dep:gpui", "dep:gpui-base", "dep:gpui-material-foundation", "dep:gpui-material-theme", "dep:raw-window-handle", "dep:windows"]
+window-chrome = [
+    "dep:gpui",
+    "dep:gpui-base",
+    "dep:gpui-material-components",
+    "gpui-material-components/feedback",
+    "dep:gpui-material-foundation",
+    "dep:gpui-material-theme",
+    "dep:raw-window-handle",
+    "dep:windows",
+]
 
 [dependencies]
 jiff = { workspace = true, optional = true }

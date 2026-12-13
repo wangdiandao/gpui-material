@@ -12,8 +12,8 @@ use gpui_material::{
     theme::{ColorRole, CornerRole, Elevation},
 };
 use gpui_material::{
-    InteractionSource, Label, Menu, MenuColor, MenuItem, Switch, Text, Tooltip, TooltipCaret,
-    TooltipPlacement, TooltipState,
+    InteractionSource, Label, Menu, MenuBar, MenuBarMenu, MenuBarState, MenuColor, MenuItem,
+    Popover, PopoverState, Switch, Text, Tooltip, TooltipCaret, TooltipPlacement, TooltipState,
 };
 
 use crate::story::{Story, section, stack};
@@ -515,6 +515,8 @@ pub(crate) struct MenuTooltipExamples {
     label_source: Entity<InteractionSource>,
     keep_label: bool,
     menu_open: bool,
+    popover: Entity<PopoverState>,
+    menu_bar: Entity<MenuBarState>,
     labels: bool,
     output: SharedString,
 }
@@ -532,6 +534,8 @@ impl MenuTooltipExamples {
             label_source: cx.new(|_| InteractionSource::new()),
             keep_label: true,
             menu_open: false,
+            popover: cx.new(|_| PopoverState::new()),
+            menu_bar: cx.new(|_| MenuBarState::new()),
             labels: false,
             output: "Sort by name".into(),
         }
@@ -653,8 +657,112 @@ impl MenuTooltipExamples {
             )
     }
 
+    fn popover_section(&self, cx: &Context<Self>) -> crate::story::StorySection {
+        let on_apply = Self::set_output(cx, "Quick filter applied");
+        section("Material popover")
+            .description(
+                "Non-modal anchored Material surface with Escape and outside-click dismissal.",
+            )
+            .child(
+                div().child(
+                    Popover::new("quick-filter-popover")
+                        .state(&self.popover)
+                        .accessible_label("Quick filter options")
+                        .trigger(Button::outlined("open-filter-popover", "Filter popover"))
+                        .content_with_dismiss(move |dismiss, _, _| {
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .min_w(px(220.))
+                                .child(Text::title_small("Filter workspace"))
+                                .child(
+                                    Text::body_small(
+                                        "Filter results without leaving the active view.",
+                                    )
+                                    .muted()
+                                    .wrap(),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .justify_end()
+                                        .gap_2()
+                                        .child(
+                                            Button::text("dismiss-filter-popover", "Close")
+                                                .on_activate(move |window, cx| dismiss(window, cx)),
+                                        )
+                                        .child(
+                                            Button::filled("apply-filter-popover", "Apply")
+                                                .on_activate(move |window, cx| {
+                                                    on_apply(window, cx);
+                                                }),
+                                        ),
+                                )
+                        }),
+                ),
+            )
+    }
+
+    fn menu_bar_section(&self, cx: &Context<Self>) -> crate::story::StorySection {
+        section("Desktop menu bar")
+            .description(
+                "Click a top-level menu, hover-scrub across neighbors, or navigate with arrow keys.",
+            )
+            .child(
+                Surface::new(ColorRole::SurfaceContainerLow)
+                    .shape(CornerRole::Small.shape())
+                    .px_2()
+                    .py_1()
+                    .child(
+                        MenuBar::new("gallery-menu-bar")
+                            .state(&self.menu_bar)
+                            .accessible_label("Demo application menu")
+                            .menu(MenuBarMenu::new(
+                                "file",
+                                "File",
+                                [
+                                    MenuItem::new("mb-new", "New file")
+                                        .shortcut("Ctrl+N")
+                                        .on_activate(Self::set_output(cx, "File → New file")),
+                                    MenuItem::new("mb-save", "Save")
+                                        .shortcut("Ctrl+S")
+                                        .on_activate(Self::set_output(cx, "File → Save")),
+                                ],
+                            ))
+                            .menu(MenuBarMenu::new(
+                                "edit",
+                                "Edit",
+                                [
+                                    MenuItem::new("mb-undo", "Undo")
+                                        .shortcut("Ctrl+Z")
+                                        .on_activate(Self::set_output(cx, "Edit → Undo")),
+                                    MenuItem::new("mb-redo", "Redo")
+                                        .shortcut("Ctrl+Y")
+                                        .on_activate(Self::set_output(cx, "Edit → Redo")),
+                                ],
+                            ))
+                            .menu(MenuBarMenu::new(
+                                "view",
+                                "View",
+                                [MenuItem::new("mb-zoom", "Reset zoom")
+                                    .shortcut("Ctrl+0")
+                                    .on_activate(Self::set_output(cx, "View → Reset zoom"))],
+                            ))
+                            .menu(MenuBarMenu::new(
+                                "help",
+                                "Help",
+                                [MenuItem::new("mb-about", "About Gallery")
+                                    .on_activate(Self::set_output(cx, "Help → About Gallery"))],
+                            )),
+                    ),
+            )
+    }
+
     fn render_menus(&self, cx: &Context<Self>) -> impl IntoElement {
         stack()
+            .child(self.menu_bar_section(cx))
+            .child(self.popover_section(cx))
             .child(self.command_menu_section(cx))
             .child(self.vibrant_menu_section())
             .child(self.context_menu_section(cx))

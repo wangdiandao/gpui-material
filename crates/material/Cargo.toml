@@ -42,7 +42,7 @@ toolbars = ["display", "actions", "feedback", "dep:gpui-material-extras", "gpui-
 date-time = ["display", "actions", "inputs", "feedback", "dep:gpui-material-extras", "gpui-material-extras/date-time"]
 specialized-inputs = ["display", "actions", "inputs", "selection", "dep:gpui-material-extras", "gpui-material-extras/specialized-inputs"]
 rich-text = ["dep:gpui-material-extras", "gpui-material-extras/rich-text"]
-window-chrome = ["dep:gpui-material-extras", "gpui-material-extras/window-chrome"]
+window-chrome = ["display", "actions", "feedback", "dep:gpui-material-extras", "gpui-material-extras/window-chrome"]
 test-support = [
     "gpui/test-support",
     "gpui-material-foundation/test-support",

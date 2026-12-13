@@ -40,11 +40,12 @@ pub use gpui_material_components::{
     Banner, BannerColors, BottomSheetState, BottomSheetThresholds, BottomSheetValue,
     CircularProgress, Dialog, DialogAction, DialogCloseReason, DialogColors, DialogProperties,
     DialogState, DialogVariant, Label, LinearProgress, LoadingIndicator, LoadingIndicatorShape,
-    LoadingIndicatorShapes, Menu, MenuColor, MenuItem, MenuItemStyle, ProgressCap, ProgressShape,
-    ProgressStop, ProgressStroke, PullToRefresh, PullToRefreshProgress, PullToRefreshState, Sheet,
-    SheetClose, SheetColors, SheetEdge, SheetMode, SheetPlacement, Snackbar, SnackbarColors,
-    SnackbarHost, SnackbarId, SnackbarParts, SnackbarResult, Tooltip, TooltipCaret, TooltipColors,
-    TooltipPlacement, TooltipPositioner, TooltipState,
+    LoadingIndicatorShapes, Menu, MenuColor, MenuItem, MenuItemStyle, Popover, PopoverAction,
+    PopoverState, ProgressCap, ProgressShape, ProgressStop, ProgressStroke, PullToRefresh,
+    PullToRefreshProgress, PullToRefreshState, Sheet, SheetClose, SheetColors, SheetEdge,
+    SheetMode, SheetPlacement, Snackbar, SnackbarColors, SnackbarHost, SnackbarId, SnackbarParts,
+    SnackbarResult, Tooltip, TooltipCaret, TooltipColors, TooltipPlacement, TooltipPositioner,
+    TooltipState,
 };
 #[cfg(feature = "actions")]
 pub use gpui_material_components::{
@@ -127,6 +128,8 @@ pub use gpui_material_extras::{
     ToolbarFabPosition, ToolbarFling, ToolbarOrientation, ToolbarPlacement, ToolbarScrollBehavior,
     ToolbarScrollState,
 };
+#[cfg(feature = "window-chrome")]
+pub use gpui_material_extras::{MenuBar, MenuBarMenu, MenuBarState};
 #[cfg(feature = "rich-text")]
 pub use gpui_material_extras::{
     RichText, RichTextSelectionFormat, RichTextState, RichTextStyle, RichTextTaskToggle,

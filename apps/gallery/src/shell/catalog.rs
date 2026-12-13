@@ -199,7 +199,9 @@ impl GalleryPage {
                     "list item segmented list settings tiles switch tile checkbox tile radio tile slider tile choice tile list section swipe to dismiss scrollbar"
                 }
                 Story::LoadingIndicator => "loading indicator morph pull to refresh refresh",
-                Story::Menu => "menu context menu submenu cascade dropdown popover radio",
+                Story::Menu => {
+                    "menu menu bar menubar context menu submenu cascade dropdown popover radio window chrome"
+                }
                 Story::Sheets => "bottom sheet side sheet modal standard scrim drawer",
                 Story::Snackbar => "snackbar toast notification message alert undo",
                 Story::Surface => {

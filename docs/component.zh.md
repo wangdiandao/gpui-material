@@ -262,6 +262,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 | `TextField` | Filled、Outlined，支持单行、多行、安全输入、只读和禁用。支持标签位置、装饰和说明插槽、必填与无效状态以及字符计数。 | [文本字段](https://m3.material.io/components/text-fields/overview) |
 | `ExposedDropdown` | 锚定到文本字段的下拉列表，支持可编辑筛选和仅选择模式。 | [菜单](https://m3.material.io/components/menus/overview) · [文本字段](https://m3.material.io/components/text-fields/overview) |
 | `Menu` | 锚定菜单和上下文菜单，支持分组、勾选项及子菜单。 | [菜单](https://m3.material.io/components/menus/overview) |
+| `Popover` | 非模态 Material 风格锚定弹出浮层（`SurfaceContainer`、`CornerRole::Medium`、`Elevation::Level2`、`ZLayer::MENU_BASE`），支持非受控、`PopoverState` 与受控显隐、RTL 锚点镜像、`ThemeScope` 继承及 Escape/点击外部关闭。 | [菜单](https://m3.material.io/components/menus/overview) |
 | `Tooltip` | 临时普通提示、临时富内容提示和持久富内容提示。调用方可持有显示状态并自定义内容、定位及外观。 | [提示](https://m3.material.io/components/tooltips/overview) |
 | `Label` | 锚定控件的静态标签，支持共享交互状态和持续显示。 | [Compose Label](https://developer.android.com/reference/kotlin/androidx/compose/material3/Label.composable) |
 | `Scrim` | 独立遮罩，支持主题配色、自定义颜色、透明度和可选关闭操作。 | [遮罩](https://developer.android.com/reference/kotlin/androidx/compose/material3/Scrim.composable) |
@@ -293,6 +294,12 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 使用 `.color(MenuColor::Vibrant)` 启用第三色菜单配色。`MenuItem::section(id, name, rows)` 绘制分组表面，方向键仍按菜单顺序遍历其中的项目。`Menu::content` 在菜单项前添加调用方提供的内容。分组的 `.content` 可以替换可见标题。
 
 使用 `MenuSurfaceStyle`（或使用 `MenuSurfaceStyle::expressive()` 预设启用 M3 Expressive 16 dp 圆角、`SurfaceContainerHigh` 容器色与 `Level3` 阴影）配合 `Menu::appearance`、`MenuItem::group_appearance` 或 `SplitButton::menu_appearance` 设置表面形状、逻辑 `LogicalEdges` 内边距、间距、边框和高度。`MenuItemStyle` 可覆盖菜单行的形状、间距、逻辑 `LogicalEdges` 内边距和颜色角色，行高随 `theme.layout.density` 适配。使用 `.anchor` 和 `.offset` 相对触发控件定位，或用 `.position` 指定窗口坐标。`.track_scroll` 接收调用方持有的滚动句柄。
+
+### 弹出浮层（Popover）
+
+`Popover::new(id)` 在 Material 3 容器（`ColorRole::SurfaceContainer`、`CornerRole::Medium` 圆角、`Elevation::Level2` 阴影、`ZLayer::MENU_BASE` 层级及默认 12 dp 逻辑内边距）中封装了 `gpui_base::Popover`。通过 `.trigger(element)` 或 `.trigger_with(|open, toggle| ...)` 指定触发器，通过 `.content(element)`、`.content_with(|window, cx| ...)` 或 `.content_with_dismiss(|dismiss, window, cx| ...)` 提供浮层内容。支持默认非受控模式（可选 `.default_open(true)`）、通过 `.state(&state)` 接入保留的 `Entity<PopoverState>`（`open`、`dismiss`、`toggle`、`set_open`、`is_open`），或使用 `.open(bool)` 配合 `.on_open_change(|requested, window, cx| ...)` 进行受控管理。
+
+可通过 `.anchor(Anchor)`（RTL 下经 `logical_anchor` 水平镜像）、`.offset(Pixels)`、`.boundary(Bounds<Pixels>)`、`.appearance(MenuSurfaceStyle)`、`.shape(CornerShape)`、`.padding(LogicalEdges)`、`.max_width(Pixels)`、`.overlay_closable(bool)`、`.dismiss_on_escape(bool)`、`.on_dismiss_request(...)`、`.disabled(bool)`、`.track_focus(&focus)`、`.accessible_label(label)` 与 `.accessibility_id(id)` 定制外观与行为。展开的浮层自动继承外层 `ThemeScope`、抑制祖先临时提示，并暴露带 `aria_expanded` 与 `AccessibleAction::Expand` / `AccessibleAction::Collapse` 的 `Role::Group` 触发容器（`<id>-trigger`）以及 `<id>-surface` `Role::Region` 表面容器。
 
 ### 提示
 
@@ -476,7 +483,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ## 可选组件
 
-核心组件默认通过 `full` 全部启用。在 `gpui-material` 上关闭默认特性并启用 `display`（或在 `gpui-material-components` 上关闭默认特性），仅编译轻量展示核心（`Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`Scrollbar`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone` 与 `MaterialElementExt`；`gpui_material::init` 会自动完成组件初始化）和所选分组；在 `gpui-material` 上仅启用 `carousel`、`rich-text` 或 `window-chrome` 时完全不编译 `gpui-material-components` 及其内嵌 SVG：
+核心组件默认通过 `full` 全部启用。在 `gpui-material` 上关闭默认特性并启用 `display`（或在 `gpui-material-components` 上关闭默认特性），仅编译轻量展示核心（`Text`、`Icon`、`IconName`、`Avatar`、`AvatarGroup`、`EmptyView`、`MaterialShapeView`、`Skeleton`、`Badge`、`Divider`、`Scrollbar`、`DisplayScrollbar`、`ControlSize`、`LogicalEdges`、`SemanticTone` 与 `MaterialElementExt`；`gpui_material::init` 会自动完成组件初始化）和所选分组；在 `gpui-material` 上仅启用 `carousel` 或 `rich-text` 时完全不编译 `gpui-material-components` 及其内嵌 SVG：
 
 | 核心特性 | 组件 | 隐含分组 |
 | --- | --- | --- |
@@ -486,7 +493,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 | `inputs` | `TextField`、`TextFieldState`、`TextAreaState`、`ExposedDropdown`、`ExposedDropdownState` | `display`、`actions` |
 | `surfaces` | `Card`、`DropTarget`、`List`、`ListItem`、`ListSection`、`SwipeToDismiss`、`VerticalDragHandle` | `display`、`actions` |
 | `settings-tiles` | `SwitchTile`、`CheckboxTile`、`RadioTile`、`SliderTile`、`ChoiceTile`、`ChoiceOption`、`ListSection` | `display`、`surfaces`、`selection`、`feedback` |
-| `feedback` | `Banner`、`CircularProgress`、`LinearProgress`、`LoadingIndicator`、`PullToRefresh`、`Dialog`、`Sheet`、`BottomSheet*`、`Menu`、`Snackbar`、`SnackbarHost`、`Tooltip`、`Label` | `display`、`actions` |
+| `feedback` | `Banner`、`CircularProgress`、`LinearProgress`、`LoadingIndicator`、`PullToRefresh`、`Dialog`、`Sheet`、`BottomSheet*`、`Menu`、`Popover`、`PopoverState`、`Snackbar`、`SnackbarHost`、`Tooltip`、`Label` | `display`、`actions` |
 | `navigation` | `AppBar`、`AppBarRow`、`AppBarColumn`、`BottomAppBar`、`Breadcrumbs`、`Tabs`、`NavigationBar`、`NavigationRail`、`NavigationDrawer`、`Stepper`、`AdaptiveNavigation`、`Scaffold`、`ListDetail`、`SupportingPane`、`Feed`、`AdaptivePane` | `display`、`actions`、`feedback` |
 | `full` | 启用上述全部核心组件分组（默认） | 全部核心分组 |
 
@@ -509,7 +516,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ### 跨平台窗口标题栏
 
-启用可选特性 `window-chrome` 后，可在 Windows、macOS 和 Linux 上从 `gpui_material::window_chrome` 导入 `TitleBar`、`CaptionButtons`、`CaptionButtonLabels`、`ChromePlatform`、`TitleBarColors`、`CaptionButtonColors`、`title_bar_window_options` 和 `title_bar_window_options_with_height`。
+启用可选特性 `window-chrome` 后，可在 Windows、macOS 和 Linux 上从 `gpui_material::window_chrome` 导入 `TitleBar`、`CaptionButtons`、`CaptionButtonLabels`、`ChromePlatform`、`TitleBarColors`、`CaptionButtonColors`、`MenuBar`、`MenuBarMenu`、`MenuBarState`、`title_bar_window_options` 和 `title_bar_window_options_with_height`（`MenuBar`、`MenuBarMenu` 与 `MenuBarState` 亦在 `gpui_material` 根模块重新导出）。
 
 把 `title_bar_window_options(options)`（或 `title_bar_window_options_with_height(options, height)`）的结果传给 `MaterialRoot::open_window`，让 GPUI 在标题栏区域内绘制。该函数保留传入的窗口标题、边界、最小尺寸和能力选项：在 Windows 和 macOS 上启用 `appears_transparent`；在 macOS 上当未指定 `traffic_light_position` 时按标题栏高度自动垂直居中计算交通灯位置；在 Linux 上当未指定 `window_decorations` 时请求 `WindowDecorations::Client`。
 
@@ -520,6 +527,8 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 - **Linux**：尊重 `Window::window_decorations()`（`Decorations::Client` 与 `Decorations::Server`）、`Window::window_controls()` 及 `Window::client_inset()`；在客户端装饰模式下渲染支持指针与键盘激活的矢量控制按钮，通过 `Window::start_window_move()` 启动拖动，并在支持时右键呼出窗口菜单。
 
 可通过 `.height(px(...))`、`.title(text)`、`.show_title(bool)`（设为 `false` 可直接隐藏标题而不回退读取窗口标题）、`.title_role(TypeRole)`、`.title_font(Font)`、`.title_font_family(name)`、`.title_font_size(px(...))`、`.leading(element)`、`.center(element)`（采用对称 `1fr auto 1fr` 两翼布局并在两侧保留拖拽区，不对称的前导、尾随或窗口控制按钮不会导致居中插槽偏移）、`.content(element)`、`.trailing(element)`、`.traffic_light_padding(px(...))`、`.colors(TitleBarColors)`、`.caption_colors(CaptionButtonColors)`、`.caption_labels(CaptionButtonLabels)`、`.caption_button_width(px(...))`、`.show_caption_buttons(bool)`、`.on_close(handler)` 和 `.platform(ChromePlatform)` 自定义 `TitleBar`。也可直接使用 `CaptionButtons::new(id)` 配合 `.labels(CaptionButtonLabels)` 在自定义布局中放置本地化矢量窗口控制按钮。所有控制按钮均提供无障碍名称、键盘激活与 `AccessibleAction::Click`。 [Windows 标题栏指南](https://learn.microsoft.com/en-us/windows/apps/design/basics/titlebar-design)
+
+可将 `MenuBar::new(id)` 挂载到 `TitleBar::leading(...)` 或作为独立的水平菜单栏使用（如 `File`、`Edit`、`View`、`Help`）。使用 `.menu(MenuBarMenu::new(id, label, items))`（或延迟构建的 `MenuBarMenu::new_with(...)`）注册顶层菜单，并支持 `.state(&menu_bar_state)` 或受控 `.active_menu(...)` + `.on_active_menu_change(...)`、`.menu_appearance(MenuSurfaceStyle)`、`.menu_color(MenuColor)`、`.disabled(bool)`、`.accessible_label(label)` 与 `.accessibility_id(id)`。顶层菜单项使用 Material 状态层、涟漪与内嵌焦点环，随 `theme.layout.density` 缩放并支持 RTL 镜像；任一菜单打开时悬停其他顶层触发器会立即切换展开菜单，同时支持漫游键盘导航（`ArrowLeft`/`ArrowRight`、`Home`/`End`、`ArrowDown`/`Enter`/`Space` 打开、`Escape` 关闭并恢复触发器焦点）以及 `Role::MenuBar`、`Role::MenuItem`、`aria_expanded`、`AccessibleAction::Expand`/`Collapse` 和稳定的 `accessibility_id`。
 
 <a id="search"></a>
 

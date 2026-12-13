@@ -210,7 +210,11 @@ fn component_feature_cases() -> [FeatureCase; 33] {
             Some("specialized-inputs"),
             Some(&["actions", "inputs", "selection"]),
         ),
-        (MATERIAL, Some("window-chrome"), None),
+        (
+            MATERIAL,
+            Some("window-chrome"),
+            Some(&["actions", "feedback"]),
+        ),
         (MATERIAL, Some("disclosure"), Some(&["actions"])),
         (
             MATERIAL,
@@ -236,7 +240,11 @@ fn component_feature_cases() -> [FeatureCase; 33] {
         (EXTRAS, Some("carousel"), None),
         (EXTRAS, Some("data-views"), Some(&[])),
         (EXTRAS, Some("rich-text"), None),
-        (EXTRAS, Some("window-chrome"), None),
+        (
+            EXTRAS,
+            Some("window-chrome"),
+            Some(&["actions", "feedback"]),
+        ),
         (EXTRAS, Some("disclosure"), Some(&["actions"])),
         (
             EXTRAS,

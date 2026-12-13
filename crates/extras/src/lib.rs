@@ -86,6 +86,8 @@ pub use toolbar::{
 
 #[cfg(feature = "window-chrome")]
 pub mod window_chrome;
+#[cfg(feature = "window-chrome")]
+pub use window_chrome::{MenuBar, MenuBarMenu, MenuBarState};
 
 #[cfg(all(
     test,
@@ -98,6 +100,7 @@ pub mod window_chrome;
     feature = "search",
     feature = "specialized-inputs",
     feature = "toolbars",
+    feature = "window-chrome",
 ))]
 mod a11y_tests;
 

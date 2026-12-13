@@ -12,223 +12,36 @@ use gpui::{
 };
 use gpui_base::TestSupportExt as _;
 use gpui_material_components::{
-    ButtonColors, ButtonShape, ButtonVariant, ControlElevations, ControlShapes, ControlSize, Icon,
-    IconName, LogicalEdges, Menu, MenuItem, SemanticTone,
-    button_composition::{
-        ButtonPart, Segment, group_icon_width, group_label_width, split_trailing_size,
-    },
+    ButtonVariant, ControlShapes, Icon, IconName,
+    button_composition::{ButtonPart, Segment, split_trailing_size},
 };
 use gpui_material_foundation::{
-    InteractionSource, animate, animate_with_status, color, current_material_strings,
-    current_material_theme, elevation_shadow_pair, font_cache_revision, move_roving_focus,
+    InteractionSource, animate, animate_with_status, color, current_material_theme,
+    elevation_shadow_pair, font_cache_revision, move_roving_focus,
 };
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, Density, Direction, Elevation, MaterialTheme, MotionKind,
-    MotionSpec, MotionSpeed, Typography,
+    ColorRole, CornerRole, Direction, Elevation, MotionKind, MotionSpec, MotionSpeed,
 };
 
 use super::{
     ButtonGroup, ButtonGroupItem, ButtonGroupRole, ButtonGroupSelection, ButtonGroupVariant,
     ButtonGroupVerticalAlignment, ButtonGroupWidth, ButtonSegmentStyle, Command, ItemBehavior,
-    ItemContent, SelectionChange, ToggleChange,
+    ItemContent, SelectionChange,
     layout::{
-        effective_expanded_ratio, nonnegative, pressed_widths, required_device_pixels,
-        sanitize_scale_factor, snap_device_pixels, visible_count, weighted_widths,
+        effective_expanded_ratio, nonnegative, pressed_widths, snap_device_pixels, weighted_widths,
+    },
+    measure::{
+        LabelWidthCache, LayoutMeasure, MeasuredIndicatorBounds, UnifiedTrackStyle,
+        analytical_segment_x_and_width, control_size_height, default_indicator_color,
+        default_text_checked_content, is_opaque_variant, outer_corner_shape, record_measured_width,
+        resting_track_color, visual_bounds_for_segment,
+    },
+    overflow::{
+        OverflowMenuParams, ResolvedOverflow, build_overflow_trigger, reconcile_overflow_focus,
+        resolve_overflow,
     },
 };
 use crate::ContentArrangement;
-
-struct LabelWidthEntry {
-    label: SharedString,
-    padding: Option<LogicalEdges>,
-    leading_icon: bool,
-    width: Pixels,
-}
-
-struct LabelWidthCache {
-    size: ControlSize,
-    density: Density,
-    rem_size: Pixels,
-    font_revision: u64,
-    typography: Typography,
-    entries: Vec<LabelWidthEntry>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct LayoutMeasure {
-    width: Option<Pixels>,
-    known_space: Pixels,
-    clamped_ceiling: Option<Pixels>,
-    viewport_anchor: Pixels,
-    constrained: bool,
-    settling_after_clamp: bool,
-}
-
-impl LayoutMeasure {
-    fn reset(viewport_width: Pixels) -> Self {
-        Self {
-            width: None,
-            known_space: viewport_width,
-            clamped_ceiling: None,
-            viewport_anchor: viewport_width,
-            constrained: false,
-            settling_after_clamp: false,
-        }
-    }
-}
-
-struct ResolvedOverflow {
-    measured: Option<Pixels>,
-    available: Pixels,
-    overflow_width: Pixels,
-    shown: usize,
-    overflow: bool,
-    is_probe: bool,
-}
-
-fn resolve_overflow(
-    measure: &Cell<LayoutMeasure>,
-    preferred: &[Pixels],
-    gap: Pixels,
-    preferred_trigger: Pixels,
-    viewport_width: Pixels,
-    scale_factor: f32,
-) -> ResolvedOverflow {
-    let mut current = measure.get();
-    let measured = current.width;
-    let mut available = measured.unwrap_or(viewport_width);
-    let mut overflow_width = preferred_trigger.min(available.max(px(1.)));
-    let mut shown = visible_count(preferred, gap, overflow_width, available, scale_factor);
-    let mut overflow = shown < preferred.len();
-    let mut is_probe = false;
-
-    if let Some(measured_width) = measured {
-        if !overflow {
-            if current.viewport_anchor != viewport_width
-                || current.known_space != measured_width
-                || current.constrained
-                || current.clamped_ceiling.is_some()
-            {
-                current.viewport_anchor = viewport_width;
-                current.known_space = measured_width;
-                current.constrained = false;
-                current.clamped_ceiling = None;
-                measure.set(current);
-            }
-        } else if viewport_width < current.viewport_anchor {
-            current.viewport_anchor = viewport_width;
-            current.known_space = current.known_space.min(viewport_width).max(measured_width);
-            measure.set(current);
-        } else if viewport_width > current.viewport_anchor && !current.constrained {
-            let collapsed_dp = required_device_pixels(
-                &preferred[..shown],
-                gap,
-                Some(overflow_width),
-                scale_factor,
-            );
-            let measured_dp = f32::from(measured_width) * sanitize_scale_factor(scale_factor);
-            let shrink_wrapped = measured_dp <= collapsed_dp + 1.;
-            if shrink_wrapped {
-                let delta = viewport_width - current.viewport_anchor;
-                let base = current.known_space.max(measured_width);
-                let probe_available = (base + delta).min(viewport_width);
-                let probe_overflow_width = preferred_trigger.min(probe_available.max(px(1.)));
-                let probe_shown = visible_count(
-                    preferred,
-                    gap,
-                    probe_overflow_width,
-                    probe_available,
-                    scale_factor,
-                );
-                if probe_shown > shown {
-                    available = probe_available;
-                    overflow_width = probe_overflow_width;
-                    shown = probe_shown;
-                    overflow = shown < preferred.len();
-                    is_probe = true;
-                    current.viewport_anchor = viewport_width;
-                    measure.set(current);
-                }
-            } else {
-                current.viewport_anchor = viewport_width;
-                current.known_space = measured_width;
-                measure.set(current);
-            }
-        }
-    }
-
-    ResolvedOverflow {
-        measured: (!is_probe).then_some(measured).flatten(),
-        available,
-        overflow_width,
-        shown,
-        overflow,
-        is_probe,
-    }
-}
-
-fn record_measured_width(
-    measure: &Cell<LayoutMeasure>,
-    new_width: Pixels,
-    rendered_dp: f32,
-    available: Pixels,
-    is_probe: bool,
-    scale_factor: f32,
-    viewport_width: Pixels,
-) -> bool {
-    let new_dp = f32::from(new_width) * sanitize_scale_factor(scale_factor);
-    let mut state = measure.get();
-    let prev_width = state.width;
-    let was_clamped = new_dp + 0.5 < rendered_dp;
-
-    if is_probe {
-        if was_clamped {
-            let ceiling_unchanged = state
-                .clamped_ceiling
-                .or(prev_width)
-                .is_some_and(|prev| new_width <= prev + px(0.5));
-            state.clamped_ceiling = Some(new_width);
-            state.known_space = new_width;
-            if ceiling_unchanged {
-                state.constrained = true;
-            }
-            state.settling_after_clamp = true;
-            state.viewport_anchor = viewport_width;
-            state.width = Some(new_width);
-            measure.set(state);
-            return true;
-        }
-        state.clamped_ceiling = None;
-        state.known_space = available.max(new_width);
-        state.constrained = false;
-        state.settling_after_clamp = false;
-        state.viewport_anchor = viewport_width;
-        state.width = Some(new_width);
-        measure.set(state);
-        return prev_width != Some(new_width);
-    }
-
-    if was_clamped {
-        state.clamped_ceiling = Some(new_width);
-        state.known_space = new_width;
-        state.constrained = false;
-        state.settling_after_clamp = true;
-        state.viewport_anchor = viewport_width;
-    } else if state.settling_after_clamp {
-        state.settling_after_clamp = false;
-    } else if prev_width.is_none() {
-        state.known_space = available.max(new_width);
-        state.viewport_anchor = viewport_width;
-    } else if prev_width != Some(new_width) {
-        state.clamped_ceiling = None;
-        state.known_space = new_width;
-        state.constrained = false;
-        state.viewport_anchor = viewport_width;
-    }
-    state.width = Some(new_width);
-    measure.set(state);
-    prev_width != Some(new_width)
-}
 
 struct GroupState {
     measure: Rc<Cell<LayoutMeasure>>,
@@ -247,254 +60,16 @@ struct GroupState {
     label_widths: RefCell<Option<LabelWidthCache>>,
 }
 
-#[derive(Default)]
-struct MeasuredIndicatorBounds {
-    track: Cell<Option<Bounds<Pixels>>>,
-    active: Cell<Option<Bounds<Pixels>>>,
-}
-
-impl MeasuredIndicatorBounds {
-    fn clear(&self) {
-        self.track.set(None);
-        self.active.set(None);
-    }
-
-    fn record_segment(&self, bounds: Bounds<Pixels>, is_active: bool) {
-        let next = match self.track.get() {
-            Some(existing) => existing.union(&bounds),
-            None => bounds,
-        };
-        self.track.set(Some(next));
-        if is_active {
-            self.active.set(Some(bounds));
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct UnifiedTrackStyle {
-    color: Hsla,
-    shape: CornerShape,
-    elevation: f32,
-    shadow: Hsla,
-}
-
-fn is_opaque_variant(variant: ButtonVariant) -> bool {
-    matches!(
-        variant,
-        ButtonVariant::Filled | ButtonVariant::FilledTonal | ButtonVariant::Elevated
-    )
-}
-
-fn control_size_height(size: ControlSize) -> f32 {
-    match size {
-        ControlSize::ExtraSmall => 32.,
-        ControlSize::Small => 40.,
-        ControlSize::Medium => 56.,
-        ControlSize::Large => 96.,
-        ControlSize::ExtraLarge => 136.,
-    }
-}
-
-fn outer_corner_shape(shape: ButtonShape, size: ControlSize) -> CornerShape {
-    match shape {
-        ButtonShape::Round => CornerRole::Full.shape(),
-        ButtonShape::Square => match size {
-            ControlSize::ExtraSmall | ControlSize::Small => CornerRole::Medium.shape(),
-            ControlSize::Medium => CornerRole::Large.shape(),
-            ControlSize::Large | ControlSize::ExtraLarge => CornerRole::ExtraLarge.shape(),
-        },
-    }
-}
-
-fn resting_track_color(
-    variant: ButtonVariant,
-    tone: SemanticTone,
-    theme: &MaterialTheme,
-) -> Option<Hsla> {
-    let role = match variant {
-        ButtonVariant::Filled => ColorRole::SurfaceContainer,
-        ButtonVariant::FilledTonal => tone
-            .roles()
-            .map_or(ColorRole::SecondaryContainer, |(_, _, container, _)| {
-                container
-            }),
-        ButtonVariant::Elevated => ColorRole::SurfaceContainerLow,
-        ButtonVariant::Outlined | ButtonVariant::Text => return None,
-    };
-    Some(color(theme.colors.color(role)))
-}
-
-fn default_indicator_color(
-    variant: ButtonVariant,
-    tone: SemanticTone,
-    theme: &MaterialTheme,
-) -> Hsla {
-    let role = if let Some((role, _, container, _)) = tone.roles() {
-        match variant {
-            ButtonVariant::Text => container,
-            ButtonVariant::Filled
-            | ButtonVariant::FilledTonal
-            | ButtonVariant::Elevated
-            | ButtonVariant::Outlined => role,
-        }
-    } else {
-        match variant {
-            ButtonVariant::Text => ColorRole::SecondaryContainer,
-            ButtonVariant::Filled | ButtonVariant::Elevated => ColorRole::Primary,
-            ButtonVariant::FilledTonal => ColorRole::Secondary,
-            ButtonVariant::Outlined => ColorRole::InverseSurface,
-        }
-    };
-    color(theme.colors.color(role))
-}
-
-fn default_text_checked_content(tone: SemanticTone, theme: &MaterialTheme) -> Hsla {
-    let role = tone.roles().map_or(
-        ColorRole::OnSecondaryContainer,
-        |(_, _, _, on_container)| on_container,
-    );
-    color(theme.colors.color(role))
-}
-
-fn visual_bounds_for_segment(
-    seg_bounds: Bounds<Pixels>,
-    visual_height: Pixels,
-    target_height: Pixels,
-) -> Bounds<Pixels> {
-    let height = if seg_bounds.size.height > target_height + px(0.5) {
-        seg_bounds.size.height
-    } else {
-        visual_height.min(seg_bounds.size.height)
-    };
-    let top = seg_bounds.center().y - height / 2.;
-    Bounds::new(
-        point(seg_bounds.origin.x, top),
-        size(seg_bounds.size.width, height),
-    )
-}
-
-fn analytical_segment_x_and_width(
-    row_bounds: Bounds<Pixels>,
-    widths: &[Pixels],
-    index: usize,
-    gap: Pixels,
-    alignment: ContentArrangement,
-    direction: Direction,
-    scale_factor: f32,
-) -> (f32, f32) {
-    let scale = sanitize_scale_factor(scale_factor);
-    let snapped_widths: Vec<f32> = widths
-        .iter()
-        .map(|&width| snap_device_pixels(width, scale) / scale)
-        .collect();
-    let snapped_gap = snap_device_pixels(gap, scale) / scale;
-    let n = snapped_widths.len();
-    let total_w: f32 = snapped_widths.iter().sum();
-    let base_gaps = snapped_gap * n.saturating_sub(1) as f32;
-    let row_w = f32::from(row_bounds.size.width);
-    let spare = (row_w - total_w - base_gaps).max(0.);
-    let (leading_pad, step_gap) = match alignment {
-        ContentArrangement::Start => (0., snapped_gap),
-        ContentArrangement::Center => (spare / 2., snapped_gap),
-        ContentArrangement::End => (spare, snapped_gap),
-        ContentArrangement::SpaceBetween => (
-            0.,
-            if n > 1 {
-                snapped_gap + spare / (n - 1) as f32
-            } else {
-                snapped_gap
-            },
-        ),
-        ContentArrangement::SpaceAround => {
-            let each = if n > 0 { spare / n as f32 } else { 0. };
-            (each / 2., snapped_gap + each)
-        }
-        ContentArrangement::SpaceEvenly => {
-            let each = spare / (n + 1) as f32;
-            (each, snapped_gap + each)
-        }
-    };
-    let offset_from_start: f32 =
-        leading_pad + snapped_widths[..index].iter().sum::<f32>() + step_gap * index as f32;
-    let seg_w = snapped_widths[index];
-    let center_rel = match direction {
-        Direction::Ltr => offset_from_start + seg_w / 2.,
-        Direction::Rtl => row_w - offset_from_start - seg_w / 2.,
-    };
-    (center_rel, seg_w)
-}
-
-struct SyncedGroupState {
-    handles: Vec<FocusHandle>,
-    scope: FocusHandle,
-    overflow_focus: FocusHandle,
-    menu_open: Rc<Cell<bool>>,
-    previous_visible: Option<usize>,
-    source: Entity<InteractionSource>,
+pub(super) struct SyncedGroupState {
+    pub(super) handles: Vec<FocusHandle>,
+    pub(super) scope: FocusHandle,
+    pub(super) overflow_focus: FocusHandle,
+    pub(super) menu_open: Rc<Cell<bool>>,
+    pub(super) previous_visible: Option<usize>,
+    pub(super) source: Entity<InteractionSource>,
 }
 
 impl ButtonGroupItem {
-    #[allow(clippy::too_many_arguments)]
-    fn preferred_width(
-        &self,
-        index: usize,
-        size: ControlSize,
-        minimum: Pixels,
-        show_checkmark: bool,
-        cache: &mut LabelWidthCache,
-        window: &Window,
-        cx: &App,
-    ) -> Pixels {
-        if self.weight > 0. {
-            return minimum;
-        }
-        let width = match self.content {
-            ItemContent::Label | ItemContent::LeadingIcon(_) => {
-                let leading_icon =
-                    matches!(self.content, ItemContent::LeadingIcon(_)) || show_checkmark;
-                let cached = cache
-                    .entries
-                    .get(index)
-                    .filter(|entry| {
-                        entry.label == self.label
-                            && entry.padding == self.style.padding
-                            && entry.leading_icon == leading_icon
-                    })
-                    .or_else(|| {
-                        cache.entries.iter().find(|entry| {
-                            entry.label == self.label
-                                && entry.padding == self.style.padding
-                                && entry.leading_icon == leading_icon
-                        })
-                    })
-                    .map(|entry| entry.width);
-                if let Some(width) = cached {
-                    width
-                } else {
-                    let width = group_label_width(
-                        size,
-                        self.label.clone(),
-                        self.style.padding,
-                        leading_icon,
-                        window,
-                        cx,
-                    );
-                    cache.entries.push(LabelWidthEntry {
-                        label: self.label.clone(),
-                        padding: self.style.padding,
-                        leading_icon,
-                        width,
-                    });
-                    width
-                }
-            }
-            ItemContent::Icon(_) => group_icon_width(size, self.icon_width, self.style.padding),
-            ItemContent::Custom(width, _) => nonnegative(width).unwrap_or(minimum),
-        };
-        width.max(minimum)
-    }
-
     fn selected(&self, mode: ButtonGroupSelection, selected: &[SharedString]) -> Option<bool> {
         match self.behavior {
             ItemBehavior::Grouped(_) if mode != ButtonGroupSelection::Actions => {
@@ -560,30 +135,6 @@ impl ButtonGroupItem {
             ItemContent::Custom(_, content) => button.content(content()),
         };
         style.apply(button, shapes)
-    }
-
-    fn render_overflow(
-        self,
-        selected: Option<bool>,
-        command: Option<Command>,
-        group_tone: SemanticTone,
-    ) -> MenuItem {
-        let mut entry = MenuItem::new(self.id, self.label.clone())
-            .disabled(self.disabled)
-            .tone(self.tone.unwrap_or(group_tone));
-        if let Some(checked) = selected {
-            entry = entry.checked(checked);
-        }
-        if let ItemContent::LeadingIcon(icon) | ItemContent::Icon(icon) = self.content {
-            entry = entry.leading(move || icon());
-        }
-        if let Some(content) = self.overflow_content {
-            entry = entry.content(move || content());
-        }
-        if let Some(command) = command {
-            entry = entry.on_activate(move |window, cx| command(window, cx));
-        }
-        entry
     }
 }
 
@@ -674,42 +225,6 @@ fn resolve_selected(
             },
         )
         .collect()
-}
-
-#[allow(clippy::too_many_arguments)]
-fn reconcile_overflow_focus(
-    shown: usize,
-    overflow: bool,
-    synced: &SyncedGroupState,
-    focus: &[(FocusHandle, bool)],
-    on_overflow_open_change: &Option<ToggleChange>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if overflow {
-        if let Some(displaced) = synced.handles[shown..]
-            .iter()
-            .find(|handle| handle.is_focused(window))
-        {
-            move_focus_after_layout(displaced.clone(), synced.overflow_focus.clone(), window);
-        }
-    } else if let Some(previous) = synced.previous_visible {
-        let was_open = synced.menu_open.replace(false);
-        if (synced.overflow_focus.is_focused(window)
-            || was_open && synced.scope.contains_focused(window, cx))
-            && let Some(replacement) = focus
-                .iter()
-                .skip(previous)
-                .chain(focus)
-                .find(|(_, enabled)| *enabled)
-            && let Some(displaced) = window.focused(cx)
-        {
-            move_focus_after_layout(displaced, replacement.0.clone(), window);
-        }
-        if was_open && let Some(on_change) = on_overflow_open_change.clone() {
-            window.defer(cx, move |window, cx| on_change(false, window, cx));
-        }
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1326,81 +841,32 @@ impl RenderOnce for ButtonGroup {
             });
         }
         if overflow {
-            let trigger_id = ElementId::from((self.id.clone(), "overflow"));
-            let shape = segment_at(connected, shown, count);
-            let shapes = self.shapes.for_segment(shape);
-            let content = self.overflow_trigger.map(|(_, content)| content);
-            let menu_open = synced.menu_open;
-            let overflow_focus = synced.overflow_focus;
-            let overflow_label = self.overflow_label.unwrap_or_else(|| {
-                SharedString::from(current_material_strings(window, cx).more_actions.clone())
-            });
-            let menu_label = overflow_label.clone();
-            let menu = Menu::composed(
-                (self.id.clone(), "overflow-menu"),
-                hidden,
-                move |open, toggle| {
-                    menu_open.set(open);
-                    let return_focus = overflow_focus.clone();
-                    let button = ButtonPart::new(trigger_id, overflow_label, overflow_width)
-                        .size(self.size)
-                        .shape(self.shape)
-                        .variant(self.appearance)
-                        .tone(self.tone)
-                        .segment(shape)
-                        .shapes(shapes)
-                        .when(use_unified_track, |button| {
-                            button
-                                .colors(ButtonColors {
-                                    container: Some(gpui::transparent_black()),
-                                    ..Default::default()
-                                })
-                                .when(self.appearance == ButtonVariant::Elevated, |button| {
-                                    button.elevations(ControlElevations {
-                                        resting: Some(Elevation::Level0),
-                                        ..Default::default()
-                                    })
-                                })
-                        })
-                        .track_focus(&overflow_focus)
-                        .tab_stop(tab_stop == Some(shown))
-                        .on_accessible_activate(move |window, cx| {
-                            return_focus.focus(window, cx);
-                            toggle(window, cx);
-                        });
-                    match content {
-                        Some(content) => button.content(content(open)),
-                        None => button.icon(Icon::new(IconName::ArrowDropDown)),
-                    }
-                    .into_any_element()
+            let segment = segment_at(connected, shown, count);
+            row = row.child(build_overflow_trigger(
+                OverflowMenuParams {
+                    group_id: self.id.clone(),
+                    hidden,
+                    segment,
+                    shapes: self.shapes.for_segment(segment),
+                    size: self.size,
+                    button_shape: self.shape,
+                    appearance: self.appearance,
+                    tone: self.tone,
+                    use_unified_track,
+                    overflow_width,
+                    tab_stop: tab_stop == Some(shown),
+                    menu_open: synced.menu_open,
+                    overflow_focus: synced.overflow_focus,
+                    overflow_label: self.overflow_label,
+                    overflow_trigger: self.overflow_trigger.map(|(_, content)| content),
+                    overflow_open: self.overflow_open,
+                    on_overflow_open_change: self.on_overflow_open_change,
+                    overflow_content: self.overflow_content,
+                    measured_bounds,
                 },
-            )
-            .accessible_label(menu_label)
-            .when_some(self.overflow_open, Menu::open)
-            .when_some(self.on_overflow_open_change, |menu, change| {
-                menu.on_open_change(move |open, window, cx| change(open, window, cx))
-            })
-            .when_some(self.overflow_content, |menu, content| {
-                menu.content(move || content())
-            });
-            if let Some(bounds_sink) = measured_bounds.filter(|_| use_unified_track) {
-                row = row.child(
-                    div()
-                        .relative()
-                        .flex_none()
-                        .child(
-                            gpui::canvas(
-                                move |bounds, _, _| bounds_sink.record_segment(bounds, false),
-                                |_, _, _, _| {},
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                        .child(menu),
-                );
-            } else {
-                row = row.child(menu);
-            }
+                window,
+                cx,
+            ));
         }
         let view = window.current_view();
         row.child(
@@ -1424,12 +890,4 @@ impl RenderOnce for ButtonGroup {
             .inset_0(),
         )
     }
-}
-
-fn move_focus_after_layout(from: FocusHandle, to: FocusHandle, window: &Window) {
-    window.on_next_frame(move |window, cx| {
-        if window.focused(cx).is_none() || from.is_focused(window) {
-            to.focus(window, cx);
-        }
-    });
 }

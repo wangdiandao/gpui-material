@@ -15,6 +15,8 @@ use gpui_material_theme::{CornerShape, MotionSpec};
 use crate::ContentArrangement;
 
 mod layout;
+mod measure;
+mod overflow;
 mod render;
 
 use layout::nonnegative;

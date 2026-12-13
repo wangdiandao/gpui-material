@@ -272,6 +272,7 @@ impl ChoiceTile {
             .collect();
 
         let mut fields = self.fields;
+        let menu_label = fields.label.clone();
         fields.focus = Some(trigger_focus.clone());
 
         Menu::composed((tile_id, "menu"), menu_items, move |is_open, toggle| {
@@ -280,6 +281,7 @@ impl ChoiceTile {
                 .menu_trigger(is_open, toggle)
                 .into_any_element()
         })
+        .accessible_label(menu_label)
         // `Menu` mirrors `Anchor` internally via `gpui_material_foundation::logical_anchor`,
         // so `Anchor::TopRight` aligns to the logical trailing edge in both LTR and RTL.
         .anchor(Anchor::TopRight)

@@ -392,6 +392,7 @@ impl ActiveRows<'_> {
             .accessibility_label(item.label.clone())
             .flex()
             .text_color(ink);
+        let submenu_label = submenu.then(|| item.label.clone());
         let row = row_layout(row, item.style, shape, self.paint)
             .when(marked || item.style.container.is_some(), |row| {
                 row.bg(background)
@@ -447,13 +448,17 @@ impl ActiveRows<'_> {
                 true,
             ));
         if let Kind::Submenu(children) = item.kind {
+            let mut submenu = Menu::new((item.id, "submenu"), row, children)
+                .anchor(Anchor::LeftCenter)
+                .color(self.preset);
+            if let Some(label) = submenu_label {
+                submenu = submenu.accessible_label(label);
+            }
             Menu {
                 close_parent: Some(self.close.clone()),
                 enabled,
                 ancestor: Some(self.bounds.clone()),
-                ..Menu::new((item.id, "submenu"), row, children)
-                    .anchor(Anchor::LeftCenter)
-                    .color(self.preset)
+                ..submenu
             }
             .into_any_element()
         } else {

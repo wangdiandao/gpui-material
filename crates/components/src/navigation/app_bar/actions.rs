@@ -421,6 +421,7 @@ impl StripLayout {
             |build| build(state.clone()),
         );
         let observed = state.clone();
+        let menu_label = label.clone();
         Menu::composed(
             (self.strip.id.clone(), "menu"),
             entries,
@@ -448,6 +449,7 @@ impl StripLayout {
                     .into_any_element()
             },
         )
+        .accessible_label(menu_label)
         .open(state.is_showing())
         .on_open_change(move |open, window, cx| observed.set(open, window, cx))
         .into_any_element()

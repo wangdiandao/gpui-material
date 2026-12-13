@@ -348,6 +348,7 @@ impl BreadcrumbsLayout {
         let trigger_focus = self.overflow.focus.clone();
         let trigger_id = ElementId::from((self.breadcrumbs.id.clone(), "overflow"));
         let label = self.overflow_label.clone();
+        let menu_label = label.clone();
         let ink = self.colors.ancestor;
         let hover_bg = self.colors.hover;
         let focus_ring = self.colors.focus_ring;
@@ -387,6 +388,7 @@ impl BreadcrumbsLayout {
                     .into_any_element()
             },
         )
+        .accessible_label(menu_label)
         .open(controller.is_showing())
         .on_open_change(move |open, window, cx| observed.set(open, window, cx))
         .into_any_element()

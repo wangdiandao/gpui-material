@@ -407,3 +407,123 @@ fn controlled_menu_applies_only_accepted_requests_and_keeps_nested_escape_local(
         assert_eq!(state.dismissals, 3);
     });
 }
+
+#[gpui::test]
+fn menu_trigger_accessibility_metadata_and_submenu_label_forwarding(cx: &mut TestAppContext) {
+    use gpui::{Styled as _, VisualTestContext};
+
+    struct Host {
+        open: bool,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .child(
+                    Menu::new_with(
+                        "primary-menu",
+                        gpui_base::Button::new("primary-btn").child("Primary"),
+                        |_, _| {
+                            [
+                                MenuItem::new("item-rename", "Rename"),
+                                MenuItem::new("item-sort", "Sort by")
+                                    .submenu([MenuItem::new("sort-name", "Name")]),
+                            ]
+                        },
+                    )
+                    .accessible_label("Primary actions")
+                    .accessibility_id("primary-menu-custom-id")
+                    .open(self.open),
+                )
+                .child(
+                    Menu::new_with(
+                        "secondary-menu",
+                        gpui_base::Button::new("secondary-btn").child("Secondary"),
+                        |_, _| [MenuItem::new("item-export", "Export")],
+                    )
+                    .accessible_label("   ")
+                    .accessibility_id("   "),
+                )
+        }
+    }
+
+    cx.update(|cx| {
+        crate::init_gallery(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
+        cx.new(|_| Host { open: false })
+    });
+    let mut visual = VisualTestContext::from_window(window.into(), cx);
+    visual.simulate_accessibility_activation();
+
+    let frame = |visual: &mut VisualTestContext| {
+        for _ in 0..2 {
+            visual.update(|window, cx| {
+                window.activate_window();
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            visual.run_until_parked();
+        }
+    };
+    frame(&mut visual);
+
+    let primary_trigger = ElementId::from((ElementId::from("primary-menu"), "trigger"));
+    let secondary_trigger = ElementId::from((ElementId::from("secondary-menu"), "trigger"));
+    visual.update(|window, _| {
+        let primary = find(window, &[], &primary_trigger).unwrap();
+        assert_eq!(primary.role(), Some(Role::Group));
+        assert_eq!(primary.label(), Some("Primary actions"));
+        assert_eq!(primary.expanded(), Some(false));
+
+        let secondary = find(window, &[], &secondary_trigger).unwrap();
+        assert_eq!(secondary.role(), Some(Role::Group));
+        assert_eq!(secondary.label(), None);
+        assert_eq!(secondary.expanded(), Some(false));
+
+        let tree = window
+            .debug_a11y_tree_json()
+            .expect("a11y tree available after activation");
+        let primary_escaped = format!("{primary_trigger:?}")
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        let secondary_escaped = format!("{secondary_trigger:?}")
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
+        assert!(tree.contains(&format!("\"element_id\": \"{primary_escaped}\"")));
+        assert!(tree.contains(&format!("\"element_id\": \"{secondary_escaped}\"")));
+    });
+
+    // Opening primary menu exposes Collapse on the trigger container and forwards
+    // the submenu item label to the nested submenu's trigger container.
+    visual.update(|_, cx| {
+        view.update(cx, |host, cx| {
+            host.open = true;
+            cx.notify();
+        });
+    });
+    frame(&mut visual);
+
+    let submenu_trigger = ElementId::from((
+        ElementId::from((ElementId::from("item-sort"), "submenu")),
+        "trigger",
+    ));
+    visual.update(|window, _| {
+        let primary = find(window, &[], &primary_trigger).unwrap();
+        assert_eq!(primary.expanded(), Some(true));
+
+        let submenu = find(window, &[], &submenu_trigger).unwrap();
+        assert_eq!(submenu.role(), Some(Role::Group));
+        assert_eq!(submenu.label(), Some("Sort by"));
+        assert_eq!(submenu.expanded(), Some(false));
+
+        let tree = window.debug_a11y_tree_json().unwrap();
+        assert!(tree.contains("\"Collapse\""));
+        assert!(tree.contains("\"Expand\""));
+    });
+}

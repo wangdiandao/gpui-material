@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, ParentElement, Pixels, Point,
-    RenderOnce, ScrollHandle, Styled, Window, div, px,
+    RenderOnce, ScrollHandle, SharedString, Styled, Window, div, px,
 };
 use gpui_material_foundation::{
     OverlayMotion, current_material_theme, logical_anchor, suppress_ancestor_tooltips,
@@ -45,6 +45,8 @@ pub struct Menu {
     scroll: Option<ScrollHandle>,
     offset: Pixels,
     position: Option<Point<Pixels>>,
+    trigger_label: Option<SharedString>,
+    trigger_accessibility_id: Option<SharedString>,
 }
 
 impl Menu {
@@ -99,6 +101,8 @@ impl Menu {
             scroll: None,
             offset: px(4.),
             position: None,
+            trigger_label: None,
+            trigger_accessibility_id: None,
         }
     }
 
@@ -159,6 +163,26 @@ impl Menu {
     /// Tracks the popup's scrolling through a caller-owned handle.
     pub fn track_scroll(mut self, scroll: &ScrollHandle) -> Self {
         self.scroll = Some(scroll.clone());
+        self
+    }
+
+    /// Sets the accessible name exposed on the menu's trigger container (`Role::Group`).
+    ///
+    /// Blank or whitespace-only strings are ignored so empty accessible names are not emitted.
+    pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.trigger_label = (!label.trim().is_empty()).then_some(label);
+        self
+    }
+
+    /// Overrides the `accessibility_id` (Windows UIA `AutomationId`) exposed on the
+    /// menu's trigger container.
+    ///
+    /// When omitted or blank, defaults to `<id>-trigger` derived from the menu's
+    /// [`ElementId`].
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        let id = id.into();
+        self.trigger_accessibility_id = (!id.trim().is_empty()).then_some(id);
         self
     }
 
@@ -307,6 +331,8 @@ impl RenderOnce for Menu {
                 close_parent: self.close_parent,
                 request,
                 view,
+                trigger_label: self.trigger_label,
+                trigger_accessibility_id: self.trigger_accessibility_id,
             },
             window,
             cx,

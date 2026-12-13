@@ -7,10 +7,11 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material::{
-    ControlSize, Icon, IconButton, IconName, NavigationItem, NavigationItems, TabVariant, Tabs,
-    TabsColors, Text, ThemeScope, ToggleButton, ToggleButtonVariant, Tooltip,
+    ContrastPreference, ControlSize, Icon, IconButton, IconName, IconToggleButton, NavigationItem,
+    NavigationItems, TabVariant, Tabs, TabsColors, Text, ThemeScope, ToggleButton,
+    ToggleButtonVariant, Tooltip, current_contrast,
     foundation::{Surface, color, window_material_theme},
-    theme::{Appearance, ColorRole, CornerShape, Density, Direction, TypeRole},
+    theme::{Appearance, ColorRole, ContrastLevel, CornerShape, Density, Direction, TypeRole},
 };
 
 use super::{Gallery, REPOSITORY_URL};
@@ -51,10 +52,10 @@ impl Gallery {
                     this.navigate(first_of(section), window, cx);
                 });
             });
-        let tabs_width = if f32::from(window.viewport_size().width) >= 920. {
+        let tabs_width = if f32::from(window.viewport_size().width) >= 960. {
             px(324.)
         } else {
-            px(264.)
+            px(216.)
         };
         div().w(tabs_width).flex_none().child(
             ThemeScope::new(
@@ -162,6 +163,7 @@ impl Gallery {
                     .gap_2()
                     .when(rtl, Styled::flex_row_reverse)
                     .child(self.render_theme_toggle(window, cx))
+                    .child(self.render_contrast_toggle(cx))
                     .child(Tooltip::plain(
                         "repository-tooltip",
                         IconButton::new(
@@ -203,6 +205,33 @@ impl Gallery {
             },
         );
         Tooltip::plain("theme-tooltip", button, label)
+    }
+
+    fn render_contrast_toggle(&self, cx: &Context<Self>) -> Tooltip {
+        let high = current_contrast(cx) == ContrastLevel::High;
+        let label = if high {
+            "Switch to standard contrast"
+        } else {
+            "Switch to high contrast"
+        };
+        let owner = cx.weak_entity();
+        let button = IconToggleButton::new(
+            "toggle-contrast",
+            label,
+            Icon::new(IconName::Contrast),
+            high,
+        )
+        .on_change(move |next_high, window, cx| {
+            let pref = if next_high {
+                ContrastPreference::High
+            } else {
+                ContrastPreference::Standard
+            };
+            let _ = owner.update(cx, |this, cx| {
+                this.set_contrast(pref, window, cx);
+            });
+        });
+        Tooltip::plain("contrast-tooltip", button, label)
     }
 
     pub(super) fn render_status_bar(

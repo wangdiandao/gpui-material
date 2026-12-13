@@ -19,7 +19,7 @@ polymorpher = { version = "0.1.4", default-features = false }
 web-time.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows = { workspace = true, features = ["Win32_UI_Input_KeyboardAndMouse"] }
+windows = { workspace = true, features = ["Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [package.metadata.docs.rs]
 all-features = true

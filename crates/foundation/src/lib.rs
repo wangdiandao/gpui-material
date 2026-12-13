@@ -10,10 +10,12 @@ mod theme_scope;
 mod typography;
 
 pub use root::{
-    MaterialRoot, ReduceMotionPreference, appearance_from_window, material_theme,
-    observe_system_appearance, observe_window_system_appearance, project_base_theme,
+    ContrastPreference, MaterialRoot, ReduceMotionPreference, appearance_from_window,
+    contrast_preference, current_contrast, material_theme, observe_system_appearance,
+    observe_window_system_appearance, project_base_theme, set_contrast_preference,
     set_material_theme, set_reduce_motion_preference, set_window_material_theme,
-    sync_system_reduce_motion, system_appearance, window_material_theme,
+    sync_system_contrast, sync_system_reduce_motion, system_appearance, system_contrast,
+    window_material_theme,
 };
 pub use strings::{material_strings, set_material_strings};
 pub use surface::{

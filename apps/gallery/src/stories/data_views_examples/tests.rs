@@ -651,3 +651,213 @@ impl Render for StoryWrapper {
         div().size_full().child(self.0.clone())
     }
 }
+
+struct DesktopTableTestView {
+    scroll: gpui::UniformListScrollHandle,
+    selected_rows: Vec<SharedString>,
+    col_widths: std::collections::HashMap<SharedString, gpui::Pixels>,
+    resized_events: Vec<(SharedString, gpui::Pixels)>,
+    double_clicked: Vec<SharedString>,
+    context_menu_rows: Vec<SharedString>,
+}
+
+impl DesktopTableTestView {
+    fn new() -> Self {
+        let mut col_widths = std::collections::HashMap::new();
+        col_widths.insert("name".into(), px(180.));
+        col_widths.insert("region".into(), px(140.));
+        Self {
+            scroll: gpui::UniformListScrollHandle::new(),
+            selected_rows: vec!["row-0".into()],
+            col_widths,
+            resized_events: Vec::new(),
+            double_clicked: Vec::new(),
+            context_menu_rows: Vec::new(),
+        }
+    }
+}
+
+impl Render for DesktopTableTestView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let sel_view = cx.entity();
+        let resize_view = cx.entity();
+        let dbl_view = cx.entity();
+        let ctx_view = cx.entity();
+        let name_w = self.col_widths.get("name").copied().unwrap_or(px(180.));
+        let region_w = self.col_widths.get("region").copied().unwrap_or(px(140.));
+
+        div().size_full().p_4().child(
+            DataTable::new("desktop-table")
+                .accessible_label("Virtualized services")
+                .max_body_height(px(160.))
+                .row_height(px(40.))
+                .track_scroll(&self.scroll)
+                .resizable_columns(true)
+                .multi_select(true)
+                .selected_rows(self.selected_rows.clone())
+                .columns([
+                    DataTableColumn::new("name", "Service")
+                        .width(name_w)
+                        .min_width(px(100.))
+                        .max_width(px(260.)),
+                    DataTableColumn::new("region", "Region")
+                        .width(region_w)
+                        .min_width(px(80.)),
+                ])
+                .rows((0..30).map(|ix| {
+                    DataTableRow::new(
+                        format!("row-{ix}"),
+                        [format!("Service #{ix}"), format!("region-{}", ix % 4)],
+                    )
+                    .disabled(ix == 1)
+                }))
+                .on_selection_change(move |ids, _, cx| {
+                    sel_view.update(cx, |this, cx| {
+                        this.selected_rows = ids.to_vec();
+                        cx.notify();
+                    });
+                })
+                .on_column_resize(move |col, width, _, cx| {
+                    resize_view.update(cx, |this, cx| {
+                        this.col_widths.insert(col.clone(), width);
+                        this.resized_events.push((col.clone(), width));
+                        cx.notify();
+                    });
+                })
+                .on_row_double_click(move |row_id, _, cx| {
+                    dbl_view.update(cx, |this, cx| {
+                        this.double_clicked.push(row_id.clone());
+                        cx.notify();
+                    });
+                })
+                .on_row_context_menu(move |row_id, _, _, cx| {
+                    ctx_view.update(cx, |this, cx| {
+                        this.context_menu_rows.push(row_id.clone());
+                        cx.notify();
+                    });
+                }),
+        )
+    }
+}
+
+#[gpui::test]
+fn data_table_supports_sticky_virtualized_scrolling_multiselect_column_resize_and_row_hooks(
+    cx: &mut TestAppContext,
+) {
+    use gpui::point;
+
+    let (handle, view) = open_test_window(cx, 720., 480., |_, cx| {
+        cx.new(|_| DesktopTableTestView::new())
+    });
+
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+
+        let table_id = ElementId::from("desktop-table");
+        let header_id = ElementId::from((table_id.clone(), "header"));
+        let body_id = ElementId::from((table_id.clone(), "body"));
+        let select_all_id = ElementId::from((table_id.clone(), "select-all"));
+        let row0_id = ElementId::from((table_id.clone(), "row-row-0"));
+        let row1_id = ElementId::from((table_id.clone(), "row-row-1"));
+        let row2_id = ElementId::from((table_id.clone(), "row-row-2"));
+        let row2_cb_id = ElementId::from((row2_id.clone(), "select"));
+        let resize_name_id = ElementId::from((table_id.clone(), "resize-name"));
+
+        // 1. Sticky header & bounded virtualized body.
+        let header_before = window.find(header_id.clone()).bounds();
+        let body_bounds = window.find(body_id).bounds();
+        assert!(
+            (f32::from(body_bounds.size.height) - 160.0).abs() <= 2.0,
+            "bounded body should respect max_body_height=160px, got {:?}",
+            body_bounds.size.height
+        );
+        assert!(header_before.bottom() <= body_bounds.top() + px(2.));
+        // Virtualization: distant row-28 is not mounted while scrolled to top.
+        assert!(window.try_find((table_id.clone(), "row-row-28")).is_none());
+
+        // Scrolling down keeps the header fixed in place and mounts lower rows.
+        view.read(cx).scroll.scroll_to_item(25, ScrollStrategy::Top);
+        window.render_frame(cx);
+        let header_after = window.find(header_id).bounds();
+        assert_eq!(header_before.origin.y, header_after.origin.y);
+        assert!(window.try_find((table_id.clone(), "row-row-25")).is_some());
+
+        // Scroll back to top for interaction checks.
+        view.read(cx).scroll.scroll_to_item(0, ScrollStrategy::Top);
+        window.render_frame(cx);
+
+        // 2. Multi-select aggregate indeterminate header -> check all -> uncheck all -> toggle row.
+        assert_eq!(
+            window.find(select_all_id.clone()).indeterminate(),
+            Some(true)
+        );
+        window.click(select_all_id.clone(), cx);
+        // 29 enabled rows selected (disabled row-1 excluded).
+        assert_eq!(view.read(cx).selected_rows.len(), 29);
+        assert!(
+            !view
+                .read(cx)
+                .selected_rows
+                .contains(&SharedString::from("row-1"))
+        );
+        assert_eq!(window.find(select_all_id.clone()).checked(), Some(true));
+        assert_eq!(
+            window.find(select_all_id.clone()).indeterminate(),
+            Some(false)
+        );
+
+        // Clicking again deselects all enabled rows.
+        window.click(select_all_id.clone(), cx);
+        assert!(view.read(cx).selected_rows.is_empty());
+        assert_eq!(window.find(select_all_id.clone()).checked(), Some(false));
+        assert_eq!(
+            window.find(select_all_id.clone()).indeterminate(),
+            Some(false)
+        );
+
+        // Clicking row-2 checkbox selects only row-2 and sets header to Indeterminate.
+        window.click(row2_cb_id, cx);
+        assert_eq!(
+            view.read(cx).selected_rows,
+            vec![SharedString::from("row-2")]
+        );
+        assert_eq!(window.find(select_all_id).indeterminate(), Some(true));
+
+        // 3. Interactive column resizing clamps at max_width (260) and min_width (100).
+        let handle_center = window.find(resize_name_id.clone()).bounds().center();
+        window.drag(
+            handle_center,
+            point(handle_center.x + px(200.), handle_center.y),
+            cx,
+        );
+        assert_eq!(
+            view.read(cx).col_widths.get("name").copied(),
+            Some(px(260.))
+        );
+        let handle_center = window.find(resize_name_id).bounds().center();
+        window.drag(
+            handle_center,
+            point(handle_center.x - px(400.), handle_center.y),
+            cx,
+        );
+        assert_eq!(
+            view.read(cx).col_widths.get("name").copied(),
+            Some(px(100.))
+        );
+
+        // 4. Double-click & right-click context menu hooks work on enabled rows and skip disabled.
+        window.double_click(row0_id.clone(), cx);
+        assert_eq!(
+            view.read(cx).double_clicked,
+            vec![SharedString::from("row-0")]
+        );
+        window.right_click(row0_id, cx);
+        window.right_click(row1_id, cx);
+        assert_eq!(
+            view.read(cx).context_menu_rows,
+            vec![SharedString::from("row-0")]
+        );
+    })
+    .unwrap();
+}

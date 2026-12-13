@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AppContext as _, Context, Entity, IntoElement, ParentElement, Render, ScrollStrategy,
-    SharedString, Size, Styled, Window, div, px, size,
+    SharedString, Size, Styled, UniformListScrollHandle, Window, div, px, size,
 };
 use gpui_material::{
     Badge, Button, ButtonVariant, Icon, IconName, Text,
@@ -114,6 +114,10 @@ pub(crate) struct DataViewsExamples {
     sort_column: SharedString,
     sort_direction: SortDirection,
     selected_row: Option<SharedString>,
+    selected_rows: Vec<SharedString>,
+    column_widths: std::collections::HashMap<SharedString, gpui::Pixels>,
+    table_status: SharedString,
+    table_scroll: UniformListScrollHandle,
     tree: Entity<TreeState>,
     tree_status: SharedString,
     vlist_scroll: VirtualListScrollHandle,
@@ -135,10 +139,17 @@ impl DataViewsExamples {
                 .map(|ix| size(if ix % 3 == 0 { px(160.) } else { px(124.) }, px(64.)))
                 .collect(),
         );
+        let mut column_widths = std::collections::HashMap::new();
+        column_widths.insert("latency".into(), px(120.));
+        column_widths.insert("status".into(), px(132.));
         Self {
             sort_column: "name".into(),
             sort_direction: SortDirection::Ascending,
             selected_row: Some("api".into()),
+            selected_rows: vec!["api".into(), "billing".into()],
+            column_widths,
+            table_status: "2 services checked · drag column edges to resize".into(),
+            table_scroll: UniformListScrollHandle::new(),
             tree,
             tree_status: "Select or expand a node".into(),
             vlist_scroll: VirtualListScrollHandle::new(),
@@ -176,32 +187,57 @@ impl Render for DataViewsExamples {
         let view = cx.entity();
         let sort_view = view.clone();
         let select_view = view.clone();
+        let multi_view = view.clone();
+        let resize_view = view.clone();
+        let dbl_view = view.clone();
         let services = self.sorted_services();
 
         let col_dir = |id: &str| (self.sort_column.as_ref() == id).then_some(self.sort_direction);
+        let col_w = |id: &str| self.column_widths.get(id).copied();
 
         let table = DataTable::new("services-table")
             .accessible_label("Cluster services")
-            .caption(
-                "Click column headers to sort; use Up/Down/Enter/Space to navigate enabled rows.",
-            )
+            .caption(self.table_status.clone())
             .striped(true)
+            .max_body_height(px(236.))
+            .track_scroll(&self.table_scroll)
+            .resizable_columns(true)
+            .multi_select(true)
+            .selected_rows(self.selected_rows.clone())
             .columns([
-                DataTableColumn::new("name", "Service")
-                    .weight(2.0)
-                    .sortable(true)
-                    .sort_direction(col_dir("name")),
-                DataTableColumn::new("region", "Region")
-                    .weight(1.3)
-                    .sortable(true)
-                    .sort_direction(col_dir("region")),
+                {
+                    let col = DataTableColumn::new("name", "Service")
+                        .min_width(px(140.))
+                        .weight(2.0)
+                        .sortable(true)
+                        .sort_direction(col_dir("name"));
+                    if let Some(w) = col_w("name") {
+                        col.width(w)
+                    } else {
+                        col
+                    }
+                },
+                {
+                    let col = DataTableColumn::new("region", "Region")
+                        .min_width(px(110.))
+                        .weight(1.3)
+                        .sortable(true)
+                        .sort_direction(col_dir("region"));
+                    if let Some(w) = col_w("region") {
+                        col.width(w)
+                    } else {
+                        col
+                    }
+                },
                 DataTableColumn::new("latency", "p95 Latency")
-                    .width(px(120.))
+                    .width(col_w("latency").unwrap_or(px(120.)))
+                    .min_width(px(96.))
                     .alignment(ColumnAlignment::End)
                     .sortable(true)
                     .sort_direction(col_dir("latency")),
                 DataTableColumn::new("status", "Status")
-                    .width(px(132.))
+                    .width(col_w("status").unwrap_or(px(132.)))
+                    .min_width(px(104.))
                     .alignment(ColumnAlignment::Center)
                     .sortable(true)
                     .sort_direction(col_dir("status")),
@@ -231,6 +267,31 @@ impl Render for DataViewsExamples {
             .on_row_select(move |row_id, _, cx| {
                 select_view.update(cx, |this, cx| {
                     this.selected_row = Some(row_id.clone());
+                    cx.notify();
+                });
+            })
+            .on_selection_change(move |ids, _, cx| {
+                multi_view.update(cx, |this, cx| {
+                    this.selected_rows = ids.to_vec();
+                    this.table_status = format!(
+                        "{} service(s) checked · drag column edges to resize",
+                        ids.len()
+                    )
+                    .into();
+                    cx.notify();
+                });
+            })
+            .on_column_resize(move |col, width, _, cx| {
+                resize_view.update(cx, |this, cx| {
+                    this.column_widths.insert(col.clone(), width);
+                    this.table_status =
+                        format!("Resized `{col}` to {:.0} px", f32::from(width)).into();
+                    cx.notify();
+                });
+            })
+            .on_row_double_click(move |row_id, _, cx| {
+                dbl_view.update(cx, |this, cx| {
+                    this.table_status = format!("Opened details for `{row_id}`").into();
                     cx.notify();
                 });
             });
@@ -387,7 +448,7 @@ impl Render for DataViewsExamples {
         stack()
             .child(
                 section("Data table")
-                    .description("Typed Material 3 columns with sorting indicators, density-aware heights, row selection, disabled rows, and roving keyboard focus.")
+                    .description("Typed Material 3 columns with sticky virtualized scrolling, draggable column resize handles, multi-select aggregate checkboxes, sorting indicators, density-aware heights, and roving keyboard focus.")
                     .child(table),
             )
             .child(

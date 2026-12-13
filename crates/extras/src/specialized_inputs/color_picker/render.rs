@@ -1,16 +1,16 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, Anchor, App, AppContext, Axis, Context, ElementId, Empty, Entity,
-    EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, accesskit::Toggled, div, prelude::FluentBuilder, px,
+    AccessibleAction, Anchor, AnyElement, App, Axis, ElementId, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, accesskit::Toggled, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_base::{
-    ColorPicker as BaseColorPicker, ColorPickerEvent as BaseColorPickerEvent,
-    ColorPickerState as BaseColorPickerState, Popover, TestSupportExt,
+    ColorPicker as BaseColorPicker, ColorPickerState as BaseColorPickerState, Popover,
+    TestSupportExt,
 };
-use gpui_material_components::{Icon, IconName, Slider, Text, TextField};
+use gpui_material_components::{Icon, IconButton, IconName, Slider, Text, TextField};
 use gpui_material_foundation::{
     FocusRingPlacement, Surface, SurfaceBorder, ThemeScope, color,
     control_feedback::{focus_ring_overlay, keyed_focus},
@@ -18,420 +18,17 @@ use gpui_material_foundation::{
     move_roving_focus, suppress_ancestor_tooltips,
 };
 use gpui_material_theme::{
-    Argb, ColorRole, CornerRole, DISABLED_CONTENT_OPACITY, DISABLED_FILLED_CONTAINER_OPACITY,
-    Density, Direction, Elevation, TypeRole,
+    ColorRole, CornerRole, DISABLED_CONTENT_OPACITY, DISABLED_FILLED_CONTAINER_OPACITY, Density,
+    Direction, Elevation, TypeRole,
 };
 
-/// Converts a GPUI [`Hsla`] color into a packed Material [`Argb`] value.
-pub fn hsla_to_argb(value: Hsla) -> Argb {
-    gpui_material_foundation::hsla_to_argb(value)
-}
-
-/// Converts a packed Material [`Argb`] value into a GPUI [`Hsla`] color.
-pub fn argb_to_hsla(argb: Argb) -> Hsla {
-    color(argb)
-}
-
-/// Formats an [`Argb`] as `#RRGGBB`, or `#RRGGBBAA` when `include_alpha` is `true`
-/// and the color is translucent.
-pub fn format_hex_argb(argb: Argb, include_alpha: bool) -> SharedString {
-    argb.format_hex_with_alpha(include_alpha).into()
-}
-
-/// Parses `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` (with or without leading `#`)
-/// into a packed [`Argb`].
-pub fn parse_hex_argb(input: &str) -> Option<Argb> {
-    Argb::parse_hex(input)
-}
-
-/// Events emitted by [`ColorPickerState`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ColorPickerEvent {
-    /// The committed color changed.
-    Change(Option<Hsla>),
-}
-
-impl ColorPickerEvent {
-    /// Returns the committed color as [`Hsla`].
-    pub fn hsla(&self) -> Option<Hsla> {
-        match *self {
-            Self::Change(color) => color,
-        }
-    }
-
-    /// Returns the committed color as a Material [`Argb`], ready for `MaterialTheme::from_seed`.
-    pub fn argb(&self) -> Option<Argb> {
-        self.hsla().map(hsla_to_argb)
-    }
-}
-
-/// A named preset swatch displayed in [`ColorPicker`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ColorPickerPreset {
-    /// Accessible name for this swatch.
-    pub label: SharedString,
-    /// Packed sRGB swatch color.
-    pub color: Argb,
-}
-
-impl ColorPickerPreset {
-    /// Creates a named preset swatch.
-    pub fn new(label: impl Into<SharedString>, color: Argb) -> Self {
-        Self {
-            label: label.into(),
-            color,
-        }
-    }
-
-    /// Returns a curated Material 3 palette of seed-friendly color presets.
-    pub fn default_presets() -> Vec<Self> {
-        vec![
-            Self::new("Baseline purple", Argb::from_rgb(0x67, 0x50, 0xA4)),
-            Self::new("Indigo", Argb::from_rgb(0x3F, 0x51, 0xB5)),
-            Self::new("Ocean blue", Argb::from_rgb(0x00, 0x61, 0xA4)),
-            Self::new("Teal", Argb::from_rgb(0x00, 0x6A, 0x6A)),
-            Self::new("Forest green", Argb::from_rgb(0x38, 0x6A, 0x20)),
-            Self::new("Lime", Argb::from_rgb(0x61, 0x62, 0x00)),
-            Self::new("Amber", Argb::from_rgb(0x82, 0x55, 0x00)),
-            Self::new("Tangerine", Argb::from_rgb(0x9C, 0x41, 0x16)),
-            Self::new("Crimson", Argb::from_rgb(0xB3, 0x26, 0x1E)),
-            Self::new("Rose", Argb::from_rgb(0x98, 0x40, 0x61)),
-            Self::new("Plum", Argb::from_rgb(0x7D, 0x52, 0x60)),
-            Self::new("Slate", Argb::from_rgb(0x52, 0x60, 0x70)),
-        ]
-    }
-}
-
-/// Per-instance color overrides for [`ColorPicker`]. Omitted fields resolve from the window theme.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct ColorPickerColors {
-    /// Panel or trigger container background color.
-    pub container: Option<Hsla>,
-    /// Container border color.
-    pub border: Option<Hsla>,
-    /// Primary label color.
-    pub label: Option<Hsla>,
-    /// Supporting caption color.
-    pub supporting: Option<Hsla>,
-    /// Selection ring color around the active preset swatch.
-    pub selected_ring: Option<Hsla>,
-}
-
-/// Retained state for a Material 3 [`ColorPicker`].
-///
-/// Keeps swatches, HSLA sliders, the hex text field, transient hover previews, and the
-/// popover open state synchronized. Use [`Self::argb`] to feed the committed color directly
-/// into `MaterialTheme::from_seed(...)` when `dynamic-color` is enabled.
-pub struct ColorPickerState {
-    base: Entity<BaseColorPickerState>,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl ColorPickerState {
-    /// Creates an empty, closed color picker state.
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let base = cx.new(|cx| BaseColorPickerState::new(window, cx));
-        let subscriptions = vec![
-            cx.observe(&base, |_, _, cx| cx.notify()),
-            cx.subscribe_in(
-                &base,
-                window,
-                |_, _, event: &BaseColorPickerEvent, _, cx| match *event {
-                    BaseColorPickerEvent::Change(color) => {
-                        cx.emit(ColorPickerEvent::Change(color));
-                        cx.notify();
-                    }
-                },
-            ),
-        ];
-        Self {
-            base,
-            _subscriptions: subscriptions,
-        }
-    }
-
-    /// Sets the initial color from an [`Argb`] during state construction.
-    pub fn default_argb(self, argb: Argb, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        self.default_color(argb_to_hsla(argb), window, cx)
-    }
-
-    /// Sets the initial color from an [`Hsla`] during state construction.
-    pub fn default_color(self, value: Hsla, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        self.base
-            .update(cx, |base, cx| base.set_value(value, window, cx));
-        self
-    }
-
-    /// Returns the committed color as [`Hsla`].
-    pub fn value(&self, cx: &App) -> Option<Hsla> {
-        self.base.read(cx).value()
-    }
-
-    /// Returns the committed color as a Material [`Argb`].
-    pub fn argb(&self, cx: &App) -> Option<Argb> {
-        self.value(cx).map(hsla_to_argb)
-    }
-
-    /// Returns the transient hovered or typed preview color as [`Hsla`].
-    pub fn preview(&self, cx: &App) -> Option<Hsla> {
-        self.base.read(cx).preview()
-    }
-
-    /// Returns the transient preview color as [`Argb`].
-    pub fn preview_argb(&self, cx: &App) -> Option<Argb> {
-        self.preview(cx).map(hsla_to_argb)
-    }
-
-    /// Returns the preview color, falling back to the committed color.
-    pub fn displayed_color(&self, cx: &App) -> Option<Hsla> {
-        self.base.read(cx).displayed_color()
-    }
-
-    /// Returns the displayed color as [`Argb`].
-    pub fn displayed_argb(&self, cx: &App) -> Option<Argb> {
-        self.displayed_color(cx).map(hsla_to_argb)
-    }
-
-    /// Returns the formatted hex string (`#RRGGBB` or `#RRGGBBAA`) of the displayed color,
-    /// or an empty string if no color is set.
-    pub fn hex(&self, cx: &App) -> SharedString {
-        self.displayed_argb(cx)
-            .map(|argb| format_hex_argb(argb, true))
-            .unwrap_or_default()
-    }
-
-    /// Replaces the committed color without emitting [`ColorPickerEvent::Change`].
-    pub fn set_color(&mut self, value: Hsla, window: &mut Window, cx: &mut Context<Self>) {
-        self.base
-            .update(cx, |base, cx| base.set_value(value, window, cx));
-        cx.notify();
-    }
-
-    /// Replaces the committed color from an [`Argb`] without emitting [`ColorPickerEvent::Change`].
-    pub fn set_argb(&mut self, argb: Argb, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_color(argb_to_hsla(argb), window, cx);
-    }
-
-    /// Commits a color, closes the popover if open, and emits [`ColorPickerEvent::Change`].
-    pub fn select_color(&mut self, value: Hsla, window: &mut Window, cx: &mut Context<Self>) {
-        self.base
-            .update(cx, |base, cx| base.select_color(value, window, cx));
-        cx.notify();
-    }
-
-    /// Commits an [`Argb`] color, closes the popover if open, and emits [`ColorPickerEvent::Change`].
-    pub fn select_argb(&mut self, argb: Argb, window: &mut Window, cx: &mut Context<Self>) {
-        self.select_color(argb_to_hsla(argb), window, cx);
-    }
-
-    /// Clears the committed color without emitting [`ColorPickerEvent::Change`].
-    pub fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.base
-            .update(cx, |base, cx| base.clear_value(window, cx));
-        cx.notify();
-    }
-
-    /// Returns whether the popover panel is currently open.
-    pub fn is_open(&self, cx: &App) -> bool {
-        self.base.read(cx).is_open()
-    }
-
-    /// Sets whether the popover panel is open.
-    pub fn set_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        self.base.update(cx, |base, cx| base.set_open(open, cx));
-        cx.notify();
-    }
-
-    /// Toggles the popover panel open state.
-    pub fn toggle_open(&mut self, cx: &mut Context<Self>) {
-        self.base.update(cx, |base, cx| base.toggle_open(cx));
-        cx.notify();
-    }
-
-    /// Focuses the picker trigger.
-    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.focus_handle(cx).focus(window, cx);
-    }
-}
-
-impl Focusable for ColorPickerState {
-    fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.base.read(cx).focus_handle(cx)
-    }
-}
-
-impl EventEmitter<ColorPickerEvent> for ColorPickerState {}
-
-impl Render for ColorPickerState {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        Empty
-    }
-}
-
-type ColorChangeCallback = Rc<dyn Fn(Option<Hsla>, &mut Window, &mut App)>;
-type ArgbChangeCallback = Rc<dyn Fn(Option<Argb>, &mut Window, &mut App)>;
-
-/// Per-instance label overrides for [`ColorPicker`]. Omitted fields fall back to
-/// [`gpui_material_theme::MaterialStrings`].
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ColorPickerLabels {
-    /// Placeholder hex readout when no color is selected (defaults to `MaterialStrings::no_color`).
-    pub no_color: Option<SharedString>,
-    /// Trigger prompt shown when no color is selected (defaults to `MaterialStrings::select_color`).
-    pub select_color: Option<SharedString>,
-    /// Accessible label for the preset swatch group (defaults to `MaterialStrings::color_presets`).
-    pub color_presets: Option<SharedString>,
-    /// Label for the hue slider (defaults to `MaterialStrings::hue`).
-    pub hue: Option<SharedString>,
-    /// Label for the saturation slider (defaults to `MaterialStrings::saturation`).
-    pub saturation: Option<SharedString>,
-    /// Label for the lightness slider (defaults to `MaterialStrings::lightness`).
-    pub lightness: Option<SharedString>,
-    /// Label for the alpha slider (defaults to `MaterialStrings::alpha`).
-    pub alpha: Option<SharedString>,
-    /// Label for the hex text field (defaults to `MaterialStrings::hex`).
-    pub hex: Option<SharedString>,
-}
-
-/// Material 3 color picker with swatch presets, HSLA sliders, live hex preview/editor,
-/// and seamless [`Argb`] / [`Hsla`] conversion.
-#[derive(IntoElement)]
-pub struct ColorPicker {
-    id: ElementId,
-    label: SharedString,
-    state: Entity<ColorPickerState>,
-    inline: bool,
-    presets: Vec<ColorPickerPreset>,
-    show_presets: bool,
-    show_sliders: bool,
-    show_alpha: bool,
-    show_hex_input: bool,
-    disabled: bool,
-    supporting: Option<SharedString>,
-    colors: ColorPickerColors,
-    labels: ColorPickerLabels,
-    on_change: Option<ColorChangeCallback>,
-    on_argb_change: Option<ArgbChangeCallback>,
-}
-
-impl ColorPicker {
-    /// Creates a Material 3 color picker trigger that opens a dismissible popover panel.
-    pub fn new(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        state: &Entity<ColorPickerState>,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            state: state.clone(),
-            inline: false,
-            presets: ColorPickerPreset::default_presets(),
-            show_presets: true,
-            show_sliders: true,
-            show_alpha: false,
-            show_hex_input: true,
-            disabled: false,
-            supporting: None,
-            colors: ColorPickerColors::default(),
-            labels: ColorPickerLabels::default(),
-            on_change: None,
-            on_argb_change: None,
-        }
-    }
-
-    /// Creates an always-visible inline Material 3 color picker panel.
-    pub fn inline(
-        id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
-        state: &Entity<ColorPickerState>,
-    ) -> Self {
-        let mut picker = Self::new(id, label, state);
-        picker.inline = true;
-        picker
-    }
-
-    /// Replaces the preset swatch palette with custom named presets.
-    pub fn presets(mut self, presets: impl IntoIterator<Item = ColorPickerPreset>) -> Self {
-        self.presets = presets.into_iter().collect();
-        self
-    }
-
-    /// Replaces the preset swatch palette with [`Argb`] colors labeled by their hex code.
-    pub fn swatches(mut self, swatches: impl IntoIterator<Item = Argb>) -> Self {
-        self.presets = swatches
-            .into_iter()
-            .map(|argb| ColorPickerPreset::new(format_hex_argb(argb, true), argb))
-            .collect();
-        self
-    }
-
-    /// Controls whether preset swatches are shown (defaults to `true`).
-    pub fn show_presets(mut self, show: bool) -> Self {
-        self.show_presets = show;
-        self
-    }
-
-    /// Controls whether Hue, Saturation, and Lightness sliders are shown (defaults to `true`).
-    pub fn show_sliders(mut self, show: bool) -> Self {
-        self.show_sliders = show;
-        self
-    }
-
-    /// Controls whether the Alpha channel slider is shown (defaults to `false`).
-    pub fn show_alpha(mut self, show: bool) -> Self {
-        self.show_alpha = show;
-        self
-    }
-
-    /// Controls whether the editable `#RRGGBB` hex input field is shown (defaults to `true`).
-    pub fn show_hex_input(mut self, show: bool) -> Self {
-        self.show_hex_input = show;
-        self
-    }
-
-    /// Disables all picker interaction.
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-
-    /// Displays supporting text beneath the trigger or panel.
-    pub fn supporting_text(mut self, text: impl Into<SharedString>) -> Self {
-        self.supporting = Some(text.into());
-        self
-    }
-
-    /// Supplies per-instance color overrides.
-    pub fn colors(mut self, colors: ColorPickerColors) -> Self {
-        self.colors = colors;
-        self
-    }
-
-    /// Overrides built-in UI and accessibility labels for this color picker instance.
-    pub fn labels(mut self, labels: ColorPickerLabels) -> Self {
-        self.labels = labels;
-        self
-    }
-
-    /// Invoked when a preset swatch or color commitment updates the color as [`Hsla`].
-    pub fn on_change(
-        mut self,
-        handler: impl Fn(Option<Hsla>, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_change = Some(Rc::new(handler));
-        self
-    }
-
-    /// Invoked when a preset swatch or color commitment updates the color as [`Argb`].
-    pub fn on_argb_change(
-        mut self,
-        handler: impl Fn(Option<Argb>, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_argb_change = Some(Rc::new(handler));
-        self
-    }
-}
+use super::{
+    palette::{ColorAreaConfig, ColorPickerPreset, contrasting_ink, render_color_area},
+    state::{
+        ArgbChangeCallback, ClearCallback, ColorChangeCallback, ColorPicker, ColorPickerColors,
+        ColorPickerLabels, ColorPickerState, argb_to_hsla, format_hex_argb, hsla_to_argb,
+    },
+};
 
 #[derive(Clone)]
 struct PanelConfig {
@@ -441,18 +38,21 @@ struct PanelConfig {
     base: Entity<BaseColorPickerState>,
     presets: Vec<ColorPickerPreset>,
     show_presets: bool,
+    show_color_area: bool,
     show_sliders: bool,
     show_alpha: bool,
     show_hex_input: bool,
+    clearable: bool,
     disabled: bool,
     colors: ColorPickerColors,
     labels: ColorPickerLabels,
     inline: bool,
     on_change: Option<ColorChangeCallback>,
     on_argb_change: Option<ArgbChangeCallback>,
+    on_clear: Option<ClearCallback>,
 }
 
-fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui::AnyElement {
+fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> AnyElement {
     let theme = current_material_theme_rc(window, cx);
     let direction = theme.layout.direction;
     let rtl = direction == Direction::Rtl;
@@ -550,7 +150,33 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
         .flex_col()
         .gap_3();
 
-    // Header row: live color preview chip + label + live hex readout
+    let clear_button = config.clearable.then(|| {
+        let clear_base = config.base.clone();
+        let on_clear = config.on_clear.clone();
+        let on_change = config.on_change.clone();
+        let on_argb_change = config.on_argb_change.clone();
+        let can_clear = !config.disabled && committed_argb.is_some();
+        IconButton::new(
+            (config.id.clone(), "clear"),
+            "Clear color",
+            Icon::new(IconName::Close).size(px(18.)),
+        )
+        .disabled(!can_clear)
+        .on_activate(move |window, cx| {
+            clear_base.update(cx, |state, cx| state.clear_value(window, cx));
+            if let Some(cb) = &on_clear {
+                cb(window, cx);
+            }
+            if let Some(cb) = &on_change {
+                cb(None, window, cx);
+            }
+            if let Some(cb) = &on_argb_change {
+                cb(None, window, cx);
+            }
+        })
+    });
+
+    // Header row: live color preview chip + label + live hex readout + optional clear button
     let header = div()
         .w_full()
         .flex()
@@ -603,7 +229,8 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
                                 }),
                         ),
                 ),
-        );
+        )
+        .children(clear_button);
     panel = panel.child(header);
 
     // Swatch presets grid
@@ -810,6 +437,30 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
         panel = panel.child(grid);
     }
 
+    // Interactive 2D Saturation × Brightness (HSV) color area canvas above the channel sliders
+    if config.show_color_area {
+        let slider_hue = sliders.hue().read(cx).value().start().clamp(0.0, 1.0);
+        let slider_alpha = sliders.alpha().read(cx).value().start().clamp(0.0, 1.0);
+        panel = panel.child(render_color_area(
+            ColorAreaConfig {
+                id: &config.id,
+                label: &config.label,
+                base: &config.base,
+                displayed,
+                slider_hue,
+                slider_alpha,
+                direction,
+                outline_variant,
+                focus_ring_color,
+                disabled: config.disabled,
+                on_change: config.on_change.clone(),
+                on_argb_change: config.on_argb_change.clone(),
+            },
+            window,
+            cx,
+        ));
+    }
+
     // HSLA Sliders
     if config.show_sliders {
         let mut slider_rows = div().w_full().flex().flex_col().gap_2();
@@ -928,6 +579,10 @@ impl RenderOnce for ColorPicker {
                 ThemeScope::bind_arg(move |argb, window, cx| cb(argb, window, cx), window, cx);
             Rc::new(bound) as ArgbChangeCallback
         });
+        let on_clear: Option<ClearCallback> = self.on_clear.map(|cb| {
+            let bound = ThemeScope::bind_action(move |window, cx| cb(window, cx), window, cx);
+            Rc::new(bound) as ClearCallback
+        });
 
         let panel_config = PanelConfig {
             id: self.id.clone(),
@@ -936,15 +591,18 @@ impl RenderOnce for ColorPicker {
             base: base.clone(),
             presets: self.presets,
             show_presets: self.show_presets,
+            show_color_area: self.show_color_area,
             show_sliders: self.show_sliders,
             show_alpha: self.show_alpha,
             show_hex_input: self.show_hex_input,
+            clearable: self.clearable,
             disabled: self.disabled,
             colors: self.colors,
             labels: self.labels,
             inline: self.inline,
             on_change,
             on_argb_change,
+            on_clear,
         };
 
         let content = if self.inline {
@@ -1146,63 +804,5 @@ impl RenderOnce for ColorPicker {
                     },
                 ))
             })
-    }
-}
-
-fn contrasting_ink(argb: Argb) -> Hsla {
-    let [_, r, g, b] = argb.channels();
-    let linear = |c: u8| {
-        let s = f32::from(c) / 255.0;
-        if s <= 0.04045 {
-            s / 12.92
-        } else {
-            ((s + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-    if luminance > 0.42 {
-        gpui::black()
-    } else {
-        gpui::white()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn argb_hsla_and_hex_round_trip() {
-        let samples = [
-            Argb::from_rgb(0x67, 0x50, 0xA4),
-            Argb::from_rgb(0x00, 0x00, 0x00),
-            Argb::from_rgb(0xFF, 0xFF, 0xFF),
-            Argb::from_rgb(0x00, 0x6A, 0x6A),
-            Argb::from_rgba(0xB3, 0x26, 0x1E, 0x80),
-        ];
-        for sample in samples {
-            let hsla = argb_to_hsla(sample);
-            assert_eq!(hsla_to_argb(hsla), sample);
-            let hex = format_hex_argb(sample, true);
-            assert_eq!(parse_hex_argb(hex.as_ref()), Some(sample));
-        }
-
-        assert_eq!(
-            parse_hex_argb("#fff"),
-            Some(Argb::from_rgb(0xFF, 0xFF, 0xFF))
-        );
-        assert_eq!(
-            parse_hex_argb("6750a4"),
-            Some(Argb::from_rgb(0x67, 0x50, 0xA4))
-        );
-        assert_eq!(parse_hex_argb("#12345"), None);
-        assert_eq!(parse_hex_argb("#GGGGGG"), None);
-    }
-
-    #[test]
-    fn default_presets_are_non_empty_and_unique() {
-        let presets = ColorPickerPreset::default_presets();
-        assert!(presets.len() >= 8);
-        assert_eq!(presets[0].color, Argb::from_rgb(0x67, 0x50, 0xA4));
     }
 }

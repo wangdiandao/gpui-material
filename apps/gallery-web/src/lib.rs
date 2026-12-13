@@ -10,10 +10,10 @@ use gpui::{
 };
 use gpui_base::Root;
 use gpui_material::{
-    DisplayScrollbar, ReduceMotionPreference, Surface,
+    ContrastPreference, DisplayScrollbar, ReduceMotionPreference, Surface, current_contrast,
     foundation::set_material_theme,
-    set_reduce_motion_preference,
-    theme::{Appearance, ColorRole, FontFamilies, MaterialTheme, Typography},
+    material_theme, set_contrast_preference, set_reduce_motion_preference,
+    theme::{Appearance, ColorRole, ColorScheme, FontFamilies, MaterialTheme, Typography},
 };
 use gpui_material_story::{Story, init_gallery};
 use gpui_web::{CanvasFontFallback, WebBackendPreference, WebPlatform};
@@ -68,6 +68,24 @@ pub fn set_reduce_motion(reduced: bool) {
     });
 }
 
+#[wasm_bindgen]
+pub fn set_contrast(high: bool) {
+    let preference = if high {
+        ContrastPreference::High
+    } else {
+        ContrastPreference::Standard
+    };
+    APPLICATION.with(|slot| {
+        if let Some(application) = slot.borrow().as_ref() {
+            application.update(|cx| {
+                set_contrast_preference(preference, cx);
+                let dark = material_theme(cx).colors.appearance() == Appearance::Dark;
+                apply_theme(dark, cx);
+            });
+        }
+    });
+}
+
 fn web_typography() -> Typography {
     let families = FontFamilies::default().with_primary("IBM Plex Sans");
     let mut typography = Typography::default();
@@ -82,8 +100,11 @@ fn apply_theme(dark: bool, cx: &mut App) {
     } else {
         Appearance::Light
     };
+    let colors = ColorScheme::baseline_with_contrast(appearance, current_contrast(cx));
     set_material_theme(
-        MaterialTheme::baseline(appearance).typography(web_typography()),
+        MaterialTheme::baseline(appearance)
+            .colors(colors)
+            .typography(web_typography()),
         cx,
     );
 }

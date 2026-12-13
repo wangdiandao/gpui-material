@@ -21,9 +21,10 @@ pub use base_projection::project_base_theme;
 pub(crate) use base_projection::project_base_theme_with_motion;
 use base_projection::{material_scrollbar_motion, project_base_colors, project_base_metrics};
 pub use system_sync::{
-    ReduceMotionPreference, appearance_from_window, observe_system_appearance,
-    observe_window_system_appearance, set_reduce_motion_preference, sync_system_reduce_motion,
-    system_appearance,
+    ContrastPreference, ReduceMotionPreference, appearance_from_window, contrast_preference,
+    current_contrast, observe_system_appearance, observe_window_system_appearance,
+    set_contrast_preference, set_reduce_motion_preference, sync_system_contrast,
+    sync_system_reduce_motion, system_appearance, system_contrast,
 };
 use transition::PaletteTransition;
 
@@ -64,6 +65,7 @@ impl MaterialRoot {
         }
         refresh_installed_fonts(cx);
         init_default_strings(cx);
+        let _ = sync_system_contrast(cx);
         apply_material_theme(theme, true, cx);
     }
 

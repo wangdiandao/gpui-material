@@ -4,13 +4,13 @@
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 use gpui::{
-    AnyView, App, AppContext, Application, ApplicationHandle, Axis, Context, InteractiveElement,
+    AnyView, App, AppContext, Application, ApplicationHandle, Context, InteractiveElement,
     IntoElement, ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, Window,
     WindowOptions, div,
 };
 use gpui_base::Root;
 use gpui_material::{
-    ContrastPreference, DisplayScrollbar, ReduceMotionPreference, Surface, current_contrast,
+    ContrastPreference, ReduceMotionPreference, Scrollbar, Surface, current_contrast,
     foundation::set_material_theme,
     material_theme, set_contrast_preference, set_reduce_motion_preference,
     theme::{Appearance, ColorRole, ColorScheme, FontFamilies, MaterialTheme, Typography},
@@ -162,9 +162,8 @@ impl Render for EmbeddedStory {
                     .p_4()
                     .child(self.view.clone()),
             )
-            .child(DisplayScrollbar::new(
+            .child(Scrollbar::vertical(
                 "embedded-story-scrollbar",
-                Axis::Vertical,
                 &self.scroll,
             ))
     }

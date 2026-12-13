@@ -1,10 +1,10 @@
 use gpui::{
-    Axis, Context, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, Role,
+    Context, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
 use gpui_material::{
-    DisplayScrollbar, Text,
+    Scrollbar, Text,
     foundation::{color, window_material_theme},
     theme::{ColorRole, Direction, TypeRole},
 };
@@ -156,9 +156,8 @@ impl Gallery {
                                     .child(content)
                             }),
                     )
-                    .child(DisplayScrollbar::new(
+                    .child(Scrollbar::vertical(
                         "gallery-scrollbar",
-                        Axis::Vertical,
                         &self.content_scroll,
                     )),
             )

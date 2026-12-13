@@ -96,9 +96,10 @@ impl DisplayExamples {
                                     )
                             }))),
                     )
-                    .children((self.story == Some(Story::List)).then(|| {
-                        DisplayScrollbar::new("files-indicator", Axis::Vertical, &self.files_scroll)
-                    })),
+                    .children(
+                        (self.story == Some(Story::List))
+                            .then(|| Scrollbar::vertical("files-indicator", &self.files_scroll)),
+                    ),
             )
     }
 

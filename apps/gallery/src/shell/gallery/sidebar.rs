@@ -4,7 +4,7 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material::{
-    ControlSize, Icon, IconButton, IconName, ListItem, ListItemShapes, Text, TextField,
+    ControlSize, Icon, IconButton, IconName, ListItem, ListItemShapes, Scrollbar, Text, TextField,
     TextFieldVariant,
     foundation::{color, window_material_theme},
     theme::{ColorRole, CornerRole, CornerShape, Direction, TypeRole},
@@ -104,7 +104,7 @@ impl Gallery {
                     .py_4()
                     .when(rtl, Styled::items_end)
                     .when(single_pane, |header| {
-                        header.child(self.render_section_tabs("drawer-section", window, cx))
+                        header.child(self.render_section_tabs("drawer-section", cx))
                     })
                     .child(search),
             )
@@ -137,6 +137,7 @@ impl Gallery {
                             .id("component-catalog")
                             .role(Role::List)
                             .test_support()
+                            .relative()
                             .flex_1()
                             .min_h_0()
                             .w_full()
@@ -250,6 +251,10 @@ impl Gallery {
                                 })
                                 .size_full(),
                             )
+                            .child(Scrollbar::vertical(
+                                "gallery-catalog-scrollbar",
+                                &self.catalog_list,
+                            ))
                             .into_any_element()
                     }),
             )

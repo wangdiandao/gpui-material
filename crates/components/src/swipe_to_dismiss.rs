@@ -9,7 +9,7 @@ use gpui::{
     Styled, Subscription, Window, div,
 };
 use gpui_base::TestSupportExt as _;
-use gpui_material_foundation::current_material_theme;
+use gpui_material_foundation::{EdgeClip, current_material_theme};
 
 use element::SwipeContent;
 use state::{Dismissed, SwipeOptions};
@@ -143,14 +143,15 @@ impl RenderOnce for SwipeToDismiss {
         let mounted = mount.read(cx);
         mounted.callback.replace(self.on_dismiss);
         let focus = mounted.focus.clone();
-        self.state.update(cx, |state, cx| {
+        let swiping = self.state.update(cx, |state, cx| {
             state.configure(self.options, (mount.entity_id(), focus.clone()), window, cx);
             state.sample_motion(&self.id, window, cx);
+            state.position.abs() > f32::EPSILON || state.moving
         });
-        div()
+        let shell = div()
             .id(self.id)
             .test_support()
-            .overflow_hidden()
+            .relative()
             .children(
                 self.background
                     .map(|background| div().absolute().inset_0().child(background)),
@@ -159,6 +160,11 @@ impl RenderOnce for SwipeToDismiss {
                 content: self.content,
                 state: self.state.downgrade(),
                 focus,
-            })
+            });
+        if swiping {
+            EdgeClip::new(shell).left().right().into_any_element()
+        } else {
+            shell.into_any_element()
+        }
     }
 }

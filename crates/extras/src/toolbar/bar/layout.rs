@@ -6,7 +6,7 @@ use gpui::{
     prelude::FluentBuilder, px, quad, size,
 };
 use gpui_base::TestSupportExt;
-use gpui_material_foundation::{animate, elevation_shadows};
+use gpui_material_foundation::{EdgeClip, animate, elevation_shadows};
 use gpui_material_theme::{CornerShape, Direction, LogicalEdges, MotionSpec, non_negative_f32};
 
 use super::focus_handle;
@@ -262,17 +262,15 @@ impl StripGeometry {
             )
             .absolute()
             .inset_0();
-            host = host
-                .when(!self.slide.is_zero(), Styled::overflow_hidden)
-                .child(
-                    frame()
-                        .left(self.slide.x)
-                        .top(self.slide.y)
-                        .child(paint)
-                        .child(strip),
-                );
+            host = host.child(
+                frame()
+                    .left(self.slide.x)
+                    .top(self.slide.y)
+                    .child(paint)
+                    .child(strip),
+            );
         }
-        host.child(
+        let result = host.child(
             canvas(
                 move |bounds, window, _| {
                     if self.footprint.replace(bounds.size) != bounds.size && self.track_footprint {
@@ -283,7 +281,18 @@ impl StripGeometry {
             )
             .absolute()
             .inset_0(),
-        )
-        .into_any_element()
+        );
+        if !self.hidden && !self.slide.is_zero() {
+            EdgeClip::new(result)
+                .edges(
+                    self.slide.y < px(0.),
+                    self.slide.x > px(0.),
+                    self.slide.y > px(0.),
+                    self.slide.x < px(0.),
+                )
+                .into_any_element()
+        } else {
+            result.into_any_element()
+        }
     }
 }

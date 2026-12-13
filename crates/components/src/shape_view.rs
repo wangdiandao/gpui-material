@@ -6,7 +6,7 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
-    LoopClock, Shape, ShapeFit, ShapePolygon, Surface, SurfaceBorder, color,
+    LoopClock, PaintLayers, Shape, ShapeFit, ShapePolygon, Surface, SurfaceBorder, color,
     current_material_theme, is_bounds_visible,
 };
 use gpui_material_theme::{ColorRole, Elevation};
@@ -334,18 +334,50 @@ impl RenderOnce for MaterialShapeView {
         let prepared: Rc<RefCell<Option<Shape>>> = Rc::new(RefCell::new(None));
         let prepaint_shape = prepared.clone();
         let bg_shape = prepared.clone();
+        let mask_shape = prepared.clone();
         let bg_motion = motion.clone();
 
-        let background_layer = canvas(
-            move |bounds, _, _| {
+        let backdrop_mask_layer = clip_backdrop.map(|backdrop| {
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    if !is_bounds_visible(bounds, window) {
+                        return;
+                    }
+                    if let Some(shape) = mask_shape.borrow().as_ref() {
+                        shape.paint_backdrop_mask(bounds, backdrop, window);
+                    }
+                },
+            )
+            .absolute()
+            .inset_0()
+        });
+
+        let body = div()
+            .id(id)
+            .test_support()
+            .relative()
+            .w(self.width)
+            .h(self.height)
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .when(clip_backdrop.is_some(), Styled::overflow_hidden)
+            .when_some(foreground, |el, fg| el.text_color(fg))
+            .children(self.children)
+            .children(backdrop_mask_layer);
+
+        let mut layers = PaintLayers::new(body)
+            .prepaint(move |bounds, _, _| {
                 let scaled = scale_bounds_about_center(bounds, scale);
                 *prepaint_shape.borrow_mut() = if total_radians != 0. {
                     polygon.to_shape_with(scaled, shape_fit, total_radians)
                 } else {
                     Shape::polygon(scaled, &polygon, shape_fit)
                 };
-            },
-            move |bounds, _, window, cx| {
+            })
+            .before(move |bounds, window, cx| {
                 let visible = is_bounds_visible(bounds, window);
                 let now = cx.background_executor().now();
                 bg_motion.update(cx, |state, _| {
@@ -365,50 +397,20 @@ impl RenderOnce for MaterialShapeView {
                     });
                     window.request_animation_frame();
                 }
-            },
-        )
-        .absolute()
-        .inset_0();
+            });
 
-        let needs_fg = clip_backdrop.is_some() || border.is_some();
-        let fg_shape = prepared;
-        let foreground_layer = needs_fg.then(|| {
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window, _| {
-                    if !is_bounds_visible(bounds, window) {
-                        return;
-                    }
-                    if let Some(shape) = fg_shape.borrow().as_ref() {
-                        if let Some(backdrop) = clip_backdrop {
-                            shape.paint_backdrop_mask(bounds, backdrop, window);
-                        }
-                        if let Some(border) = border {
-                            shape.paint_stroke(border.width, border.color, window);
-                        }
-                    }
-                },
-            )
-            .absolute()
-            .inset_0()
-        });
+        if let Some(border) = border {
+            layers = layers.after(move |bounds, window, _| {
+                if !is_bounds_visible(bounds, window) {
+                    return;
+                }
+                if let Some(shape) = prepared.borrow().as_ref() {
+                    shape.paint_stroke(border.width, border.color, window);
+                }
+            });
+        }
 
-        div()
-            .id(id)
-            .test_support()
-            .relative()
-            .w(self.width)
-            .h(self.height)
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .when(clip_backdrop.is_some(), Styled::overflow_hidden)
-            .when_some(foreground, |el, fg| el.text_color(fg))
-            .child(background_layer)
-            .children(self.children)
-            .children(foreground_layer)
-            .into_any_element()
+        layers.into_any_element()
     }
 }
 

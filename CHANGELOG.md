@@ -4,6 +4,13 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Foundation, components, and extras
+
+- Fix drop shadows being clipped into square corner artifacts by outer `overflow_*` containers across `gpui-material-foundation`, `gpui-material-components`, and `gpui-material-extras`:
+  - Move `Menu` (both open and exiting states) and docked `DatePicker` surface backgrounds, corner radii, borders, and drop shadows outside their `overflow_y_scroll()` viewports.
+  - Remove redundant outer `overflow_hidden()` on `BottomAppBar` so its top `Elevation::Level2` shadow renders unobstructed, and add vertical/edge breathing insets on horizontally scrollable elevated `ChipGroup` rows.
+  - Add `EdgeClip` and `PaintLayers` in `gpui-material-foundation` so `SearchBar` scroll-collapse triggers, sliding floating `Toolbar` strips, `SheetMode::Standard` presence transitions, and active `SwipeToDismiss` rows clip only along the hidden slide edge(s) without cutting shadows on open sides, and polygon `Surface` / animated `MaterialShapeView` shadows and borders paint outside `clip_backdrop` `overflow_hidden()` masks.
+
 ### Components and extras
 
 - Add `ButtonGroupWidth` (`Fill` default, `FitContent`) with `ButtonGroup::width(...)` and an optional continuous sliding active capsule indicator (`ButtonGroup::sliding_indicator(bool)`, `ButtonGroup::indicator_style(ButtonGroupIndicatorStyle)`) in `gpui-material-extras` (`expressive-groups`, re-exported at `gpui_material` root), supporting content-fitted sizing inside centered or `flex_1()`-flanked rows with overflow clamping, unified resting tracks for connected opaque variants, RTL mirroring, and reduced-motion snapping.

@@ -248,7 +248,7 @@ impl RenderOnce for BottomAppBar {
             .when_some(self.colors.content, Surface::content_color)
             .w_full()
             .h(visible_height)
-            .overflow_hidden()
+            .when(collapsed_fraction > 0., Styled::overflow_hidden)
             .child(bar_row);
 
         let accessible_label = self.accessible_label.unwrap_or_else(|| {
@@ -264,7 +264,6 @@ impl RenderOnce for BottomAppBar {
             .w_full()
             .h(visible_height)
             .flex_none()
-            .overflow_hidden()
             .child(surface)
             .into_any_element()
     }

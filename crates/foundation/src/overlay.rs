@@ -4,10 +4,10 @@ use std::{
 };
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Div, Element, ElementId, GlobalElementId, Hsla,
+    Anchor, AnyElement, App, Bounds, ContentMask, Div, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, InteractiveElement, IntoElement, LayoutId, Pixels, RenderOnce, Role,
     ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowId,
-    accesskit::Action, div,
+    accesskit::Action, div, point,
 };
 use gpui_base::TestSupportExt as _;
 use gpui_material_theme::Direction;
@@ -135,6 +135,254 @@ pub fn isolated_scroll(id: impl Into<ElementId>, handle: &ScrollHandle) -> State
         .overflow_y_scroll()
         .occlude()
         .track_scroll(handle)
+}
+
+/// Clips a child element along selected edges of its laid-out bounds while
+/// keeping unselected edges open to the inherited content mask so drop shadows
+/// and outer focus rings are not cut into square corners.
+pub struct EdgeClip {
+    child: AnyElement,
+    top: bool,
+    right: bool,
+    bottom: bool,
+    left: bool,
+}
+
+impl EdgeClip {
+    /// Creates an edge clip wrapper with no edges clipped until enabled.
+    pub fn new(child: impl IntoElement) -> Self {
+        Self {
+            child: child.into_any_element(),
+            top: false,
+            right: false,
+            bottom: false,
+            left: false,
+        }
+    }
+
+    /// Clips content extending past the top edge of the child's layout bounds.
+    pub fn top(mut self) -> Self {
+        self.top = true;
+        self
+    }
+
+    /// Clips content extending past the right edge of the child's layout bounds.
+    pub fn right(mut self) -> Self {
+        self.right = true;
+        self
+    }
+
+    /// Clips content extending past the bottom edge of the child's layout bounds.
+    pub fn bottom(mut self) -> Self {
+        self.bottom = true;
+        self
+    }
+
+    /// Clips content extending past the left edge of the child's layout bounds.
+    pub fn left(mut self) -> Self {
+        self.left = true;
+        self
+    }
+
+    /// Configures all four clip edges at once in CSS clock order (`top`, `right`, `bottom`, `left`).
+    pub fn edges(mut self, top: bool, right: bool, bottom: bool, left: bool) -> Self {
+        self.top = top;
+        self.right = right;
+        self.bottom = bottom;
+        self.left = left;
+        self
+    }
+
+    fn resolve_mask(
+        &self,
+        bounds: Bounds<Pixels>,
+        parent: Bounds<Pixels>,
+    ) -> Option<ContentMask<Pixels>> {
+        if !self.top && !self.right && !self.bottom && !self.left {
+            return None;
+        }
+        let left = if self.left {
+            bounds.left()
+        } else {
+            parent.left()
+        };
+        let top = if self.top { bounds.top() } else { parent.top() };
+        let right = if self.right {
+            bounds.right()
+        } else {
+            parent.right()
+        };
+        let bottom = if self.bottom {
+            bounds.bottom()
+        } else {
+            parent.bottom()
+        };
+        Some(ContentMask {
+            bounds: Bounds::from_corners(point(left, top), point(right.max(left), bottom.max(top))),
+        })
+    }
+}
+
+impl Element for EdgeClip {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<ContentMask<Pixels>>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let mask = self.resolve_mask(bounds, window.content_mask().bounds);
+        window.with_content_mask(mask, |window| {
+            self.child.prepaint(window, cx);
+        });
+        mask
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        mask: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        window.with_content_mask(*mask, |window| {
+            self.child.paint(window, cx);
+        });
+    }
+}
+
+type LayerCallback = Box<dyn FnMut(Bounds<Pixels>, &mut Window, &mut App)>;
+
+/// Wraps a child element with optional paint callbacks that run using the
+/// child's laid-out bounds and inherited content mask, outside any
+/// `overflow_hidden` applied on the child itself.
+pub struct PaintLayers {
+    body: AnyElement,
+    prepaint_layer: Option<LayerCallback>,
+    paint_before: Option<LayerCallback>,
+    paint_after: Option<LayerCallback>,
+}
+
+impl PaintLayers {
+    /// Creates a transparent layout wrapper around `body`.
+    pub fn new(body: impl IntoElement) -> Self {
+        Self {
+            body: body.into_any_element(),
+            prepaint_layer: None,
+            paint_before: None,
+            paint_after: None,
+        }
+    }
+
+    /// Runs `callback` during prepaint with `body`'s laid-out bounds before `body` prepaints.
+    pub fn prepaint(
+        mut self,
+        callback: impl FnMut(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.prepaint_layer = Some(Box::new(callback));
+        self
+    }
+
+    /// Runs `callback` during paint before `body` paints (outside `body`'s own clip mask).
+    pub fn before(
+        mut self,
+        callback: impl FnMut(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.paint_before = Some(Box::new(callback));
+        self
+    }
+
+    /// Runs `callback` during paint after `body` paints (outside `body`'s own clip mask).
+    pub fn after(
+        mut self,
+        callback: impl FnMut(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.paint_after = Some(Box::new(callback));
+        self
+    }
+}
+
+impl Element for PaintLayers {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        (self.body.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        if let Some(callback) = &mut self.prepaint_layer {
+            callback(bounds, window, cx);
+        }
+        self.body.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(callback) = &mut self.paint_before {
+            callback(bounds, window, cx);
+        }
+        self.body.paint(window, cx);
+        if let Some(callback) = &mut self.paint_after {
+            callback(bounds, window, cx);
+        }
+    }
 }
 
 type SuppressionKey = (*const App, WindowId);
@@ -581,5 +829,144 @@ mod tests {
         .unwrap();
         assert!(flag.get());
         assert!(TOOLTIP_SUPPRESSION_SCOPES.with_borrow(|scopes| scopes.is_empty()));
+    }
+
+    #[test]
+    fn edge_clip_preserves_unselected_edges_and_clamps_inverted_bounds() {
+        use gpui::{px, size};
+
+        let parent = Bounds::new(point(px(0.), px(0.)), size(px(800.), px(600.)));
+        let child = Bounds::new(point(px(100.), px(200.)), size(px(300.), px(120.)));
+
+        let none = EdgeClip::new(div());
+        assert!(none.resolve_mask(child, parent).is_none());
+
+        let bottom_only = EdgeClip::new(div()).bottom();
+        let mask = bottom_only
+            .resolve_mask(child, parent)
+            .expect("bottom clip should produce a content mask");
+        assert_eq!(mask.bounds.left(), parent.left());
+        assert_eq!(mask.bounds.top(), parent.top());
+        assert_eq!(mask.bounds.right(), parent.right());
+        assert_eq!(mask.bounds.bottom(), child.bottom());
+
+        let horizontal = EdgeClip::new(div()).left().right();
+        let mask = horizontal
+            .resolve_mask(child, parent)
+            .expect("horizontal clip should produce a content mask");
+        assert_eq!(mask.bounds.left(), child.left());
+        assert_eq!(mask.bounds.right(), child.right());
+        assert_eq!(mask.bounds.top(), parent.top());
+        assert_eq!(mask.bounds.bottom(), parent.bottom());
+
+        // Inverted bounds (e.g. a collapsed zero-height clip past parent bottom) must not panic.
+        let collapsed = Bounds::new(point(px(100.), px(650.)), size(px(300.), px(0.)));
+        let top_collapsed = EdgeClip::new(div()).top();
+        let mask = top_collapsed
+            .resolve_mask(collapsed, parent)
+            .expect("collapsed top clip should produce a clamped mask");
+        assert!(mask.bounds.bottom() >= mask.bounds.top());
+        assert!(mask.bounds.right() >= mask.bounds.left());
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn paint_layers_keeps_before_and_after_outside_body_overflow_hidden(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{
+            AppContext, Context, ParentElement, Render, WindowBounds, WindowOptions, canvas, px,
+            size,
+        };
+        use gpui_material_theme::MaterialTheme;
+
+        use crate::test::{TestAppContextExt as _, TestWindowExt as _};
+
+        struct LayerProbe {
+            before_mask: Rc<Cell<Option<Bounds<Pixels>>>>,
+            child_mask: Rc<Cell<Option<Bounds<Pixels>>>>,
+            after_mask: Rc<Cell<Option<Bounds<Pixels>>>>,
+            body_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+        }
+
+        impl Render for LayerProbe {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let before_mask = self.before_mask.clone();
+                let child_mask = self.child_mask.clone();
+                let after_mask = self.after_mask.clone();
+                let body_bounds = self.body_bounds.clone();
+                let body = div().w(px(120.)).h(px(80.)).overflow_hidden().child(
+                    canvas(
+                        |_, _, _| (),
+                        move |_, _, window, _| {
+                            child_mask.set(Some(window.content_mask().bounds));
+                        },
+                    )
+                    .size_full(),
+                );
+                div().size_full().p(px(40.)).child(
+                    PaintLayers::new(body)
+                        .prepaint(move |bounds, _, _| body_bounds.set(Some(bounds)))
+                        .before(move |_, window, _| {
+                            before_mask.set(Some(window.content_mask().bounds));
+                        })
+                        .after(move |_, window, _| {
+                            after_mask.set(Some(window.content_mask().bounds));
+                        }),
+                )
+            }
+        }
+
+        cx.update(|cx| crate::MaterialRoot::init(MaterialTheme::default(), cx));
+        let before_mask = Rc::new(Cell::new(None));
+        let child_mask = Rc::new(Cell::new(None));
+        let after_mask = Rc::new(Cell::new(None));
+        let body_bounds = Rc::new(Cell::new(None));
+        let probe_before = before_mask.clone();
+        let probe_child = child_mask.clone();
+        let probe_after = after_mask.clone();
+        let probe_body = body_bounds.clone();
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(400.), px(300.)),
+                ))),
+                ..Default::default()
+            },
+            move |_, cx| {
+                cx.new(|_| LayerProbe {
+                    before_mask: probe_before,
+                    child_mask: probe_child,
+                    after_mask: probe_after,
+                    body_bounds: probe_body,
+                })
+            },
+        );
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+        })
+        .unwrap();
+
+        let body = body_bounds.get().expect("body bounds recorded");
+        let before = before_mask.get().expect("before mask recorded");
+        let child = child_mask.get().expect("child mask recorded");
+        let after = after_mask.get().expect("after mask recorded");
+
+        assert_eq!(
+            child, body,
+            "child inside overflow_hidden body must be clipped to body bounds"
+        );
+        assert!(
+            before.left() < body.left()
+                && before.top() < body.top()
+                && before.right() > body.right()
+                && before.bottom() > body.bottom(),
+            "before layer (shadow/fill) must stay outside body overflow_hidden (before={before:?}, body={body:?})"
+        );
+        assert_eq!(
+            after, before,
+            "after layer (stroke/focus ring) must also stay outside body overflow_hidden"
+        );
     }
 }

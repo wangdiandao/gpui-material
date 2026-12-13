@@ -154,26 +154,39 @@ pub(super) fn menu_exit(
     let palette = presentation
         .color
         .palette(false, presentation.appearance.container);
-    let surface = div()
-        .id(match depth {
-            0 => ElementId::from((id.clone(), "menu-exit")),
-            1 => ElementId::from((id.clone(), "submenu-exit-1")),
-            2 => ElementId::from((id.clone(), "submenu-exit-2")),
-            3 => ElementId::from((id.clone(), "submenu-exit-3")),
-            _ => ElementId::from((id.clone(), format!("submenu-exit-{depth}"))),
-        })
+    let exit_id = match depth {
+        0 => ElementId::from((id.clone(), "menu-exit")),
+        1 => ElementId::from((id.clone(), "submenu-exit-1")),
+        2 => ElementId::from((id.clone(), "submenu-exit-2")),
+        3 => ElementId::from((id.clone(), "submenu-exit-3")),
+        _ => ElementId::from((id.clone(), format!("submenu-exit-{depth}"))),
+    };
+    let scroll_id = ElementId::from((exit_id.clone(), "scroll"));
+    let surface = paint
+        .surface_shell(presentation.appearance, palette, false)
+        .id(exit_id)
         .test_support()
+        .relative()
         .h(exit.size.height * motion.scale)
         .w(exit.size.width * motion.scale)
         .opacity(motion.alpha)
-        .overflow_y_scroll()
-        .track_scroll(&presentation.scroll)
         .child(
-            paint
-                .surface(presentation.appearance, palette, false)
+            div()
+                .id(scroll_id)
+                .flex_1()
+                .min_h_0()
                 .w_full()
-                .children(presentation.decoration.as_ref().map(|build| build()))
-                .children(exit_rows(items, paint, presentation.color, palette, false)),
+                .overflow_y_scroll()
+                .track_scroll(&presentation.scroll)
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .gap(paint.row_gap(presentation.appearance, false))
+                        .children(presentation.decoration.as_ref().map(|build| build()))
+                        .children(exit_rows(items, paint, presentation.color, palette, false)),
+                ),
         )
         .child(div().absolute().inset_0().occlude());
     Some(

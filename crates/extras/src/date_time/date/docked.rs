@@ -50,6 +50,8 @@ impl DatePicker {
                 window,
                 cx,
             );
+            let max_panel_height = (window.viewport_size().height - px(16.)).max(px(1.));
+            let max_scroll_height = (max_panel_height - px(24.)).max(px(1.));
             let panel = div()
                 .id((self.id.clone(), "docked"))
                 .test_support()
@@ -58,8 +60,6 @@ impl DatePicker {
                 .track_focus(&scope)
                 .tab_group()
                 .occlude()
-                .max_h((window.viewport_size().height - px(16.)).max(px(1.)))
-                .overflow_y_scroll()
                 .on_mouse_down_out(move |event, window, cx| {
                     if bounds
                         .get()
@@ -86,7 +86,15 @@ impl DatePicker {
                         .rounded(px(16.))
                         .shadow_elevation(Elevation::Level3)
                         .p(px(12.))
-                        .child(body),
+                        .child(
+                            div()
+                                .id((self.id.clone(), "docked-scroll"))
+                                .test_support()
+                                .w_full()
+                                .max_h(max_scroll_height)
+                                .overflow_y_scroll()
+                                .child(body),
+                        ),
                 );
             popup = popup.content(ThemeScope::inherit(panel, window, cx));
         }

@@ -330,6 +330,10 @@ impl RenderOnce for ChipGroup {
         let mode = self.selection_mode;
         let variant = self.variant;
         let group_id = self.id.clone();
+        let has_elevated = self
+            .items
+            .iter()
+            .any(|item| item.elevated.unwrap_or(group_elevated));
 
         let chips: Vec<AnyElement> = self
             .items
@@ -442,6 +446,7 @@ impl RenderOnce for ChipGroup {
                 .w_full()
                 .overflow_x_scroll()
                 .track_scroll(&handle)
+                .when(has_elevated, |row| row.pt(px(4.)).pb(px(6.)).px(px(4.)))
                 .gap(self.spacing)
                 .children(chips);
         } else {

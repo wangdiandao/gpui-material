@@ -1,6 +1,7 @@
 //! Cross-platform client-drawn window title bars and controls backed by GPUI.
 
 mod caption;
+mod menu_bar;
 mod platform;
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,7 @@ use gpui_material_foundation::{color, current_material_theme, font_for_style};
 use gpui_material_theme::{ColorRole, Direction, TypeRole, TypographyEmphasis};
 
 pub use caption::{CaptionButtonColors, CaptionButtonLabels, CaptionButtons};
+pub use menu_bar::{MenuBar, MenuBarMenu, MenuBarState};
 pub use platform::{
     ChromePlatform, DEFAULT_LINUX_CAPTION_BUTTON_WIDTH, DEFAULT_MACOS_TRAFFIC_LIGHT_PADDING,
     DEFAULT_TITLE_BAR_HEIGHT, DEFAULT_WINDOWS_CAPTION_BUTTON_WIDTH, title_bar_window_options,

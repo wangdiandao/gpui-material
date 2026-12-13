@@ -148,10 +148,10 @@ pub use loading_indicator::{LoadingIndicator, LoadingIndicatorShape, LoadingIndi
 pub use overlay::{
     BottomSheetState, BottomSheetThresholds, BottomSheetValue, Dialog, DialogAction,
     DialogCloseReason, DialogColors, DialogProperties, DialogState, DialogVariant, Label, Menu,
-    MenuColor, MenuItem, MenuItemStyle, Sheet, SheetClose, SheetColors, SheetEdge, SheetMode,
-    SheetPlacement, Snackbar, SnackbarColors, SnackbarHost, SnackbarId, SnackbarParts,
-    SnackbarResult, Tooltip, TooltipCaret, TooltipColors, TooltipPlacement, TooltipPositioner,
-    TooltipState,
+    MenuColor, MenuItem, MenuItemStyle, Popover, PopoverAction, PopoverState, Sheet, SheetClose,
+    SheetColors, SheetEdge, SheetMode, SheetPlacement, Snackbar, SnackbarColors, SnackbarHost,
+    SnackbarId, SnackbarParts, SnackbarResult, Tooltip, TooltipCaret, TooltipColors,
+    TooltipPlacement, TooltipPositioner, TooltipState,
 };
 #[cfg(feature = "feedback")]
 pub use progress::{

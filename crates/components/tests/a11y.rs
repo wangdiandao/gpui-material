@@ -13,9 +13,9 @@ use gpui_material_components::{
     BottomSheetState, BottomSheetValue, BreadcrumbItem, Breadcrumbs, Button, Card, ChoiceOption,
     ChoiceTile, Dialog, DialogState, DropdownOption, EmptyView, ExposedDropdown,
     ExposedDropdownState, Icon, IconName, List, ListItem, Menu, MenuItem, NavigationDrawer,
-    NavigationDrawerMode, NavigationItem, NavigationItems, PaneDestination, PaneRole, SemanticTone,
-    Sheet, SheetEdge, SheetMode, Snackbar, SnackbarHost, TabVariant, Tabs, Text, TextField,
-    TextFieldState, Tooltip, TooltipState,
+    NavigationDrawerMode, NavigationItem, NavigationItems, PaneDestination, PaneRole, Popover,
+    PopoverState, SemanticTone, Sheet, SheetEdge, SheetMode, Snackbar, SnackbarHost, TabVariant,
+    Tabs, Text, TextField, TextFieldState, Tooltip, TooltipState,
 };
 use gpui_material_foundation::{
     MaterialRoot,
@@ -1600,4 +1600,95 @@ fn dropdown_option_disabled_skips_selection_and_exposes_disabled_state(cx: &mut 
             .cloned()),
         Some(ElementId::from("pro"))
     );
+}
+
+#[gpui::test]
+fn popover_a11y_expand_collapse_and_surface_metadata(cx: &mut TestAppContext) {
+    struct PopoverHost {
+        state: Entity<PopoverState>,
+    }
+
+    impl Render for PopoverHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .child(
+                    Popover::new("info-popover")
+                        .state(&self.state)
+                        .accessible_label("Account details")
+                        .accessibility_id("account-popover-trigger")
+                        .trigger(Button::new("open-account", "Account"))
+                        .content(Text::body_medium("Signed in as Ada")),
+                )
+                .child(
+                    Popover::new("disabled-popover")
+                        .disabled(true)
+                        .accessible_label("Disabled popover")
+                        .trigger(Button::new("disabled-btn", "Locked"))
+                        .content(Text::body_medium("Hidden")),
+                )
+        }
+    }
+
+    let (handle, view) = open_test_window_with_view(cx, true, |_, cx| {
+        let state = cx.new(|_| PopoverState::new());
+        cx.new(|_| PopoverHost { state })
+    });
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    let trigger_id = ElementId::from((ElementId::from("info-popover"), "trigger"));
+    let surface_id = ElementId::from((ElementId::from("info-popover"), "surface"));
+
+    visual.update(|window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+
+        let trigger = window.find(trigger_id.clone());
+        assert_eq!(trigger.role(), Some(Role::Group));
+        assert_eq!(trigger.label(), Some("Account details"));
+        assert_eq!(trigger.expanded(), Some(false));
+
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        let trigger_block = node_block_for_element_id(&tree, &trigger_id);
+        assert!(
+            trigger_block.contains("\"Expand\""),
+            "closed Popover must expose Expand action:\n{trigger_block}"
+        );
+        assert!(
+            !trigger_block.contains("\"Collapse\""),
+            "closed Popover must not expose Collapse action:\n{trigger_block}"
+        );
+    });
+
+    visual.update(|_, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.open(cx));
+    });
+    for _ in 0..2 {
+        visual.update(|window, cx| window.render_frame(cx));
+        visual.run_until_parked();
+    }
+
+    visual.update(|window, _| {
+        assert_eq!(window.find(trigger_id.clone()).expanded(), Some(true));
+        let surface = window.find(surface_id.clone());
+        assert_eq!(surface.role(), Some(Role::Region));
+        assert_eq!(surface.label(), Some("Account details"));
+
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        let trigger_block = node_block_for_element_id(&tree, &trigger_id);
+        assert!(
+            trigger_block.contains("\"Collapse\""),
+            "open Popover must expose Collapse action:\n{trigger_block}"
+        );
+        assert!(
+            !trigger_block.contains("\"Expand\""),
+            "open Popover must not expose Expand action:\n{trigger_block}"
+        );
+    });
 }

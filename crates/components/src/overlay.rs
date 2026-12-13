@@ -2,6 +2,7 @@ mod bottom_sheet;
 mod dialog;
 mod menu;
 mod modal;
+mod popover;
 mod sheet;
 mod snackbar;
 mod tooltip;
@@ -12,6 +13,7 @@ pub use dialog::{
     DialogVariant,
 };
 pub use menu::{Menu, MenuColor, MenuItem, MenuItemStyle};
+pub use popover::{Popover, PopoverAction, PopoverState};
 pub use sheet::{Sheet, SheetClose, SheetColors, SheetEdge, SheetMode, SheetPlacement};
 pub use snackbar::{
     Snackbar, SnackbarColors, SnackbarHost, SnackbarId, SnackbarParts, SnackbarResult,

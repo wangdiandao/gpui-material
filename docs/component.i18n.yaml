@@ -81,14 +81,17 @@
   en: "005466cf5329a743"
   zh: "733d4876b93e6efc"
 /components/input-and-overlays:
-  en: "184b0bff0ad15f27"
-  zh: "179eafd9ef07d781"
+  en: "58b88ba1d739c58a"
+  zh: "deaa8f8c4f1c9e2e"
 /components/input-and-overlays/exposed-dropdowns:
   en: "2f4a2958d7a739da"
   zh: "46f718c4707d2913"
 /components/input-and-overlays/menu-controls-and-item-content:
   en: "9a9d6378c74364c4"
   zh: "004bbc787cacdf2d"
+/components/input-and-overlays/popovers:
+  en: "7a9cf39b75070f5e"
+  zh: "0be35725c73fccad"
 /components/input-and-overlays/tooltips:
   en: "526d799cbb6dc032"
   zh: "40dfc8daad1ef65e"
@@ -147,11 +150,11 @@
   en: "a9f65f19836e4b8a"
   zh: "b34085a5fd68678f"
 /components/optional-components:
-  en: "893ab4314e2120eb"
-  zh: "54192d7e98476f41"
+  en: "2ad4496d025b8575"
+  zh: "ab5e3a62ebdeb325"
 /components/optional-components/window-chrome:
-  en: "dc7eebae71f946af"
-  zh: "ee0d6e5bd699d806"
+  en: "7ad59224ac943f1b"
+  zh: "22ae6770573cdba3"
 /components/optional-components/search:
   en: "941cfaf69826a606"
   zh: "2f96c2f4328748ae"

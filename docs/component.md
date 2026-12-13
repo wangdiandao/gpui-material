@@ -262,6 +262,7 @@ Use `.style(DisplayScrollbarStyle)` to set `thumb_color`, `track_color`, `thickn
 | `TextField` | Filled and Outlined, with single-line, multiline, secure, read-only, and disabled modes. Supports label placement, adornment and description slots, required and invalid states, and character counts. | [Text fields](https://m3.material.io/components/text-fields/overview) |
 | `ExposedDropdown` | Editable filtering and selection-only lists anchored to a text field. | [Menus](https://m3.material.io/components/menus/overview) · [Text fields](https://m3.material.io/components/text-fields/overview) |
 | `Menu` | Anchored menus and context menus, with groups, checked items, and submenus. | [Menus](https://m3.material.io/components/menus/overview) |
+| `Popover` | Non-modal Material-styled anchored popover surface (`SurfaceContainer`, `CornerRole::Medium`, `Elevation::Level2`, `ZLayer::MENU_BASE`) supporting uncontrolled, `PopoverState`, and controlled visibility, RTL anchor mirroring, `ThemeScope` inheritance, and Escape/outside dismissal. | [Menus](https://m3.material.io/components/menus/overview) |
 | `Tooltip` | Transient plain and rich tooltips, and persistent rich tooltips with caller-owned visibility and customizable content, placement and appearance. | [Tooltips](https://m3.material.io/components/tooltips/overview) |
 | `Label` | Passive control-anchored labels with shared interaction state and persistent visibility. | [Compose Label](https://developer.android.com/reference/kotlin/androidx/compose/material3/Label.composable) |
 | `Scrim` | Standalone backdrop with themed or custom color, adjustable opacity, and optional dismissal. | [Scrim](https://developer.android.com/reference/kotlin/androidx/compose/material3/Scrim.composable) |
@@ -293,6 +294,12 @@ Keep each `MenuItem` ID stable and provide a label for accessibility. Its `.cont
 Use `.color(MenuColor::Vibrant)` for the tertiary menu palette. A `MenuItem::section(id, name, rows)` draws a grouped surface and keeps its rows in the menu's arrow-key order. `Menu::content` adds caller-authored content before the rows. A section's `.content` replaces its visible heading.
 
 Use `MenuSurfaceStyle` (or `MenuSurfaceStyle::expressive()` for M3 Expressive 16 dp corners, `SurfaceContainerHigh`, and `Level3` shadow) with `Menu::appearance`, `MenuItem::group_appearance`, or `SplitButton::menu_appearance` to configure the surface shape, logical `LogicalEdges` padding, spacing, border and elevations. `MenuItemStyle` overrides menu-row shapes, spacing, logical `LogicalEdges` padding, and color roles, and row height adapts to `theme.layout.density`. Use `.anchor` and `.offset` for logical trigger placement or `.position` with a window-local point. `.track_scroll` accepts a caller-owned scroll handle.
+
+### Popovers
+
+`Popover::new(id)` wraps `gpui_base::Popover` in a Material 3 container (`ColorRole::SurfaceContainer`, `CornerRole::Medium` corners, `Elevation::Level2` shadow, `ZLayer::MENU_BASE` stacking, and 12 dp default logical padding). Supply a trigger with `.trigger(element)` or `.trigger_with(|open, toggle| ...)` and popup content with `.content(element)`, `.content_with(|window, cx| ...)`, or `.content_with_dismiss(|dismiss, window, cx| ...)`. Visibility works uncontrolled by default (with optional `.default_open(true)`), via a retained `Entity<PopoverState>` attached with `.state(&state)` (`open`, `dismiss`, `toggle`, `set_open`, `is_open`), or controlled with `.open(bool)` and `.on_open_change(|requested, window, cx| ...)`.
+
+Customize placement and styling with `.anchor(Anchor)` (mirrored horizontally in RTL via `logical_anchor`), `.offset(Pixels)`, `.boundary(Bounds<Pixels>)`, `.appearance(MenuSurfaceStyle)`, `.shape(CornerShape)`, `.padding(LogicalEdges)`, `.max_width(Pixels)`, `.overlay_closable(bool)`, `.dismiss_on_escape(bool)`, `.on_dismiss_request(...)`, `.disabled(bool)`, `.track_focus(&focus)`, `.accessible_label(label)`, and `.accessibility_id(id)`. Open popovers inherit enclosing `ThemeScope` overrides, suppress ancestor transient tooltips automatically, and expose `Role::Group` (`<id>-trigger`) with `aria_expanded` and `AccessibleAction::Expand` / `AccessibleAction::Collapse` alongside the `<id>-surface` `Role::Region` container.
 
 ### Tooltips
 
@@ -476,7 +483,7 @@ Set `.fab_position(ScaffoldFabPosition)` to `Start`, `Center`, or `End` within t
 
 ## Optional components
 
-Core components are enabled by default through `full`. Disable default features on `gpui-material` and enable `display` (or disable default features on `gpui-material-components`) to compile only the lightweight display core (`Text`, `Icon`, `IconName`, `Avatar`, `AvatarGroup`, `EmptyView`, `MaterialShapeView`, `Skeleton`, `Badge`, `Divider`, `Scrollbar`, `DisplayScrollbar`, `ControlSize`, `LogicalEdges`, `SemanticTone`, and `MaterialElementExt`; `gpui_material::init` invokes component initialization automatically) plus the groups you enable. Enabling only `carousel`, `rich-text`, or `window-chrome` with `default-features = false` on `gpui-material` omits `gpui-material-components` and its embedded SVGs completely:
+Core components are enabled by default through `full`. Disable default features on `gpui-material` and enable `display` (or disable default features on `gpui-material-components`) to compile only the lightweight display core (`Text`, `Icon`, `IconName`, `Avatar`, `AvatarGroup`, `EmptyView`, `MaterialShapeView`, `Skeleton`, `Badge`, `Divider`, `Scrollbar`, `DisplayScrollbar`, `ControlSize`, `LogicalEdges`, `SemanticTone`, and `MaterialElementExt`; `gpui_material::init` invokes component initialization automatically) plus the groups you enable. Enabling only `carousel` or `rich-text` with `default-features = false` on `gpui-material` omits `gpui-material-components` and its embedded SVGs completely:
 
 | Core feature | Components | Implied groups |
 | --- | --- | --- |
@@ -486,7 +493,7 @@ Core components are enabled by default through `full`. Disable default features 
 | `inputs` | `TextField`, `TextFieldState`, `TextAreaState`, `ExposedDropdown`, `ExposedDropdownState` | `display`, `actions` |
 | `surfaces` | `Card`, `DropTarget`, `List`, `ListItem`, `ListSection`, `SwipeToDismiss`, `VerticalDragHandle` | `display`, `actions` |
 | `settings-tiles` | `SwitchTile`, `CheckboxTile`, `RadioTile`, `SliderTile`, `ChoiceTile`, `ChoiceOption`, `ListSection` | `display`, `surfaces`, `selection`, `feedback` |
-| `feedback` | `Banner`, `CircularProgress`, `LinearProgress`, `LoadingIndicator`, `PullToRefresh`, `Dialog`, `Sheet`, `BottomSheet*`, `Menu`, `Snackbar`, `SnackbarHost`, `Tooltip`, `Label` | `display`, `actions` |
+| `feedback` | `Banner`, `CircularProgress`, `LinearProgress`, `LoadingIndicator`, `PullToRefresh`, `Dialog`, `Sheet`, `BottomSheet*`, `Menu`, `Popover`, `PopoverState`, `Snackbar`, `SnackbarHost`, `Tooltip`, `Label` | `display`, `actions` |
 | `navigation` | `AppBar`, `AppBarRow`, `AppBarColumn`, `BottomAppBar`, `Breadcrumbs`, `Tabs`, `NavigationBar`, `NavigationRail`, `NavigationDrawer`, `Stepper`, `AdaptiveNavigation`, `Scaffold`, `ListDetail`, `SupportingPane`, `Feed`, `AdaptivePane` | `display`, `actions`, `feedback` |
 | `full` | All core component groups above (default) | All core groups |
 
@@ -509,7 +516,7 @@ Enable optional component families on the `gpui-material` dependency. Each famil
 
 ### Window chrome
 
-Enable the optional `window-chrome` feature and import `TitleBar`, `CaptionButtons`, `CaptionButtonLabels`, `ChromePlatform`, `TitleBarColors`, `CaptionButtonColors`, `title_bar_window_options`, and `title_bar_window_options_with_height` from `gpui_material::window_chrome` across Windows, macOS, and Linux.
+Enable the optional `window-chrome` feature and import `TitleBar`, `CaptionButtons`, `CaptionButtonLabels`, `ChromePlatform`, `TitleBarColors`, `CaptionButtonColors`, `MenuBar`, `MenuBarMenu`, `MenuBarState`, `title_bar_window_options`, and `title_bar_window_options_with_height` from `gpui_material::window_chrome` (with `MenuBar`, `MenuBarMenu`, and `MenuBarState` also re-exported at the `gpui_material` root) across Windows, macOS, and Linux.
 
 Pass `title_bar_window_options(options)` (or `title_bar_window_options_with_height(options, height)`) to `MaterialRoot::open_window` so GPUI renders into the title-bar area. The helper preserves the supplied window title, bounds, minimum size, and capability flags. On Windows and macOS it enables `appears_transparent`; on macOS it also computes a vertically centered default `traffic_light_position` when unset; on Linux it requests `WindowDecorations::Client` when `window_decorations` is unset.
 
@@ -520,6 +527,8 @@ Render `TitleBar::new(id)` at the top of the window view. By default it uses a 4
 - **Linux**: Respects `Window::window_decorations()` (`Decorations::Client` vs `Decorations::Server`), `Window::window_controls()`, and `Window::client_inset()`, renders pointer- and keyboard-activatable vector caption buttons under client-side decorations, starts drags with `Window::start_window_move()`, and opens the window menu on secondary click when supported.
 
 Customize `TitleBar` with `.height(px(...))`, `.title(text)`, `.show_title(bool)` (pass `false` to omit the title text without falling back to the window title), `.title_role(TypeRole)`, `.title_font(Font)`, `.title_font_family(name)`, `.title_font_size(px(...))`, `.leading(element)`, `.center(element)` (centered in a symmetric `1fr auto 1fr` wing layout with drag regions on both sides so asymmetric leading, trailing, or caption controls do not shift the centered slot), `.content(element)`, `.trailing(element)`, `.traffic_light_padding(px(...))`, `.colors(TitleBarColors)`, `.caption_colors(CaptionButtonColors)`, `.caption_labels(CaptionButtonLabels)`, `.caption_button_width(px(...))`, `.show_caption_buttons(bool)`, `.on_close(handler)`, and `.platform(ChromePlatform)`. Use `CaptionButtons::new(id)` with `.labels(CaptionButtonLabels)` directly to place localized vector window control buttons in a custom layout. All caption buttons expose accessible names, keyboard activation, and `AccessibleAction::Click`. [Windows title bar guidance](https://learn.microsoft.com/en-us/windows/apps/design/basics/titlebar-design)
+
+Mount `MenuBar::new(id)` inside `TitleBar::leading(...)` or as a standalone horizontal strip for desktop application menus (`File`, `Edit`, `View`, `Help`, …). Register top-level menus with `.menu(MenuBarMenu::new(id, label, items))` (or `MenuBarMenu::new_with(...)` for lazy item builders) and configure `.state(&menu_bar_state)` or controlled `.active_menu(...)` + `.on_active_menu_change(...)`, `.menu_appearance(MenuSurfaceStyle)`, `.menu_color(MenuColor)`, `.disabled(bool)`, `.accessible_label(label)`, and `.accessibility_id(id)`. Triggers paint Material state layers, ripples, and inset focus rings, scale with `theme.layout.density`, mirror in RTL, support hover-scrubbing across top-level triggers while any menu is open, provide roving keyboard navigation (`ArrowLeft`/`ArrowRight`, `Home`/`End`, `ArrowDown`/`Enter`/`Space` to open, `Escape` to close and restore trigger focus), and expose `Role::MenuBar` with `Role::MenuItem` triggers, `aria_expanded`, `AccessibleAction::Expand`/`Collapse`, and stable `accessibility_id`s.
 
 <a id="搜索"></a>
 

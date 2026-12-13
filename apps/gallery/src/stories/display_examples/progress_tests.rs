@@ -543,14 +543,12 @@ fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate
         caps
     };
 
-    // 1. Resting determinate wavy progress schedules 0 animation frames while painting wavy strokes.
+    // 1. Determinate wavy progress flows continuously by default (M3E WavyProgressIndicatorDefaults).
     assert_eq!(
         frame(cx),
-        0,
-        "resting determinate wavy progress must not request animation frames by default"
+        2,
+        "determinate wavy progress should animate by default"
     );
-    cx.executor().advance_clock(Duration::from_millis(250));
-    assert_eq!(frame(cx), 0);
     let initial_wave_caps = cx
         .update_window(handle, |_, window, _| {
             let scale = window.scale_factor();
@@ -584,13 +582,6 @@ fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate
         })
         .unwrap();
 
-    // 2. Explicit animate_determinate_wave(true) enables determinate wavy phase progression.
-    configure(cx, Some(0.37), None, Some(true));
-    assert_eq!(
-        frame(cx),
-        2,
-        "both linear and circular wavy indicators should animate when opted in"
-    );
     cx.executor().advance_clock(Duration::from_millis(250));
     assert_eq!(frame(cx), 2);
     let moved_wave_caps = cx
@@ -606,7 +597,7 @@ fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate
         "wavy phase progression should shift painted wave endpoints"
     );
 
-    // Reduced motion still suppresses determinate wave animation even when opted in.
+    // 2. Reduced motion suppresses determinate wave animation.
     cx.update(|cx| cx.set_reduce_motion(true));
     assert_eq!(frame(cx), 0);
     cx.update(|cx| cx.set_reduce_motion(false));
@@ -632,14 +623,15 @@ fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate
     cx.executor().advance_clock(Duration::from_secs(2));
     assert_eq!(frame(cx), 2);
 
-    // 4. Indeterminate wavy progress animates by default and settles back to 0fps in determinate mode.
+    // 4. Indeterminate wavy progress animates by default and keeps flowing in determinate mode
+    //    until animate_determinate_wave(false) opts out.
     configure(cx, None, None, None);
     assert_eq!(
         frame(cx),
         2,
         "indeterminate wavy progress animates by default"
     );
-    configure(cx, Some(0.37), None, None);
+    configure(cx, Some(0.37), None, Some(false));
     assert!(
         frame(cx) > 0,
         "indeterminate-to-determinate transition animates while morphing"
@@ -647,6 +639,6 @@ fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate
     assert_eq!(
         settle(cx),
         0,
-        "default determinate wavy progress settles to 0fps after mode transition completes"
+        "opted-out determinate wavy progress settles to 0fps after mode transition completes"
     );
 }

@@ -1,5 +1,6 @@
 use gpui::Hsla;
 use gpui_material_foundation::{InteractionState, SurfaceBorder};
+#[cfg_attr(not(feature = "full"), allow(unused_imports))]
 pub(crate) use gpui_material_foundation::{mix_color, sanitize_non_negative_px as finite_length};
 use gpui_material_theme::{CornerShape, Elevation};
 

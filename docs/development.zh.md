@@ -84,7 +84,7 @@ cargo gallery text-field
 
 ## 本地检查
 
-运行 `xtask` 前先暂存新增、重命名和删除的 Markdown 文件，使其进入 Git 索引。`cargo xtask check` 按 Git 已跟踪和暂存文件校验 Markdown 链接、标题锚点、双语配对（汇总报告全部断链与过期记录）、Token 生成物、三平台 GPUI/Base 依赖图，以及 `website/component/catalog.mjs` Rust 示例代码编译门禁的同步状态（`cargo xtask snippets --check`）。运行 `cargo xtask tokens` 时会自动刷新 `docs/theme/token-index.i18n.yaml`。
+运行 `xtask` 前先暂存新增、重命名和删除的 Markdown 文件，使其进入 Git 索引。`cargo xtask check` 按 Git 已跟踪和暂存文件校验 Markdown 链接、标题锚点、双语配对（汇总报告全部断链与过期记录）、Token 生成物、公开第三方 API 边界（`cargo xtask api-boundary`）、三平台 GPUI/Base 依赖图，以及 `website/component/catalog.mjs` Rust 示例代码编译门禁的同步状态（`cargo xtask snippets --check`）。运行 `cargo xtask tokens` 时会自动刷新 `docs/theme/token-index.i18n.yaml`。
 
 ```powershell
 git diff --check origin/main
@@ -184,7 +184,7 @@ npm --prefix website run build:wasm
 | 作业 | 检查内容 |
 | --- | --- |
 | `Change scope` | 判断变更范围（`docs`、`website`、`checks`、`release_scripts`、`native`）并检查差异空白。 |
-| `Repository checks` | 在单一作业内按需运行仓库级检查：`cargo xtask docs --check`、Rust 格式、Token 生成物、三平台依赖图、默认工作区与默认 feature Gallery 检查、瘦身特性集编译检查（`gpui-material` / `gpui-material-components` 的 `--no-default-features` 及最小特性切片），以及 `release.py` 语法与单元测试。 |
+| `Repository checks` | 在单一作业内按需运行仓库级检查：`cargo xtask docs --check`、Rust 格式、Token 生成物、`cargo xtask snippets --check`、`cargo xtask api-boundary`、三平台依赖图、默认工作区与默认 feature Gallery 检查、覆盖 `gpui-material` / `gpui-material-components` / `gpui-material-extras` / `gpui-material-design-symbols` 各独立特性切片的完整瘦身编译检查，以及 `release.py` 语法与单元测试。 |
 | `Website / Build documentation` | 网站源码、`docs/` 或 WASM 构建输入变更时构建带 WASM Gallery 的网站并检查链接。 |
 | `Windows MSVC`、`macOS ARM64`、`Linux x64` | 运行 Clippy、工作区库与集成测试（`--lib --tests`）、Gallery 无头 UI 测试、原生 Gallery 构建（`--all-features`）、离屏像素渲染测试（覆盖 Windows DirectX、macOS Metal 与 Linux WGPU/lavapipe 的 `--test rendering`）以及 Rustdoc 与文档测试检查（Linux x64，使用 `mold` 链接）。 |
 | `CI required` | 核验选中的作业全部通过、未选中的作业均已跳过。 |

@@ -1,22 +1,67 @@
-use std::time::Duration;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 use gpui::{
     App,
     profiler::{FrameEvent, FrameTimingCollector, set_trace_enabled},
 };
 
+static CAPTURING: AtomicBool = AtomicBool::new(false);
+
+struct CaptureGuard;
+
+impl Drop for CaptureGuard {
+    fn drop(&mut self) {
+        CAPTURING.store(false, Ordering::Release);
+    }
+}
+
+struct TraceGuard {
+    enabled_here: bool,
+}
+
+impl TraceGuard {
+    fn start() -> Self {
+        Self {
+            enabled_here: set_trace_enabled(true),
+        }
+    }
+
+    fn finish(mut self) {
+        if self.enabled_here {
+            set_trace_enabled(false);
+            self.enabled_here = false;
+        }
+    }
+}
+
+impl Drop for TraceGuard {
+    fn drop(&mut self) {
+        if self.enabled_here {
+            set_trace_enabled(false);
+        }
+    }
+}
+
 pub(crate) fn capture(cx: &App) {
+    if CAPTURING
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
     let executor = cx.background_executor().clone();
     cx.spawn(async move |_| {
+        let _capture = CaptureGuard;
         executor.timer(Duration::from_secs(2)).await;
         let mut collector = FrameTimingCollector::new();
-        let enabled_here = set_trace_enabled(true);
+        let trace = TraceGuard::start();
         println!("Frame profile started (10 seconds)");
         executor.timer(Duration::from_secs(10)).await;
         let events = collector.collect_unseen();
-        if enabled_here {
-            set_trace_enabled(false);
-        }
+        trace.finish();
 
         let mut draws = Vec::new();
         let mut submissions = Vec::new();

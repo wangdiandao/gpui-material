@@ -69,7 +69,7 @@ impl SelectionControlBase {
         self.interaction_source = Some(source.clone());
     }
 
-    #[cfg(feature = "surfaces")]
+    #[cfg(feature = "settings-tiles")]
     pub(super) fn decorative(&mut self, decorative: bool) {
         self.decorative = decorative;
     }

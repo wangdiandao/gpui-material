@@ -574,7 +574,7 @@ impl Sheet {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests {
     use gpui::AppContext as _;
 

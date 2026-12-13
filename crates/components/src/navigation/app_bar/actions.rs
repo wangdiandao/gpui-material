@@ -680,10 +680,8 @@ fn fit<I: Clone + ExactSizeIterator<Item = Pixels>>(
 
 #[cfg(test)]
 mod tests {
-    use super::{build_custom_item_wrapper, fit};
-    use gpui::{
-        Element as _, ElementId, IntoElement as _, Role, TestAppContext, accesskit, div, px,
-    };
+    use super::fit;
+    use gpui::px;
 
     #[test]
     fn fit_keeps_all_when_within_limit_and_reserves_trigger_on_overflow() {
@@ -694,10 +692,13 @@ mod tests {
         assert_eq!(fit(widths.into_iter(), 5, px(40.), px(48.)), 0);
     }
 
+    #[cfg(feature = "test-support")]
     #[gpui::test]
     fn custom_app_bar_item_wrapper_exposes_scoped_accessibility_id_and_guards_blank_label(
-        cx: &mut TestAppContext,
+        cx: &mut gpui::TestAppContext,
     ) {
+        use super::build_custom_item_wrapper;
+        use gpui::{Element as _, ElementId, IntoElement as _, Role, accesskit, div};
         cx.update(|cx| {
             let focus = cx.focus_handle();
             let id_a: ElementId = (ElementId::from("main-bar"), "filter".to_string()).into();

@@ -664,7 +664,7 @@ impl RenderOnce for TimePicker {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests {
     use gpui::{AppContext as _, px};
     use gpui_material_foundation::MaterialRoot;

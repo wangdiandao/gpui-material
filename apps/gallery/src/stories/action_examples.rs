@@ -411,6 +411,7 @@ impl ActionExamples {
             FabColor::PrimaryStrong,
             FabColor::SecondaryStrong,
             FabColor::TertiaryStrong,
+            FabColor::Surface,
         ];
         section("Colors and sizes").child(
             row().children(
@@ -423,6 +424,7 @@ impl ActionExamples {
                         "Strong primary",
                         "Strong secondary",
                         "Strong tertiary",
+                        "Surface",
                     ])
                     .enumerate()
                     .map(|(ix, (color, label))| {

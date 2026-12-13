@@ -66,6 +66,8 @@ pub enum FabColor {
     SecondaryStrong,
     /// High-contrast `Tertiary` / `OnTertiary`.
     TertiaryStrong,
+    /// `SurfaceContainerHigh` / `Primary`.
+    Surface,
 }
 
 impl FabColor {
@@ -81,6 +83,19 @@ impl FabColor {
             Self::PrimaryStrong => (ColorRole::Primary, ColorRole::OnPrimary),
             Self::SecondaryStrong => (ColorRole::Secondary, ColorRole::OnSecondary),
             Self::TertiaryStrong => (ColorRole::Tertiary, ColorRole::OnTertiary),
+            Self::Surface => (ColorRole::SurfaceContainerHigh, ColorRole::Primary),
+        }
+    }
+
+    /// Returns the paired contrast counterpart preset (e.g. for expanded FAB menu close triggers).
+    pub const fn counterpart(self) -> Self {
+        match self {
+            Self::Primary | Self::Surface => Self::PrimaryStrong,
+            Self::Secondary => Self::SecondaryStrong,
+            Self::Tertiary => Self::TertiaryStrong,
+            Self::PrimaryStrong => Self::Primary,
+            Self::SecondaryStrong => Self::Secondary,
+            Self::TertiaryStrong => Self::Tertiary,
         }
     }
 }
@@ -366,5 +381,10 @@ mod tests {
         assert_eq!(FabColor::PrimaryStrong.roles(), (Primary, OnPrimary));
         assert_eq!(FabColor::SecondaryStrong.roles(), (Secondary, OnSecondary));
         assert_eq!(FabColor::TertiaryStrong.roles(), (Tertiary, OnTertiary));
+        assert_eq!(FabColor::Surface.roles(), (SurfaceContainerHigh, Primary));
+        assert_eq!(
+            FabColor::Surface.counterpart().roles(),
+            (Primary, OnPrimary)
+        );
     }
 }

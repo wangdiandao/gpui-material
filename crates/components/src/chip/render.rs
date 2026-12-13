@@ -185,7 +185,8 @@ impl RenderOnce for Chip {
                 div()
                     .flex_none()
                     .text_color(palette.trailing)
-                    .child(icon_slot(content, 18.))
+                    .text_size(px(18.))
+                    .child(content)
                     .into_any_element()
             });
         let padding = self.padding.unwrap_or_else(|| {

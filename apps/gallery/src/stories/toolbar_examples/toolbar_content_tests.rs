@@ -688,7 +688,7 @@ fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
     let primary = color(theme.colors.color(ColorRole::Primary));
     let error = color(theme.colors.color(ColorRole::Error));
     let error_container = color(theme.colors.color(ColorRole::ErrorContainer));
-    let outline = color(theme.colors.color(ColorRole::Outline));
+    let outline = color(theme.colors.color(ColorRole::OutlineVariant));
     let surface_low = color(theme.colors.color(ColorRole::SurfaceContainerLow));
 
     // Verify Filled (default & Danger), Outlined border, and Elevated fill paint expected theme roles.

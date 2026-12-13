@@ -66,7 +66,7 @@ impl Radio {
         }
     }
 
-    #[cfg(feature = "surfaces")]
+    #[cfg(feature = "settings-tiles")]
     pub(crate) fn decorative(mut self, decorative: bool) -> Self {
         self.base.decorative(decorative);
         self

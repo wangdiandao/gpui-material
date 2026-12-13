@@ -342,9 +342,15 @@ fn rail_indicator_padding_keeps_target_badge_and_layout_in_rtl(cx: &mut TestAppC
     assert!(custom.bounds.size.width < original.bounds.size.width);
     assert_eq!(bounds(cx, rail_item("mail-destination")).size, before);
     let frame = frame(cx);
+    let header_slot = bounds(cx, (ElementId::from("audit-rail"), "rail-header").into());
+    assert_eq!(header_slot.left() - frame.left(), px(19.));
+    assert_eq!(frame.right() - header_slot.right(), px(7.));
     let header = bounds(cx, "header-body".into());
-    assert_eq!(header.left() - frame.left(), px(19.));
-    assert_eq!(frame.right() - header.right(), px(7.));
+    assert!(
+        ((header.left() + header.right()) / 2. - (header_slot.left() + header_slot.right()) / 2.)
+            .abs()
+            <= px(1.)
+    );
     let footer = bounds(cx, "footer-body".into());
     assert_eq!(footer.left() - frame.left(), px(19.));
     assert_eq!(frame.right() - footer.right(), px(7.));

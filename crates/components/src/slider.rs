@@ -302,7 +302,7 @@ impl Slider {
         self.interaction_source(RangeThumb::End, source)
     }
 
-    #[cfg(feature = "surfaces")]
+    #[cfg(feature = "settings-tiles")]
     pub(crate) fn interaction_source_with_id(
         mut self,
         which: RangeThumb,

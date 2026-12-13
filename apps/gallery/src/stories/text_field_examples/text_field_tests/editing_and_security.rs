@@ -21,7 +21,7 @@ fn decorated_field_keeps_its_editor_value_and_accessible_metadata(cx: &mut TestA
     let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(560.), px(1000.)));
+    cx.simulate_window_resize(window.into(), size(px(560.), px(1200.)));
     let verify = |cx: &mut TestAppContext, direction, value, description| {
         cx.update_window(window.into(), |_, window, cx| {
             window.refresh();

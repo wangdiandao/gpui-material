@@ -360,7 +360,8 @@ impl RenderOnce for FabMenu {
         let direction = theme.layout.direction;
         let motion = theme.motion;
         let tone = |role| color(theme.colors.color(role));
-        let (background, foreground, strong, strong_ink) = fab_roles(self.color);
+        let (background, foreground) = self.color.roles();
+        let (strong, strong_ink) = self.color.counterpart().roles();
         let fill = tone(background);
         let ink = tone(foreground);
         let strong_fill = tone(strong);
@@ -495,28 +496,6 @@ impl RenderOnce for FabMenu {
         } else {
             root.into_any_element()
         }
-    }
-}
-
-fn fab_roles(value: FabColor) -> (ColorRole, ColorRole, ColorRole, ColorRole) {
-    use ColorRole::*;
-    match value {
-        FabColor::Primary => (PrimaryContainer, OnPrimaryContainer, Primary, OnPrimary),
-        FabColor::Secondary => (
-            SecondaryContainer,
-            OnSecondaryContainer,
-            Secondary,
-            OnSecondary,
-        ),
-        FabColor::Tertiary => (TertiaryContainer, OnTertiaryContainer, Tertiary, OnTertiary),
-        FabColor::PrimaryStrong => (Primary, OnPrimary, PrimaryContainer, OnPrimaryContainer),
-        FabColor::SecondaryStrong => (
-            Secondary,
-            OnSecondary,
-            SecondaryContainer,
-            OnSecondaryContainer,
-        ),
-        FabColor::TertiaryStrong => (Tertiary, OnTertiary, TertiaryContainer, OnTertiaryContainer),
     }
 }
 

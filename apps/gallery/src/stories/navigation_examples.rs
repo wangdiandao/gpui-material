@@ -3,15 +3,15 @@ use gpui::{
     Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_material::{
-    AppBar, AppBarAlignment, AppBarItem, AppBarRow, AppBarScrollBehavior, AppBarScrollState,
-    AppBarVariant, Badge, BottomAppBar, BreadcrumbItem, Breadcrumbs, Button, ButtonVariant,
-    DialogState, Divider, Fab, Icon, IconButton, IconName, LogicalEdges, NavigationBar,
-    NavigationBarArrangement, NavigationBarLayout, NavigationDrawer, NavigationDrawerMode,
-    NavigationItem, NavigationItemIconPosition, NavigationItems, NavigationRail,
-    NavigationRailColors, NavigationRailShapes, NavigationRailState, RailModalOptions, RailMode,
-    Scaffold, StepItem, StepStatus, Stepper, StepperOrientation, TabIndicatorStyle,
-    TabIndicatorWidth, TabVariant, Tabs, Text,
-    theme::{CornerRole, CornerShape, TypeRole},
+    AppBar, AppBarAlignment, AppBarColumn, AppBarItem, AppBarRow, AppBarScrollBehavior,
+    AppBarScrollState, AppBarVariant, Badge, BottomAppBar, BreadcrumbItem, Breadcrumbs, Button,
+    ButtonVariant, DialogState, Divider, Fab, Icon, IconButton, IconName, LogicalEdges,
+    NavigationBar, NavigationBarArrangement, NavigationBarLayout, NavigationDrawer,
+    NavigationDrawerMode, NavigationItem, NavigationItemIconPosition, NavigationItems,
+    NavigationRail, NavigationRailColors, NavigationRailShapes, NavigationRailState,
+    RailModalOptions, RailMode, Scaffold, StepItem, StepStatus, Stepper, StepperOrientation,
+    TabIndicatorStyle, TabIndicatorWidth, TabVariant, Tabs, Text,
+    theme::{ColorRole, CornerRole, CornerShape, TypeRole},
 };
 
 use crate::story::{Story, section, stack};
@@ -440,41 +440,80 @@ impl NavigationExamples {
                 ),
             )
             .child(
-                section("Two rows and responsive actions").child(
-                    AppBar::new("two-row-app-bar", "Project workspace")
-                        .variant(AppBarVariant::TwoRows)
-                        .title_max_lines(2)
-                        .subtitle_content(
-                            Text::new("Design and engineering").role(TypeRole::BodyMedium),
-                        )
-                        .subtitle_alignment(AppBarAlignment::End)
-                        .expanded_height(px(152.))
-                        .logo(Icon::new(IconName::Description).size(px(22.)))
-                        .actions(
-                            AppBarRow::new(
-                                "workspace-app-bar-actions",
-                                [
-                                    AppBarItem::clickable(
-                                        "workspace-favorite",
-                                        "Favorite workspace",
-                                        || Icon::new(IconName::Favorite),
-                                    ),
-                                    AppBarItem::clickable(
-                                        "workspace-notifications",
-                                        "Workspace notifications",
-                                        || Icon::new(IconName::Notifications),
-                                    ),
-                                    AppBarItem::clickable(
-                                        "workspace-details",
-                                        "Workspace details",
-                                        || Icon::new(IconName::Info),
-                                    ),
-                                ],
+                section("Two rows and responsive actions")
+                    .child(
+                        AppBar::new("two-row-app-bar", "Project workspace")
+                            .variant(AppBarVariant::TwoRows)
+                            .title_max_lines(2)
+                            .subtitle_content(
+                                Text::new("Design and engineering").role(TypeRole::BodyMedium),
                             )
-                            .max_item_count(2)
-                            .overflow_label("More workspace actions"),
-                        ),
-                ),
+                            .subtitle_alignment(AppBarAlignment::End)
+                            .expanded_height(px(152.))
+                            .logo(Icon::new(IconName::Description).size(px(22.)))
+                            .actions(
+                                AppBarRow::new(
+                                    "workspace-app-bar-actions",
+                                    [
+                                        AppBarItem::clickable(
+                                            "workspace-favorite",
+                                            "Favorite workspace",
+                                            || Icon::new(IconName::Favorite),
+                                        ),
+                                        AppBarItem::clickable(
+                                            "workspace-notifications",
+                                            "Workspace notifications",
+                                            || Icon::new(IconName::Notifications),
+                                        ),
+                                        AppBarItem::clickable(
+                                            "workspace-details",
+                                            "Workspace details",
+                                            || Icon::new(IconName::Info),
+                                        ),
+                                    ],
+                                )
+                                .max_item_count(2)
+                                .overflow_label("More workspace actions"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(
+                                Text::new("Vertical action strip (AppBarColumn)")
+                                    .id("app-bar-column-label")
+                                    .role(TypeRole::BodySmall)
+                                    .color(ColorRole::OnSurfaceVariant),
+                            )
+                            .child(
+                                div().h(px(120.)).child(
+                                    AppBarColumn::new(
+                                        "workspace-app-bar-column",
+                                        [
+                                            AppBarItem::clickable(
+                                                "column-search",
+                                                "Search workspace",
+                                                || Icon::new(IconName::Search),
+                                            ),
+                                            AppBarItem::clickable(
+                                                "column-favorite",
+                                                "Favorite workspace",
+                                                || Icon::new(IconName::Favorite),
+                                            ),
+                                            AppBarItem::clickable(
+                                                "column-details",
+                                                "Workspace details",
+                                                || Icon::new(IconName::Info),
+                                            ),
+                                        ],
+                                    )
+                                    .max_item_count(2)
+                                    .overflow_label("More vertical actions"),
+                                ),
+                            ),
+                    ),
             )
             .child(
                 section("Large flexible")

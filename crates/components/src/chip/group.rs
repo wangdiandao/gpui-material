@@ -17,6 +17,24 @@ use super::{Chip, ChipVariant};
 
 type SelectionChange = Rc<dyn Fn(Vec<SharedString>, &mut Window, &mut App)>;
 
+/// Horizontal sizing mode for a [`ChipGroup`] container row.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ChipGroupWidth {
+    /// Stretches a scrollable chip row to fill its parent's available width (default).
+    ///
+    /// Applies `.w_full().min_w_0()` in `.scrollable(true)` mode so horizontal scrolling
+    /// shrinks cleanly inside flex containers without overflowing.
+    #[default]
+    Fill,
+    /// Shrinks the chip row to the intrinsic width of its chips while clamping to the
+    /// parent's width (`.max_w_full().min_w_0()`).
+    ///
+    /// In `.scrollable(true)` mode, short chip rows shrink-wrap to content (ideal inside
+    /// centered containers or `flex_1()`-flanked rows) and scroll horizontally when the
+    /// parent is narrower than the chip list.
+    FitContent,
+}
+
 /// Controlled selection policy for [`ChipGroup`].
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ChipGroupSelection {
@@ -155,6 +173,7 @@ pub struct ChipGroup {
     elevated: bool,
     disabled: bool,
     scrollable: bool,
+    width: ChipGroupWidth,
     scroll_handle: Option<ScrollHandle>,
     spacing: Pixels,
     row_spacing: Pixels,
@@ -179,6 +198,7 @@ impl ChipGroup {
             elevated: false,
             disabled: false,
             scrollable: false,
+            width: ChipGroupWidth::default(),
             scroll_handle: None,
             spacing: px(8.),
             row_spacing: px(8.),
@@ -249,6 +269,13 @@ impl ChipGroup {
     /// scrolling row (`true`).
     pub fn scrollable(mut self, scrollable: bool) -> Self {
         self.scrollable = scrollable;
+        self
+    }
+
+    /// Sets the horizontal sizing mode (`Fill` by default, or `FitContent` so scrollable
+    /// rows shrink to content when short and still clamp and scroll when constrained).
+    pub fn width(mut self, width: ChipGroupWidth) -> Self {
+        self.width = width;
         self
     }
 
@@ -393,7 +420,11 @@ impl RenderOnce for ChipGroup {
                         });
                     }
                 }
-                chip.into_any_element()
+                if self.scrollable {
+                    div().flex_none().child(chip).into_any_element()
+                } else {
+                    chip.into_any_element()
+                }
             })
             .collect();
 
@@ -443,7 +474,12 @@ impl RenderOnce for ChipGroup {
 
         if let Some(handle) = scroll_handle {
             container = container
-                .w_full()
+                .when_else(
+                    self.width == ChipGroupWidth::FitContent,
+                    Styled::max_w_full,
+                    Styled::w_full,
+                )
+                .min_w_0()
                 .overflow_x_scroll()
                 .track_scroll(&handle)
                 .when(has_elevated, |row| row.pt(px(4.)).pb(px(6.)).px(px(4.)))
@@ -451,6 +487,8 @@ impl RenderOnce for ChipGroup {
                 .children(chips);
         } else {
             container = container
+                .when(self.width == ChipGroupWidth::FitContent, Styled::max_w_full)
+                .min_w_0()
                 .flex_wrap()
                 .gap_x(self.spacing)
                 .gap_y(self.row_spacing)

@@ -22,7 +22,7 @@ pub use app_bar::{
     AppBarScrollBehavior, AppBarScrollState, AppBarVariant,
 };
 pub use bottom_app_bar::{BottomAppBar, BottomAppBarColors};
-pub use breadcrumbs::{BreadcrumbItem, Breadcrumbs, BreadcrumbsColors};
+pub use breadcrumbs::{BreadcrumbItem, Breadcrumbs, BreadcrumbsColors, BreadcrumbsWidth};
 pub use drawer::{
     NavigationDrawer, NavigationDrawerColors, NavigationDrawerEntry, NavigationDrawerMode,
     NavigationDrawerSection,
@@ -44,4 +44,5 @@ pub use scaffold::{Scaffold, ScaffoldContentLayout, ScaffoldFabPosition};
 pub use stepper::{StepItem, StepStatus, Stepper, StepperColors, StepperOrientation};
 pub use tabs::{
     TabIndicatorLayout, TabIndicatorStyle, TabIndicatorWidth, TabVariant, Tabs, TabsColors,
+    TabsWidth,
 };

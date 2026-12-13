@@ -1,9 +1,10 @@
-use std::{f32::consts::PI, rc::Rc};
+use std::{cell::Cell, f32::consts::PI, rc::Rc};
 
 use gpui::{
-    AccessibleAction, App, Axis, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, radians,
+    AccessibleAction, App, Axis, BorderStyle, Bounds, ContentMask, Corners, ElementId, FocusHandle,
+    Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
+    quad, radians, size,
 };
 use gpui_base::{
     Button as BaseButton, Pagination as BasePagination, PaginationItem as BasePaginationItem,
@@ -11,11 +12,13 @@ use gpui_base::{
 };
 use gpui_material_components::{ControlSize, Icon, IconButton, IconName, Text};
 use gpui_material_foundation::{
-    FocusRingPlacement, ThemeScope, color,
+    FocusRingPlacement, ThemeScope, animate_with_status, color,
     control_feedback::{activate_feedback, feedback_target},
     current_material_theme, move_roving_focus,
 };
-use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Direction, TypeRole};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, Direction, MotionKind, MotionSpec, MotionSpeed, TypeRole,
+};
 
 use super::{feedback_overlay, keyed_feedback, keyed_focus};
 
@@ -135,6 +138,11 @@ fn resolved_items(state: &BasePaginationState) -> Vec<BasePaginationItem> {
     }
 }
 
+struct PaginationIndicatorState {
+    visible: Rc<Cell<bool>>,
+    direction: Rc<Cell<Direction>>,
+}
+
 impl RenderOnce for Pagination {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = current_material_theme(window, cx);
@@ -159,6 +167,29 @@ impl RenderOnce for Pagination {
         let ellipsis_fg = self.colors.ellipsis.unwrap_or(on_surface_variant);
         let pill_shape = self.shape.unwrap_or_else(|| CornerRole::Full.shape());
         let pill_size = px(density.visual_size(36.0).max(32.0));
+        let indicator_color = if self.disabled {
+            on_surface.opacity(0.12)
+        } else {
+            active_bg
+        };
+        let indicator_motion =
+            theme
+                .motion
+                .spec(MotionKind::Spatial, MotionSpeed::Fast, reduced_motion);
+
+        let indicator_state =
+            window.use_keyed_state((self.id.clone(), "pagination-indicator"), cx, |_, _| {
+                PaginationIndicatorState {
+                    visible: Rc::new(Cell::new(false)),
+                    direction: Rc::new(Cell::new(direction)),
+                }
+            });
+        let (indicator_visible, indicator_direction) = {
+            let state = indicator_state.read(cx);
+            (state.visible.clone(), state.direction.clone())
+        };
+        let active_bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+        let animated_capsule: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
 
         let mut base_state = BasePaginationState::new(self.current_page, self.total_pages)
             .visible_pages(self.visible_pages)
@@ -237,11 +268,55 @@ impl RenderOnce for Pagination {
             }
         });
 
+        let clear_active = active_bounds.clone();
+        let clear_capsule = animated_capsule.clone();
+        let paint_capsule = animated_capsule.clone();
+        let indicator_layer = canvas(
+            move |_, _, _| {
+                clear_active.set(None);
+                clear_capsule.set(None);
+            },
+            move |row_bounds, _, window, _| {
+                let Some(rect) = paint_capsule.get() else {
+                    return;
+                };
+                if rect.size.width <= px(0.) || rect.size.height <= px(0.) {
+                    return;
+                }
+                let [top_left, top_right, bottom_right, bottom_left] = pill_shape
+                    .radii(
+                        f32::from(rect.size.width),
+                        f32::from(rect.size.height),
+                        direction,
+                    )
+                    .map(px);
+                let mask = ContentMask { bounds: row_bounds };
+                window.with_content_mask(Some(mask), |window| {
+                    window.paint_quad(quad(
+                        rect,
+                        Corners {
+                            top_left,
+                            top_right,
+                            bottom_left,
+                            bottom_right,
+                        },
+                        indicator_color,
+                        px(0.),
+                        gpui::transparent_black(),
+                        BorderStyle::Solid,
+                    ));
+                });
+            },
+        )
+        .absolute()
+        .inset_0();
+
         let mut nav = BasePagination::new(
             ElementId::from((self.id.clone(), "nav")),
             base_state.clone(),
         )
         .accessibility_label(nav_label)
+        .relative()
         .flex()
         .flex_row()
         .items_center()
@@ -274,6 +349,7 @@ impl RenderOnce for Pagination {
                 cx.stop_propagation();
             }
         })
+        .child(indicator_layer)
         .child(prev_button);
 
         let pill_radius = pill_shape.radii(36., 36., direction)[0];
@@ -292,11 +368,7 @@ impl RenderOnce for Pagination {
                     };
 
                     let bg = if is_active {
-                        if enabled {
-                            Some(active_bg)
-                        } else {
-                            Some(on_surface.opacity(0.12))
-                        }
+                        None
                     } else {
                         self.colors.inactive_container
                     };
@@ -338,6 +410,17 @@ impl RenderOnce for Pagination {
                         .when_some(bg, Styled::bg)
                         .aria_selected(is_active)
                         .when(enabled && !is_active, Styled::cursor_pointer)
+                        .when(is_active, |pill| {
+                            let active_bounds = active_bounds.clone();
+                            pill.child(
+                                canvas(
+                                    move |bounds, _, _| active_bounds.set(Some(bounds)),
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        })
                         .child(feedback_overlay(
                             feedback.clone(),
                             pill_shape,
@@ -398,7 +481,60 @@ impl RenderOnce for Pagination {
             }
         }
 
-        nav = nav.child(next_button);
+        let pag_id = self.id.clone();
+        let read_active = active_bounds;
+        let write_capsule = animated_capsule;
+        let indicator_probe = canvas(
+            move |row_bounds, window, cx| {
+                let Some(active) = read_active.get() else {
+                    indicator_visible.set(false);
+                    indicator_direction.set(direction);
+                    write_capsule.set(None);
+                    return;
+                };
+                let was_visible = indicator_visible.replace(true);
+                let prev_direction = indicator_direction.replace(direction);
+                let effective_motion =
+                    if cx.reduce_motion() || !was_visible || prev_direction != direction {
+                        MotionSpec::Instant
+                    } else {
+                        indicator_motion
+                    };
+                let target_center = f32::from(active.center().x - row_bounds.left());
+                let target_width = f32::from(active.size.width);
+                let center_sample = animate_with_status(
+                    (pag_id.clone(), "indicator-center"),
+                    target_center,
+                    effective_motion,
+                    window,
+                    cx,
+                );
+                let width_sample = animate_with_status(
+                    (pag_id.clone(), "indicator-width"),
+                    target_width,
+                    effective_motion,
+                    window,
+                    cx,
+                );
+                let animating = center_sample.is_running() || width_sample.is_running();
+                let rect = if animating {
+                    let width = px(width_sample.value.max(0.));
+                    let left = row_bounds.left() + px(center_sample.value) - width / 2.;
+                    Bounds::new(
+                        point(left, active.origin.y),
+                        size(width, active.size.height),
+                    )
+                } else {
+                    active
+                };
+                write_capsule.set(Some(rect));
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
+
+        nav = nav.child(next_button).child(indicator_probe);
 
         div().id(self.id).test_support().child(nav)
     }

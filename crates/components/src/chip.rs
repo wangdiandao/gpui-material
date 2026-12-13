@@ -3,7 +3,7 @@ mod palette;
 mod render;
 mod split;
 
-pub use group::{ChipGroup, ChipGroupItem, ChipGroupSelection};
+pub use group::{ChipGroup, ChipGroupItem, ChipGroupSelection, ChipGroupWidth};
 
 use std::rc::Rc;
 

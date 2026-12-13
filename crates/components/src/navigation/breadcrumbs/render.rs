@@ -15,7 +15,7 @@ use gpui_material_theme::{Direction, TypeRole, TypographyEmphasis};
 use crate::{Icon, IconName, Menu, MenuItem, navigation::overflow_strip::OverflowStripHandle};
 
 use super::{
-    BreadcrumbItem, Breadcrumbs,
+    BreadcrumbItem, Breadcrumbs, BreadcrumbsWidth,
     layout::{CollapsePlan, compute_collapse_plan},
     types::{IconFactory, ResolvedColors},
 };
@@ -28,6 +28,7 @@ const OVERFLOW_TRIGGER_HEIGHT: Pixels = px(32.);
 impl RenderOnce for Breadcrumbs {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let id = self.id.clone();
+        let width = self.width;
         let label = self.accessible_label.clone().unwrap_or_else(|| {
             SharedString::from(current_material_strings(window, cx).breadcrumb.clone())
         });
@@ -36,7 +37,12 @@ impl RenderOnce for Breadcrumbs {
             .test_support()
             .role(Role::Navigation)
             .aria_label(label)
-            .w_full()
+            .when_else(
+                width == BreadcrumbsWidth::FitContent,
+                Styled::max_w_full,
+                Styled::w_full,
+            )
+            .min_w_0()
             .overflow_hidden()
             .child(BreadcrumbsLayout::new(self, window, cx))
     }

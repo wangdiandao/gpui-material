@@ -80,7 +80,8 @@ mod slider;
 
 #[cfg(feature = "selection")]
 pub use chip::{
-    Chip, ChipColors, ChipGroup, ChipGroupItem, ChipGroupSelection, ChipStateColors, ChipVariant,
+    Chip, ChipColors, ChipGroup, ChipGroupItem, ChipGroupSelection, ChipGroupWidth,
+    ChipStateColors, ChipVariant,
 };
 #[cfg(feature = "selection")]
 pub use selection::{
@@ -178,17 +179,17 @@ pub use navigation::{
     AdaptiveNavigationVisibility, AdaptivePane, AdaptivePaneLayout, AdaptivePaneState, AppBar,
     AppBarAlignment, AppBarColors, AppBarColumn, AppBarItem, AppBarMenuState, AppBarRow,
     AppBarScrollBehavior, AppBarScrollState, AppBarVariant, BottomAppBar, BottomAppBarColors,
-    BreadcrumbItem, Breadcrumbs, BreadcrumbsColors, Feed, ListDetail, ListDetailPane,
-    NavigationBar, NavigationBarArrangement, NavigationBarColors, NavigationBarLayout,
-    NavigationDrawer, NavigationDrawerColors, NavigationDrawerEntry, NavigationDrawerMode,
-    NavigationDrawerSection, NavigationItem, NavigationItemColors, NavigationItemIconPosition,
-    NavigationItems, NavigationRail, NavigationRailArrangement, NavigationRailColors,
-    NavigationRailShapes, NavigationRailState, PaneAdaptStrategy, PaneBackBehavior,
-    PaneDestination, PaneExpansionAnchor, PaneLayoutDirective, PaneLayoutValue,
+    BreadcrumbItem, Breadcrumbs, BreadcrumbsColors, BreadcrumbsWidth, Feed, ListDetail,
+    ListDetailPane, NavigationBar, NavigationBarArrangement, NavigationBarColors,
+    NavigationBarLayout, NavigationDrawer, NavigationDrawerColors, NavigationDrawerEntry,
+    NavigationDrawerMode, NavigationDrawerSection, NavigationItem, NavigationItemColors,
+    NavigationItemIconPosition, NavigationItems, NavigationRail, NavigationRailArrangement,
+    NavigationRailColors, NavigationRailShapes, NavigationRailState, PaneAdaptStrategy,
+    PaneBackBehavior, PaneDestination, PaneExpansionAnchor, PaneLayoutDirective, PaneLayoutValue,
     PaneOverlayAlignment, PanePlacement, PaneRole, PaneSeparator, RailModalOptions, RailMode,
     Scaffold, ScaffoldContentLayout, ScaffoldFabPosition, StepItem, StepStatus, Stepper,
     StepperColors, StepperOrientation, SupportingPane, TabIndicatorLayout, TabIndicatorStyle,
-    TabIndicatorWidth, TabVariant, Tabs, TabsColors,
+    TabIndicatorWidth, TabVariant, Tabs, TabsColors, TabsWidth,
 };
 
 /// Installs component keybindings after initializing the Material root.

@@ -8,6 +8,24 @@ pub(super) type BreadcrumbSelect = Rc<dyn Fn(SharedString, &mut Window, &mut App
 pub(super) type IconFactory = Rc<dyn Fn() -> AnyElement>;
 pub(super) type SeparatorFactory = Rc<dyn Fn() -> AnyElement>;
 
+/// Horizontal sizing mode for [`super::Breadcrumbs`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum BreadcrumbsWidth {
+    /// Stretches the breadcrumb bar to fill its parent's available width (default).
+    ///
+    /// Applies `.w_full().min_w_0().overflow_hidden()` so the bar participates cleanly
+    /// in flex layouts without pushing siblings past container bounds.
+    #[default]
+    Fill,
+    /// Shrinks the breadcrumb bar to the intrinsic width of its visible segments while
+    /// clamping to the parent's width (`.max_w_full().min_w_0().overflow_hidden()`).
+    ///
+    /// Useful inside centered containers, `TitleBar::center`, or `flex_1()`-flanked rows.
+    /// Still collapses middle segments into the overflow menu when the parent is narrower
+    /// than the full path.
+    FitContent,
+}
+
 /// Optional color overrides for [`super::Breadcrumbs`].
 ///
 /// Omitted fields default to `OnSurfaceVariant` for ancestors and separators,

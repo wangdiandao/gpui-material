@@ -6,7 +6,7 @@ mod layout;
 mod render;
 mod types;
 
-pub use types::{BreadcrumbItem, BreadcrumbsColors};
+pub use types::{BreadcrumbItem, BreadcrumbsColors, BreadcrumbsWidth};
 
 use types::{BreadcrumbSelect, SeparatorFactory};
 
@@ -22,6 +22,7 @@ pub struct Breadcrumbs {
     pub(super) max_items: Option<usize>,
     pub(super) separator: Option<SeparatorFactory>,
     pub(super) colors: BreadcrumbsColors,
+    pub(super) width: BreadcrumbsWidth,
 }
 
 impl Breadcrumbs {
@@ -36,6 +37,7 @@ impl Breadcrumbs {
             max_items: None,
             separator: None,
             colors: BreadcrumbsColors::default(),
+            width: BreadcrumbsWidth::default(),
         }
     }
 
@@ -80,6 +82,13 @@ impl Breadcrumbs {
     /// Overrides ancestor, current, separator, and disabled colors.
     pub fn colors(mut self, colors: BreadcrumbsColors) -> Self {
         self.colors = colors;
+        self
+    }
+
+    /// Sets the horizontal sizing mode (`Fill` by default, or `FitContent` to shrink-wrap
+    /// to intrinsic path width while still clamping and collapsing when constrained).
+    pub fn width(mut self, width: BreadcrumbsWidth) -> Self {
+        self.width = width;
         self
     }
 }

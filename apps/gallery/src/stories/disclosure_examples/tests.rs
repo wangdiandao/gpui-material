@@ -386,3 +386,231 @@ fn pagination_pointer_keyboard_boundaries_ellipsis_and_rtl(cx: &mut gpui::TestAp
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(16));
 }
+
+#[gpui::test]
+fn pagination_sliding_active_capsule_animates_snaps_and_mirrors_rtl(cx: &mut gpui::TestAppContext) {
+    use gpui::{Bounds, Pixels, Point, ScaledPixels, WindowBounds, hsla, point, px, size};
+    use gpui_material::{PaginationColors, test::TestSupportExt as _};
+
+    const PILL_COLOR: gpui::Hsla = hsla(0.62, 0.72, 0.48, 1.0);
+
+    struct SlideHarness {
+        current: usize,
+    }
+
+    impl Render for SlideHarness {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let entity = cx.entity();
+            div().size_full().flex().flex_col().p_4().child(
+                div()
+                    .id("pag-center-row")
+                    .test_support()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .child(
+                        Pagination::new("pag-slide", self.current, 6)
+                            .visible_pages(6)
+                            .colors(PaginationColors {
+                                active_container: Some(PILL_COLOR),
+                                ..Default::default()
+                            })
+                            .on_change(move |page, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.current = page;
+                                    cx.notify();
+                                });
+                            }),
+                    ),
+            )
+        }
+    }
+
+    let unscale_bounds = |bounds: Bounds<ScaledPixels>, scale: f32| -> Bounds<Pixels> {
+        Bounds::new(
+            point(px(bounds.origin.x.0 / scale), px(bounds.origin.y.0 / scale)),
+            size(
+                px(bounds.size.width.0 / scale),
+                px(bounds.size.height.0 / scale),
+            ),
+        )
+    };
+    let pill_quads = |window: &Window| -> Vec<Bounds<Pixels>> {
+        let scale = window.scale_factor();
+        let mut rects = Vec::new();
+        for rect in crate::painted_quads(window)
+            .into_iter()
+            .filter(|quad| quad.background.as_solid() == Some(PILL_COLOR))
+            .map(|quad| unscale_bounds(quad.bounds, scale))
+        {
+            if !rects.contains(&rect) {
+                rects.push(rect);
+            }
+        }
+        rects
+    };
+    let page_id =
+        |page: usize| ElementId::from((ElementId::from("pag-slide"), format!("page-{page}")));
+
+    cx.update(|cx| {
+        crate::init_gallery(cx);
+        set_reduce_motion_preference(ReduceMotionPreference::Allow, cx);
+    });
+    let bounds = Bounds {
+        origin: Point::default(),
+        size: size(px(720.), px(240.)),
+    };
+    let (handle, view) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        },
+        |_, cx| cx.new(|_| SlideHarness { current: 1 }),
+    );
+
+    // Initial render: Pagination keeps intrinsic width, centered in row, with exactly 1 pill
+    // painted at page 1.
+    let (page1_cx, page5_cx) = cx
+        .update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            for _ in 0..3 {
+                window.simulate_next_frame(cx);
+                window.render_frame(cx);
+            }
+
+            let center_row = window.find("pag-center-row").bounds();
+            let pag = window.find("pag-slide").bounds();
+            assert!(
+                pag.size.width < px(500.),
+                "Pagination must keep intrinsic width, got {:?}",
+                pag.size.width
+            );
+            assert!(
+                (pag.center().x - center_row.center().x).abs() <= px(2.),
+                "Pagination must stay centered inside justify_center()"
+            );
+
+            let p1 = window.find(page_id(1)).bounds();
+            let p5 = window.find(page_id(5)).bounds();
+            let quads = pill_quads(window);
+            assert_eq!(quads.len(), 1);
+            assert!((quads[0].center().x - p1.center().x).abs() <= px(1.5));
+            (p1.center().x, p5.center().x)
+        })
+        .unwrap();
+
+    // Switch to page 5 with motion enabled: pill slides smoothly through intermediate position.
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.current = 5;
+            cx.notify();
+        });
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(60));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+        let quads = pill_quads(window);
+        assert_eq!(quads.len(), 1);
+        let mid_x = quads[0].center().x;
+        assert!(
+            mid_x > page1_cx + px(5.) && mid_x < page5_cx - px(5.),
+            "Pagination pill must animate mid-flight between {page1_cx:?} and {page5_cx:?}, got {mid_x:?}"
+        );
+    })
+    .unwrap();
+
+    // Settle on page 5.
+    cx.executor().advance_clock(Duration::from_millis(800));
+    cx.update_window(handle.into(), |_, window, cx| {
+        for _ in 0..3 {
+            window.simulate_next_frame(cx);
+            window.render_frame(cx);
+        }
+        let quads = pill_quads(window);
+        assert_eq!(quads.len(), 1);
+        assert!((quads[0].center().x - page5_cx).abs() <= px(1.5));
+    })
+    .unwrap();
+
+    // Reduced motion: snaps immediately to page 2 in one frame.
+    cx.update(|cx| {
+        set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
+        view.update(cx, |this, cx| {
+            this.current = 2;
+            cx.notify();
+        });
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+        let p2 = window.find(page_id(2)).bounds();
+        let quads = pill_quads(window);
+        assert_eq!(quads.len(), 1);
+        assert!(
+            (quads[0].center().x - p2.center().x).abs() <= px(1.5),
+            "reduced motion must snap Pagination pill immediately to page 2"
+        );
+    })
+    .unwrap();
+
+    // RTL flip with motion enabled: snaps immediately to mirrored page 2, then slides right-to-left to page 5.
+    cx.update(|cx| {
+        set_reduce_motion_preference(ReduceMotionPreference::Allow, cx);
+    });
+    let (rtl_p2_cx, rtl_p5_cx) = cx
+        .update_window(handle.into(), |_, window, cx| {
+            set_window_material_theme(
+                Some(MaterialTheme::default().direction(Direction::Rtl)),
+                window,
+                cx,
+            );
+            window.simulate_next_frame(cx);
+            window.render_frame(cx);
+
+            let p2 = window.find(page_id(2)).bounds();
+            let p5 = window.find(page_id(5)).bounds();
+            assert!(
+                p2.center().x > p5.center().x,
+                "RTL must mirror page 2 to physical right of page 5"
+            );
+            let quads = pill_quads(window);
+            assert_eq!(quads.len(), 1);
+            assert!(
+                (quads[0].center().x - p2.center().x).abs() <= px(1.5),
+                "LTR->RTL flip must snap Pagination pill immediately to mirrored page 2"
+            );
+            (p2.center().x, p5.center().x)
+        })
+        .unwrap();
+
+    cx.update(|cx| {
+        view.update(cx, |this, cx| {
+            this.current = 5;
+            cx.notify();
+        });
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(60));
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.simulate_next_frame(cx);
+        window.render_frame(cx);
+        let quads = pill_quads(window);
+        assert_eq!(quads.len(), 1);
+        let mid_x = quads[0].center().x;
+        assert!(
+            mid_x < rtl_p2_cx - px(5.) && mid_x > rtl_p5_cx + px(5.),
+            "RTL Pagination pill must slide right-to-left between {rtl_p2_cx:?} and {rtl_p5_cx:?}, got {mid_x:?}"
+        );
+    })
+    .unwrap();
+}

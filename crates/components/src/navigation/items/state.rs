@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 use gpui::{App, ElementId, Entity, FocusHandle, ScrollHandle, SharedString, Window};
 use gpui_material_theme::Direction;
@@ -14,6 +14,8 @@ pub(in crate::navigation) struct RowState {
     pub(super) reveal: Option<(Presentation, Direction, SharedString, usize)>,
     pub(super) tab_reveal: TabReveal,
     pub(super) roving_stop: Option<SharedString>,
+    pub(super) indicator_visible: Rc<Cell<bool>>,
+    pub(super) indicator_direction: Rc<Cell<Option<Direction>>>,
 }
 
 impl RowState {

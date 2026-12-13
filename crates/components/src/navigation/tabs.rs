@@ -20,6 +20,24 @@ pub enum TabVariant {
     Secondary,
 }
 
+/// Horizontal sizing mode for Material [`Tabs`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabsWidth {
+    /// Stretches the tab row to fill its parent's available width (default).
+    ///
+    /// Non-scrollable tabs share the row equally via `.flex_1()`.
+    #[default]
+    Fill,
+    /// Shrinks the tab row to the intrinsic width of its tabs while clamping to
+    /// the parent's width (`.max_w_full().min_w_0()`).
+    ///
+    /// Non-scrollable tabs omit `.flex_1()` so each tab sizes to its intrinsic
+    /// content (with standard Material horizontal padding and optional
+    /// [`Tabs::min_tab_width`]), making compact [`Tabs`] work cleanly inside
+    /// `TitleBar::center`, `justify_center()`, or `flex_1()`-flanked rows.
+    FitContent,
+}
+
 /// Optional tab row pigments. Per-tab overrides take precedence over `content`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TabsColors {
@@ -80,10 +98,11 @@ pub struct TabIndicatorLayout {
 type Indicator = Box<dyn Fn(TabIndicatorLayout) -> AnyElement>;
 
 pub(super) struct TabOptions {
+    pub width: TabsWidth,
     pub colors: TabsColors,
     pub scroll: Option<ScrollHandle>,
     pub edge_padding: Pixels,
-    pub min_tab_width: Pixels,
+    pub min_tab_width: Option<Pixels>,
     pub divider: Option<AnyElement>,
     pub indicator_style: Option<TabIndicatorStyle>,
     pub indicator_content: Option<Indicator>,
@@ -92,10 +111,11 @@ pub(super) struct TabOptions {
 impl Default for TabOptions {
     fn default() -> Self {
         Self {
+            width: TabsWidth::default(),
             colors: TabsColors::default(),
             scroll: None,
             edge_padding: px(52.),
-            min_tab_width: px(90.),
+            min_tab_width: None,
             divider: None,
             indicator_style: None,
             indicator_content: None,
@@ -123,6 +143,13 @@ impl Tabs {
         }
     }
 
+    /// Sets the horizontal sizing mode (`Fill` by default, or `FitContent` to shrink-wrap
+    /// to intrinsic tab widths while still clamping when constrained).
+    pub fn width(mut self, width: TabsWidth) -> Self {
+        self.options.width = width;
+        self
+    }
+
     /// Sets whether tabs use [`TabVariant::Primary`] (default) or [`TabVariant::Secondary`] styling.
     pub fn variant(mut self, variant: TabVariant) -> Self {
         self.variant = variant;
@@ -147,9 +174,9 @@ impl Tabs {
         self
     }
 
-    /// Sets the minimum width of a scrolling tab.
+    /// Sets the minimum width of a scrolling or content-fitted tab.
     pub fn min_tab_width(mut self, width: Pixels) -> Self {
-        self.options.min_tab_width = length(width).unwrap_or(px(90.));
+        self.options.min_tab_width = length(width);
         self
     }
 
@@ -293,6 +320,8 @@ pub(super) struct TabDecoration {
     pub variant: TabVariant,
     pub direction: Direction,
     pub target: Rc<TabIndicatorTarget>,
+    pub indicator_visible: Rc<Cell<bool>>,
+    pub indicator_direction: Rc<Cell<Option<Direction>>>,
     pub scroll: Option<ScrollHandle>,
     pub style: TabIndicatorStyle,
     pub content: Option<Indicator>,
@@ -337,7 +366,12 @@ impl TabDecoration {
                         2.
                     }))
                     .min((viewport.size.height - divider_height).max(px(0.)));
-                let motion = if cx.reduce_motion() {
+                let was_visible = self.indicator_visible.replace(true);
+                let prev_direction = self.indicator_direction.replace(Some(self.direction));
+                let motion = if cx.reduce_motion()
+                    || !was_visible
+                    || prev_direction.is_some_and(|prev| prev != self.direction)
+                {
                     MotionSpec::Instant
                 } else {
                     self.style.motion.unwrap_or_else(|| {

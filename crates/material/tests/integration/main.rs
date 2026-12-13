@@ -19,3 +19,5 @@ mod strings;
 mod system_sync;
 #[cfg(feature = "full")]
 mod ui;
+#[cfg(feature = "full")]
+mod width_modes_and_indicators;

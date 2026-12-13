@@ -10,7 +10,6 @@ pub(super) struct ItemPalette {
     pub(super) icon_color: Hsla,
     pub(super) label_color: Hsla,
     pub(super) selected_indicator: Hsla,
-    pub(super) tab_indicator: Hsla,
     pub(super) state_layer: Hsla,
 }
 
@@ -92,15 +91,6 @@ pub(super) fn resolve_palette(
             tone(ColorRole::SecondaryContainer),
         )
     };
-    let tab_indicator = item
-        .colors
-        .selected_indicator
-        .unwrap_or_else(|| tone(ColorRole::Primary))
-        .opacity(if item.disabled && styled_item {
-            0.38
-        } else {
-            1.
-        });
     let state_layer = mix_color(
         tone(ColorRole::OnSurface),
         tone(active_state_layer_role),
@@ -110,7 +100,6 @@ pub(super) fn resolve_palette(
         icon_color,
         label_color,
         selected_indicator,
-        tab_indicator,
         state_layer,
     }
 }

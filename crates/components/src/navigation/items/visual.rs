@@ -17,7 +17,7 @@ use gpui_material_theme::{
 use crate::Badge;
 
 use super::{
-    super::tabs::{TabIndicatorTarget, TabVariant, decorative_slot},
+    super::tabs::{TabIndicatorTarget, decorative_slot},
     NavigationItem, NavigationItemIconPosition, Presentation,
     palette::{ItemPalette, resolve_palette},
 };
@@ -122,7 +122,6 @@ pub(super) struct ItemVisual {
     pub(super) font_scale: f32,
     pub(super) tab_content: Option<Hsla>,
     pub(super) styled_item: bool,
-    pub(super) custom_indicator: bool,
     pub(super) indicator_target: Option<Rc<TabIndicatorTarget>>,
     pub(super) feedback: Rc<RefCell<FeedbackState>>,
     pub(super) interaction: InteractionState,
@@ -356,7 +355,7 @@ impl ItemVisual {
         } else {
             label.into_any_element()
         };
-        let padding = px(if horizontal { 16. } else { 4. });
+        let padding = px(if horizontal || tab { 16. } else { 4. });
         let pill_height = px(density.visual_size(32.).max(24.));
         let horizontal_pill_height = if rail {
             px(density.interactive_size(56.))
@@ -430,26 +429,5 @@ impl ItemVisual {
             .justify_center()
             .children(feedback_surface)
             .child(content)
-            .when(tab && !self.custom_indicator && selection > 0., |body| {
-                body.child(
-                    div()
-                        .absolute()
-                        .bottom_0()
-                        .w_full()
-                        .flex()
-                        .justify_center()
-                        .child(
-                            match self.presentation {
-                                Presentation::Tabs(TabVariant::Primary, _) => div()
-                                    .w_2_3()
-                                    .h(px(3.))
-                                    .rounded_tl(px(3.))
-                                    .rounded_tr(px(3.)),
-                                _ => div().w_full().h(px(2.)),
-                            }
-                            .bg(palette.tab_indicator.opacity(selection)),
-                        ),
-                )
-            })
     }
 }

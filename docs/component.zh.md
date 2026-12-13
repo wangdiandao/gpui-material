@@ -79,7 +79,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 为各标签提供不同的 ID，再用调用方持有的 `Entity<InteractionSource>` 和 `.interaction_source(&source)` 按该 ID 观察主操作。交互源报告悬停、按下、键盘焦点、拖动和禁用反馈；选中与移除仍由调用方控制。使用 `.track_focus(&focus)` 为主操作接入调用方持有的 `FocusHandle`，例如作为相邻标签 `.on_remove(...)` 的焦点恢复目标。
 
-使用 `ChipGroup::new(id, name, items)` 与 `ChipGroupItem` 条目构建受控标签集合（`Role::Group`），默认采用 Material 3 8 dp 间距、RTL 镜像与单一漫游 Tab 停靠点（左右键、`Home`/`End`，自动跳过禁用项）。通过 `.selection(ChipGroupSelection, selected)`（`Single`、`SingleRequired` 或默认的 `Multiple`）与 `.on_change(|ids, window, cx| ...)` 管理选中状态，也可使用 `.single_select(selected, |id, window, cx| ...)` 作为 `SingleRequired` 的快捷写法。可通过 `.variant(ChipVariant)` 选择变体（默认 `Filter`，同样支持 `Input`），通过组级默认值 `.tonal(bool)` 与 `.elevated(bool)` 统一配置成员外观（单项可覆盖），通过 `.disabled(bool)` 整体禁用组内所有条目（与单项禁用取逻辑或），通过 `.scrollable(true)`（及可选 `.scroll_handle(&handle)`）切换为单行横向滚动而非换行布局，并通过 `.spacing(px)` 与 `.row_spacing(px)` 调整间距。每个 `ChipGroupItem` 支持 `.leading_icon`、`.avatar`、`.trailing`、`.disabled`、`.tonal`、`.elevated`、`.tone` 与 `.on_remove(label, handler)`。
+使用 `ChipGroup::new(id, name, items)` 与 `ChipGroupItem` 条目构建受控标签集合（`Role::Group`），默认采用 Material 3 8 dp 间距、RTL 镜像与单一漫游 Tab 停靠点（左右键、`Home`/`End`，自动跳过禁用项）。通过 `.selection(ChipGroupSelection, selected)`（`Single`、`SingleRequired` 或默认的 `Multiple`）与 `.on_change(|ids, window, cx| ...)` 管理选中状态，也可使用 `.single_select(selected, |id, window, cx| ...)` 作为 `SingleRequired` 的快捷写法。可通过 `.variant(ChipVariant)` 选择变体（默认 `Filter`，同样支持 `Input`），通过组级默认值 `.tonal(bool)` 与 `.elevated(bool)` 统一配置成员外观（单项可覆盖），通过 `.disabled(bool)` 整体禁用组内所有条目（与单项禁用取逻辑或），通过 `.scrollable(true)`（及可选 `.scroll_handle(&handle)`）切换为单行横向滚动而非换行布局，通过 `.width(ChipGroupWidth)` 选择横向滚动行的宽度策略（`Fill` 默认撑满，或 `FitContent` 在内容较短时贴合内容宽度、受父容器约束时仍裁剪并滚动），并通过 `.spacing(px)` 与 `.row_spacing(px)` 调整间距。每个 `ChipGroupItem` 支持 `.leading_icon`、`.avatar`、`.trailing`、`.disabled`、`.tonal`、`.elevated`、`.tone` 与 `.on_remove(label, handler)`。
 
 ### 滑块
 
@@ -408,13 +408,13 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ### 标签页
 
-`Tabs::new(NavigationItems::new(id, name, items))` 默认创建固定的 Primary 标签页。用 `.variant(TabVariant::Secondary)` 选择 Secondary 样式，用 `.scrollable(true)` 启用横向滚动。为每个 `NavigationItem` 提供稳定 ID。应用通过 `.on_select(...)` 接收请求并通过 `NavigationItems::selected(id)` 提交选中状态。左右方向键按逻辑顺序移动焦点，Home 和 End 移到首个和末个可用标签，激活时请求选中。键盘导航跳过禁用标签。
+`Tabs::new(NavigationItems::new(id, name, items))` 默认创建固定的 Primary 标签页。用 `.variant(TabVariant::Secondary)` 选择 Secondary 样式，用 `.scrollable(true)` 启用横向滚动，用 `.width(TabsWidth)` 选择撑满宽度（`Fill`，默认）或贴合内容固有宽度（`FitContent`，便于放入居中容器或两侧带 `flex_1()` 的横向行，受限时仍正常裁剪）。为每个 `NavigationItem` 提供稳定 ID。应用通过 `.on_select(...)` 接收请求并通过 `NavigationItems::selected(id)` 提交选中状态。左右方向键按逻辑顺序移动焦点，Home 和 End 移到首个和末个可用标签，激活时请求选中。键盘导航跳过禁用标签。
 
 通过 `NavigationItem::icon_position(NavigationItemIconPosition::Start)` 将图标放在逻辑起始侧，在 RTL 窗口中镜像。默认 `Top` 将图标放在标签上方。`.label_content(element)` 可替换可见标签，无图标时可提供整项内容。构造器仍提供标签页的无障碍名称。`.badge(Badge::standalone())` 将徽标贴在图标或标签上方的逻辑末尾侧。徽标设有 `.accessible_label(...)` 时，其内容用作该标签项的无障碍描述。插槽仅用于呈现，焦点和激活由标签项处理。
 
 通过 `.colors(TabsColors)` 设置行容器、共用内容色和内置分隔线色。使用 `NavigationItem::colors(NavigationItemColors)` 为单项设置选中、未选中和禁用时的图标和标签色。选中标签可按 Top 与 Start 分别配色，也可设置单项选中指示器色。用 `NavigationItem::interaction_source(&source)` 接入由调用方持有的 `Entity<InteractionSource>`，通过 `ElementId::from((collection_id, destination_id))` 读取状态。标签重新排序或移除时，ID 和交互监听随标签项更新。
 
-用 `.indicator_style(TabIndicatorStyle)` 设置高度、逻辑形状、颜色和动效。`TabIndicatorWidth::Default` 保留预设宽度，`Tab` 覆盖所选标签，`Content` 使用测得的图标与标签宽度，`Fixed(width)` 使用不超过标签宽度的逻辑像素值。可用空间允许时，内容宽度至少为 24 dp。切换选中项时，可配置指示器的位置和宽度会过渡到目标。启用减少动态效果时直接应用目标状态。`.indicator_content(|layout: TabIndicatorLayout| ...)` 替换可见指示器，可读取选中 ID、计算后的边界、内容宽度和颜色。内容会裁剪到指示器边界和行视口内。`.divider(element)` 替换横跨视口的底部分隔线。向任一自定义插槽传入 `gpui::Empty` 可省略对应装饰。
+默认激活标签指示条会在切换选中项时通过主题的快速空间弹簧平滑滑动其位置与宽度，并在启用减少动态效果或切换 LTR/RTL 方向时立即落位。用 `.indicator_style(TabIndicatorStyle)` 可覆盖高度、逻辑形状、颜色、宽度和动效：`TabIndicatorWidth::Default` 保留预设宽度，`Tab` 覆盖所选标签，`Content` 使用测得的图标与标签宽度（可用空间允许时至少为 24 dp），`Fixed(width)` 使用不超过标签宽度的逻辑像素值。`.indicator_content(|layout: TabIndicatorLayout| ...)` 替换可见指示器，可读取选中 ID、计算后的边界、内容宽度和颜色，内容会裁剪到指示器边界和行视口内。`.divider(element)` 替换横跨视口的底部分隔线。向任一自定义插槽传入 `gpui::Empty` 可省略对应装饰。
 
 滚动行可通过 `.edge_padding(pixels)` 设置逻辑两端留白，通过 `.min_tab_width(pixels)` 设置最小标签宽度，默认分别为 52 和 90 dp。无效长度沿用默认值，较大的自定义值受窗口宽度约束。用 `.scroll_handle(&handle)` 接入外部滚动句柄，也可由标签行保留自己的句柄。选中项或焦点项变化时，标签行将对应项滚入视口，并处理重新排序和视口或标签尺寸变化。普通重绘保留调用方或用户当前的滚动偏移。
 
@@ -454,7 +454,7 @@ Filter 和 Input 渲染调用方的 `.selected(value)`，并通过 `.on_change` 
 
 ### 面包屑导航
 
-`Breadcrumbs::new(id, items)` 根据调用方持有的 `BreadcrumbItem`（支持 `.icon(|| element)`、`.disabled(bool)`）渲染桌面端路径导航（`navigation` 特性，地标 `Role::Navigation`，默认 `.accessible_label("Breadcrumb")`）。上级路径段为键盘可访问按钮，激活后通过 `.on_select(|id, window, cx| ...)` 报告对应项 ID；末尾当前段默认不可导航并暴露当前页语义。分隔符默认使用 `Icon::new(IconName::ChevronRight).size(px(16.)).mirror_in_rtl(true)`，可通过 `.separator(|| ...)` 自定义，通过 `.colors(BreadcrumbsColors)` 覆写上级、当前项、分隔符和禁用颜色。当路径段超出 `.max_items(count)` 或可用宽度受限时，中间路径段自动折叠到由省略号（`…`）按钮触发的锚定 Material `Menu` 中，同时保留首段与末尾/当前段；从菜单中选择折叠项同样触发 `.on_select`。路径段顺序与分隔符均随 RTL 镜像。
+`Breadcrumbs::new(id, items)` 根据调用方持有的 `BreadcrumbItem`（支持 `.icon(|| element)`、`.disabled(bool)`）渲染桌面端路径导航（`navigation` 特性，地标 `Role::Navigation`，默认 `.accessible_label("Breadcrumb")`）。上级路径段为键盘可访问按钮，激活后通过 `.on_select(|id, window, cx| ...)` 报告对应项 ID；末尾当前段默认不可导航并暴露当前页语义。分隔符默认使用 `Icon::new(IconName::ChevronRight).size(px(16.)).mirror_in_rtl(true)`，可通过 `.separator(|| ...)` 自定义，通过 `.width(BreadcrumbsWidth)` 选择撑满宽度（`Fill`，默认）或贴合路径固有宽度（`FitContent`，便于放入居中容器或两侧带 `flex_1()` 的横向行，受父容器约束时仍自动折叠），通过 `.colors(BreadcrumbsColors)` 覆写上级、当前项、分隔符和禁用颜色。当路径段超出 `.max_items(count)` 或可用宽度受限时，中间路径段自动折叠到由省略号（`…`）按钮触发的锚定 Material `Menu` 中，同时保留首段与末尾/当前段；从菜单中选择折叠项同样触发 `.on_select`。路径段顺序与分隔符均随 RTL 镜像。
 
 ### 纵向拖动把手
 
@@ -647,7 +647,7 @@ Filled、Filled Tonal、Elevated 和 Outlined 预设为各 Material 尺寸提供
 
 `Accordion::new(id, items)` 基于 `gpui_base::Accordion`（`Role::Group`、标题、触发按钮和 `Role::Region` 面板）协调受控的 `AccordionItem` 列表。通过 `.mode(AccordionMode)` 选择 `Single`、`SingleRequired` 或 `Multiple`，通过 `.variant(AccordionVariant)` 选择 `Standard`（带 `OutlineVariant` 分隔线）或 `Segmented`（Material 3 Expressive 分段卡片圆角与间距）。通过 `.expanded(ids)`（或 `.expanded_id(Option<id>)`）传入当前展开的条目 ID，并通过 `.on_change(|ids, window, cx| ...)`（或 `.on_single_change(|id, window, cx| ...)`）处理状态请求。可用触发按钮组成纵向漫游焦点组（`Up`、`Down`、`Home`、`End`，自动跳过禁用项），同时保持展开面板内部控件的独立焦点。支持单项 `.disabled(bool)`、`.keep_mounted(bool)`、`.heading_level(usize)`、`.track_focus(&focus)`、`.interaction_source(&source)`，以及整组 `.disabled(bool)`、`.spacing(px)`、`.content_padding(LogicalEdges)`、`.bordered(bool)` 和 `.colors(AccordionColors)`。
 
-`Pagination::new(id, current_page, total_pages)` 基于 `gpui_base::Pagination` 渲染 Material 3 桌面端分页导航栏（`Role::Navigation`）。组件会将 `current_page` 限制在 `1..=total_pages` 范围内，渲染支持 RTL 镜像且在边界自动禁用的上一页/下一页 `IconButton`，使用 `PrimaryContainer` / `OnPrimaryContainer` 高亮当前页胶囊按钮，并按 `.visible_pages(count)` 用省略号（`…`）截断较长页码区间。通过 `.on_change(|page, window, cx| ...)` 处理切页请求，支持 `.disabled(bool)`、`.accessible_label(label)`、`.previous_label(label)`、`.next_label(label)`、`.shape(CornerShape)` 与 `.colors(PaginationColors)`，可用 `Left`/`Right`/`Home`/`End`（随书写方向镜像）或 `Tab` 在可用按钮间移动焦点。
+`Pagination::new(id, current_page, total_pages)` 基于 `gpui_base::Pagination` 渲染贴合内容宽度的 Material 3 桌面端分页导航栏（`Role::Navigation`）。组件会将 `current_page` 限制在 `1..=total_pages` 范围内，渲染支持 RTL 镜像且在边界自动禁用的上一页/下一页 `IconButton`，在页码按钮后方绘制带空间弹簧滑动过渡的 `PrimaryContainer` 当前页胶囊配合 `OnPrimaryContainer` 文本（在减少动态效果或 LTR/RTL 方向切换时立即落位），并按 `.visible_pages(count)` 用省略号（`…`）截断较长页码区间。通过 `.on_change(|page, window, cx| ...)` 处理切页请求，支持 `.disabled(bool)`、`.accessible_label(label)`、`.previous_label(label)`、`.next_label(label)`、`.shape(CornerShape)` 与 `.colors(PaginationColors)`，可用 `Left`/`Right`/`Home`/`End`（随书写方向镜像）或 `Tab` 在可用按钮间移动焦点。
 
 <a id="command-palette"></a>
 

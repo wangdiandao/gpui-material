@@ -684,9 +684,10 @@ impl RenderOnce for NumberInput {
         }
 
         let base_step = perform_step.clone();
-        div().id(self.id).test_support().w_full().child(
+        div().id(self.id).test_support().w_full().min_w_0().child(
             BaseNumberInput::new(&editor)
                 .w_full()
+                .min_w_0()
                 .stepper(false)
                 .disabled(disabled)
                 .accessibility_label(self.label)

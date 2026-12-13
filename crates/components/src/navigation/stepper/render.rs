@@ -320,6 +320,7 @@ impl RenderOnce for Stepper {
             .role(Role::List)
             .aria_label(accessible_label)
             .w_full()
+            .min_w_0()
             .on_key_down(move |event, window, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;

@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AccessibleAction, AnyElement, App, ElementId, FocusHandle, Hsla, InteractiveElement,
@@ -18,7 +18,7 @@ use crate::Badge;
 use super::{
     super::{
         rail::{NavigationRailArrangement, RailPresentation},
-        tabs::{TabDecoration, TabIndicatorTarget, TabOptions, decorative_slot},
+        tabs::{TabDecoration, TabIndicatorTarget, TabOptions, TabsWidth, decorative_slot},
     },
     NavigationItem, NavigationItemColors, NavigationItemIconPosition, NavigationItems,
     Presentation, Select,
@@ -37,7 +37,8 @@ fn build_tab_decoration(
     scrollable: bool,
     scroll: &ScrollHandle,
     indicator_color: Hsla,
-    custom_indicator: bool,
+    indicator_visible: Rc<Cell<bool>>,
+    indicator_direction: Rc<Cell<Option<Direction>>>,
     has_custom_divider: bool,
 ) -> Option<(usize, TabDecoration)> {
     let tabs = tabs.as_mut()?;
@@ -48,9 +49,6 @@ fn build_tab_decoration(
         .iter()
         .enumerate()
         .find(|(_, item)| selected == Some(&item.id))?;
-    if !custom_indicator {
-        return None;
-    }
     let style = tabs.indicator_style.unwrap_or_default();
     let tint = item
         .colors
@@ -65,6 +63,8 @@ fn build_tab_decoration(
             variant,
             direction,
             target: Rc::new(TabIndicatorTarget::default()),
+            indicator_visible,
+            indicator_direction,
             scroll: scrollable.then(|| scroll.clone()),
             style,
             content: tabs.indicator_content.take(),
@@ -91,7 +91,7 @@ struct DestinationRowContext<'a> {
     rtl: bool,
     rail: bool,
     tab: bool,
-    custom_indicator: bool,
+    fit_content: bool,
     indicator_target: Option<(usize, Rc<TabIndicatorTarget>)>,
     count: usize,
     ring: Hsla,
@@ -131,7 +131,6 @@ fn build_destination_element(
         font_scale: ctx.font_scale,
         tab_content: ctx.tab_content,
         styled_item,
-        custom_indicator: ctx.custom_indicator,
         indicator_target: ctx
             .indicator_target
             .as_ref()
@@ -173,10 +172,13 @@ fn build_destination_element(
             ctx.rail,
             |button| button.flex_none().w_full(),
             |button| {
-                button.flex_1().when(
-                    matches!(ctx.presentation, Presentation::Tabs(_, true)),
-                    |button| button.flex_none().min_w(ctx.min_tab_width),
-                )
+                if matches!(ctx.presentation, Presentation::Tabs(_, true)) {
+                    button.flex_none().min_w(ctx.min_tab_width)
+                } else if ctx.fit_content {
+                    button.min_w(ctx.min_tab_width)
+                } else {
+                    button.flex_1()
+                }
             },
         )
         .when_some(ctx.centered_widths, |button, (minimum, maximum)| {
@@ -327,9 +329,15 @@ impl NavigationItems {
             &scroll,
             cx,
         );
-        let custom_indicator = tabs
-            .as_ref()
-            .is_some_and(|tabs| tabs.indicator_style.is_some() || tabs.indicator_content.is_some());
+        let tab_width = tabs.as_ref().map_or(TabsWidth::Fill, |tabs| tabs.width);
+        let fit_content = tab && tab_width == TabsWidth::FitContent;
+        let (indicator_visible, indicator_direction) = {
+            let state = state.read(cx);
+            (
+                state.indicator_visible.clone(),
+                state.indicator_direction.clone(),
+            )
+        };
         let custom_divider = tabs.as_mut().and_then(|tabs| tabs.divider.take());
         let decoration = build_tab_decoration(
             &self.id,
@@ -341,9 +349,14 @@ impl NavigationItems {
             scrollable,
             &scroll,
             indicator_color,
-            custom_indicator,
+            indicator_visible.clone(),
+            indicator_direction.clone(),
             custom_divider.is_some(),
         );
+        if tab && decoration.is_none() {
+            indicator_visible.set(false);
+            indicator_direction.set(Some(direction));
+        }
         let indicator_target = decoration
             .as_ref()
             .map(|(index, decoration)| (*index, decoration.target.clone()));
@@ -351,9 +364,18 @@ impl NavigationItems {
         let edge_padding = tabs
             .as_ref()
             .map_or(px(52.), |tabs| tabs.edge_padding.min(width / 2.));
-        let min_tab_width = tabs
-            .as_ref()
-            .map_or(px(90.), |tabs| tabs.min_tab_width.min(width.max(px(90.))));
+        let min_tab_width = if scrollable {
+            tabs.as_ref()
+                .and_then(|tabs| tabs.min_tab_width)
+                .unwrap_or(px(90.))
+                .min(width.max(px(90.)))
+        } else if fit_content {
+            tabs.as_ref()
+                .and_then(|tabs| tabs.min_tab_width)
+                .map_or(px(48.), |min| min.min(width.max(px(48.))))
+        } else {
+            px(48.)
+        };
         let count = items.len();
         let centered_widths = (presentation.centered() && count > 0).then(|| {
             // Compose reserves side space for short labels, while capping wider
@@ -386,7 +408,7 @@ impl NavigationItems {
             .role(if tab { Role::TabList } else { Role::ListBox })
             .aria_label(self.label)
             .flex()
-            .w_full()
+            .when_else(fit_content, Styled::max_w_full, Styled::w_full)
             .min_w_0()
             .when_else(
                 rail,
@@ -400,7 +422,7 @@ impl NavigationItems {
                 },
                 |row| {
                     row.flex_row()
-                        .flex_none()
+                        .when(!fit_content, Styled::flex_none)
                         .min_h(height)
                         .when(custom_divider.is_none(), |row| row.bg(background))
                 },
@@ -455,7 +477,7 @@ impl NavigationItems {
             rtl,
             rail,
             tab,
-            custom_indicator,
+            fit_content,
             indicator_target,
             count,
             ring,
@@ -467,7 +489,7 @@ impl NavigationItems {
         if custom_divider.is_some() || decoration.is_some() {
             div()
                 .relative()
-                .w_full()
+                .when_else(fit_content, Styled::max_w_full, Styled::w_full)
                 .min_w_0()
                 .when(custom_divider.is_some(), |host| host.bg(background))
                 .children(custom_divider.map(|divider| {

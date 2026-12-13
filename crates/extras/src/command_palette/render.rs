@@ -1,17 +1,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, App, ElementId, Entity, EntityInputHandler, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, transparent_black,
+    AccessibleAction, App, ElementId, Entity, EntityInputHandler, Focusable, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black,
 };
 use gpui_base::{
     Button as BaseButton, TestSupportExt,
     input::{Enter as InputEnter, MoveDown, MoveEnd, MoveHome, MoveUp},
 };
 use gpui_material_components::{
-    ControlSize, Dialog, Divider, Icon, IconButton, IconName, Scrollbar, Text, TextField,
-    TextFieldColorOverrides, TextFieldColors,
+    Button, ButtonColors, ButtonVariant, ControlSize, Dialog, Divider, Icon, IconButton, IconName,
+    Scrollbar, Text, TextField, TextFieldColorOverrides, TextFieldColors,
 };
 use gpui_material_foundation::{
     Surface, color, current_material_strings, current_material_theme, isolated_scroll,
@@ -79,6 +79,9 @@ impl RenderOnce for CommandPalette {
         let empty_label = self
             .empty_label
             .unwrap_or_else(|| SharedString::from(strings.no_results.clone()));
+        let clear_label = self
+            .clear_label
+            .unwrap_or_else(|| SharedString::from(strings.clear.clone()));
         let close_label = self
             .close_label
             .unwrap_or_else(|| SharedString::from(strings.close.clone()));
@@ -97,13 +100,25 @@ impl RenderOnce for CommandPalette {
                 model.active_command_id().cloned(),
             )
         };
-        let query = if editor.update(cx, |input, cx| {
-            input.marked_text_range(window, cx).is_none()
-        }) {
-            editor.read(cx).value()
-        } else {
-            stored_query
-        };
+        let (query, has_query, editor_editable, editor_focus) = editor.update(cx, |input, cx| {
+            let marked = input.marked_text_range(window, cx);
+            let value = input.value();
+            let has_text =
+                !value.is_empty() || marked.as_ref().is_some_and(|range| !range.is_empty());
+            let query = if marked.is_none() {
+                value
+            } else {
+                stored_query
+            };
+            let has_query = has_text || !query.is_empty();
+            (
+                query,
+                has_query,
+                input.is_editable(),
+                input.focus_handle(cx),
+            )
+        });
+        let show_clear = self.clearable && has_query && editor_editable;
 
         let filtered: Vec<CommandItem> = self
             .items
@@ -168,6 +183,8 @@ impl RenderOnce for CommandPalette {
         let state_for_rows = self.state.clone();
         dialog.body_content(move |_, dismiss| {
             let input_id = ElementId::from((palette_id.clone(), "input"));
+            let clear_id = ElementId::from((palette_id.clone(), "clear"));
+            let clear_divider_id = ElementId::from((palette_id.clone(), "clear-divider"));
             let close_id = ElementId::from((palette_id.clone(), "close"));
             let results_id = ElementId::from((palette_id.clone(), "results"));
             let empty_id = ElementId::from((palette_id.clone(), "empty"));
@@ -203,11 +220,56 @@ impl RenderOnce for CommandPalette {
                                     .role(TypeRole::BodyLarge)
                                     .color_override(on_surface_variant),
                             )
-                            .clearable(true)
+                            .clearable(false)
                             .indicator_width(px(0.), px(0.))
                             .colors(input_colors),
                     ),
                 )
+                .when(show_clear, |header| {
+                    let editor_for_clear = editor.clone();
+                    let focus_for_clear = editor_focus.clone();
+                    header
+                        .child(
+                            div()
+                                .flex_none()
+                                .capture_any_mouse_down(|event, window, _| {
+                                    if event.button == MouseButton::Left {
+                                        window.prevent_default();
+                                    }
+                                })
+                                .child(
+                                    Button::new(clear_id, clear_label)
+                                        .variant(ButtonVariant::Text)
+                                        .size(ControlSize::ExtraSmall)
+                                        .colors(ButtonColors {
+                                            content: Some(on_surface_variant),
+                                            ..Default::default()
+                                        })
+                                        .on_activate(move |window, cx| {
+                                            editor_for_clear.update(cx, |input, cx| {
+                                                if input.is_editable() {
+                                                    input.replace_all(
+                                                        SharedString::default(),
+                                                        window,
+                                                        cx,
+                                                    );
+                                                }
+                                            });
+                                            focus_for_clear.focus(window, cx);
+                                            window.refresh();
+                                        }),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id(clear_divider_id)
+                                .test_support()
+                                .flex_none()
+                                .w(px(1.))
+                                .h(px(20.))
+                                .bg(divider_color),
+                        )
+                })
                 .child(
                     IconButton::standard(close_id, close_label, Icon::new(IconName::Close))
                         .size(ControlSize::ExtraSmall)

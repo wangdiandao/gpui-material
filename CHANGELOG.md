@@ -7,6 +7,7 @@ See [versioning and releases](docs/release.md) for the release process.
 ### Components and extras
 
 - Add `ButtonGroupWidth` (`Fill` default, `FitContent`) with `ButtonGroup::width(...)` and an optional continuous sliding active capsule indicator (`ButtonGroup::sliding_indicator(bool)`, `ButtonGroup::indicator_style(ButtonGroupIndicatorStyle)`) in `gpui-material-extras` (`expressive-groups`, re-exported at `gpui_material` root), supporting content-fitted sizing inside centered or `flex_1()`-flanked rows with overflow clamping, unified resting tracks for connected opaque variants, RTL mirroring, and reduced-motion snapping.
+- Fix `CommandPalette` in `gpui-material-extras` (`command-palette`) showing two adjacent `×` buttons when text is entered: disable the embedded `TextField`'s internal clear icon and render a distinct localized text clear action separated by a vertical hairline divider from the modal close icon button, while preserving search-input focus and RTL mirroring; add `CommandPalette::clearable(bool)` (default `true`) and `CommandPalette::clear_label(label)` (defaulting to `MaterialStrings::clear`).
 
 ## 0.5.3 - 2026-12-11
 

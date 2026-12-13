@@ -3,6 +3,7 @@ use gpui::{
     SharedString, Window,
 };
 use gpui_material_components::{DialogState, TextFieldEvent, TextFieldState};
+use gpui_material_foundation::DragCapture;
 use jiff::civil::Time;
 
 use super::types::{
@@ -20,6 +21,7 @@ pub struct TimePickerState {
     pub(super) locale: TimePickerLocale,
     pub(super) input_attempted: bool,
     pub(super) dial_dragging: bool,
+    pub(super) dial_drag_capture: Option<DragCapture>,
     pub(super) mode_revision: u64,
     pub(super) hour: Entity<TextFieldState>,
     pub(super) minute: Entity<TextFieldState>,
@@ -84,6 +86,13 @@ impl TimePickerState {
             }
         }
         cx.observe(&dialog, |_, _, cx| cx.notify()).detach();
+        cx.observe_window_activation(window, |state, window, cx| {
+            if !window.is_window_active() && state.dial_dragging {
+                window.release_pointer();
+                state.cancel_dial_drag(cx);
+            }
+        })
+        .detach();
         let state = Self {
             draft: Time::midnight(),
             segment: TimePickerSegment::Hour,
@@ -93,6 +102,7 @@ impl TimePickerState {
             locale: TimePickerLocale::default(),
             input_attempted: false,
             dial_dragging: false,
+            dial_drag_capture: None,
             mode_revision: 0,
             hour,
             minute,
@@ -222,9 +232,19 @@ impl TimePickerState {
         self.set_part(TimePickerSegment::Minute, minute, window, cx)
     }
 
+    pub(super) fn cancel_dial_drag(&mut self, cx: &mut Context<Self>) {
+        let was_dragging = self.dial_dragging || self.dial_drag_capture.is_some();
+        self.dial_dragging = false;
+        self.dial_drag_capture = None;
+        if was_dragging {
+            cx.notify();
+        }
+    }
+
     /// Switches the active editing segment between hours and minutes.
     pub fn set_segment(&mut self, segment: TimePickerSegment, cx: &mut Context<Self>) {
         self.dial_dragging = false;
+        self.dial_drag_capture = None;
         if segment != self.segment {
             self.segment = segment;
             cx.notify();
@@ -245,6 +265,7 @@ impl TimePickerState {
             let restore_focus = self.panel.contains_focused(window, cx);
             self.mode = mode;
             self.dial_dragging = false;
+            self.dial_drag_capture = None;
             self.mode_revision = self.mode_revision.wrapping_add(1);
             if mode != TimePickerVariant::Input {
                 self.picker_mode = mode;
@@ -287,6 +308,7 @@ impl TimePickerState {
     pub fn open(&mut self, value: Time, window: &mut Window, cx: &mut Context<Self>) {
         if !self.is_open(cx) {
             self.dial_dragging = false;
+            self.dial_drag_capture = None;
             self.mode_revision = self.mode_revision.wrapping_add(1);
             self.set_value(value, window, cx);
             self.dialog.update(cx, |dialog, cx| dialog.open(window, cx));
@@ -298,6 +320,8 @@ impl TimePickerState {
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_open(cx) {
             self.dial_dragging = false;
+            self.dial_drag_capture = None;
+            window.release_pointer();
             self.discard_composition(window, cx);
             self.sync_wheels(cx);
             self.dialog
@@ -599,11 +623,13 @@ mod tests {
             display_hour(Time::constant(23, 59, 0, 0), TimeFormat::TwentyFourHour),
             23
         );
+        let strings = gpui_material_theme::MaterialStrings::default();
         assert_eq!(
             super::super::types::format_time(
                 Time::constant(0, 5, 0, 0),
                 TimeFormat::TwelveHour,
-                &locale
+                &locale,
+                &strings,
             )
             .as_ref(),
             "12:05 AM"
@@ -612,7 +638,8 @@ mod tests {
             super::super::types::format_time(
                 Time::constant(15, 45, 0, 0),
                 TimeFormat::TwentyFourHour,
-                &locale
+                &locale,
+                &strings,
             )
             .as_ref(),
             "15:45"

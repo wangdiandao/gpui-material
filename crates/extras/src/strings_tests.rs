@@ -519,3 +519,141 @@ fn date_and_time_pickers_respect_material_strings_and_confirm_label(cx: &mut Tes
     let scoped_zh: SharedString = "局部色相".into();
     let _ = (scoped_zh, ThemeScope::new(div()));
 }
+
+#[gpui::test]
+fn time_picker_resolves_locale_defaults_from_material_strings_with_custom_override(
+    cx: &mut TestAppContext,
+) {
+    use crate::date_time::{TimeFormat, TimePickerDialog, TimePickerLocale};
+
+    struct Host {
+        default_state: Entity<TimePickerState>,
+        custom_state: Entity<TimePickerState>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .p_4()
+                .child(TimePickerDialog::new(
+                    "tp-strings",
+                    "选择时间",
+                    &self.default_state,
+                ))
+                .child(TimePickerDialog::new(
+                    "tp-custom",
+                    "自定义时间",
+                    &self.custom_state,
+                ))
+        }
+    }
+
+    let zh = MaterialStrings::default()
+        .am("上午")
+        .pm("下午")
+        .hour("小时")
+        .minute("分钟")
+        .time_separator("：")
+        .invalid_time("请输入有效时间");
+
+    let (mut visual, view) = open_test_window(cx, zh, |window, cx| {
+        let default_state = cx.new(|cx| {
+            let mut state = TimePickerState::new(window, cx);
+            state.set_format(TimeFormat::TwelveHour, window, cx);
+            state.set_mode(TimePickerVariant::Dial, window, cx);
+            state.open(Time::constant(9, 30, 0, 0), window, cx);
+            state
+        });
+        let custom_state = cx.new(|cx| {
+            let mut state = TimePickerState::new(window, cx);
+            state.set_format(TimeFormat::TwelveHour, window, cx);
+            state.set_locale(
+                TimePickerLocale::default()
+                    .labels("H", "M", ".", "a.m.", "p.m.")
+                    .validation_message("Bad time"),
+                window,
+                cx,
+            );
+            state
+        });
+        cx.new(|_| Host {
+            default_state,
+            custom_state,
+        })
+    });
+
+    // Default TimePickerLocale resolves AM/PM, hour, minute, separator from MaterialStrings.
+    visual.update(|window, _| {
+        assert_eq!(
+            window.find(id_pair("tp-strings", "am")).label(),
+            Some("上午")
+        );
+        assert_eq!(
+            window.find(id_pair("tp-strings", "pm")).label(),
+            Some("下午")
+        );
+        assert_eq!(
+            window.find(id_pair("tp-strings", "select-hour")).label(),
+            Some("小时 09")
+        );
+        assert_eq!(
+            window.find(id_pair("tp-strings", "select-minute")).label(),
+            Some("分钟 30")
+        );
+        assert_eq!(
+            window.find(id_pair("tp-strings", "dial")).label(),
+            Some("小时, 09：30 上午")
+        );
+    });
+
+    // Switch to Input mode and confirm localized hour/minute field labels and invalid_time message.
+    visual.update(|window, cx| {
+        let state = view.read(cx).default_state.clone();
+        state.update(cx, |s, cx| {
+            s.set_mode(TimePickerVariant::Input, window, cx);
+            s.set_hour_input("99", window, cx);
+        });
+        window.render_frame(cx);
+        window.within("tp-strings").click("confirm", cx);
+        window.render_frame(cx);
+    });
+    visual.update(|window, _| {
+        assert_eq!(
+            window.find(id_pair("tp-strings", "hour")).label(),
+            Some("小时")
+        );
+        assert_eq!(
+            window.find(id_pair("tp-strings", "minute")).label(),
+            Some("分钟")
+        );
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        assert!(tree.contains("请输入有效时间"), "{tree}");
+    });
+
+    // Close default dialog and open custom-locale dialog; explicit TimePickerLocale wins.
+    visual.update(|window, cx| {
+        let default_state = view.read(cx).default_state.clone();
+        default_state.update(cx, |s, cx| s.close(window, cx));
+        let custom_state = view.read(cx).custom_state.clone();
+        custom_state.update(cx, |s, cx| {
+            s.set_mode(TimePickerVariant::Dial, window, cx);
+            s.open(Time::constant(14, 15, 0, 0), window, cx);
+        });
+        window.render_frame(cx);
+    });
+    visual.update(|window, _| {
+        assert_eq!(
+            window.find(id_pair("tp-custom", "am")).label(),
+            Some("a.m.")
+        );
+        assert_eq!(
+            window.find(id_pair("tp-custom", "pm")).label(),
+            Some("p.m.")
+        );
+        assert_eq!(
+            window.find(id_pair("tp-custom", "dial")).label(),
+            Some("H, 02.15 p.m.")
+        );
+    });
+}

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use gpui::{Context, Pixels, px};
+use gpui_material_foundation::motion_duration;
 use gpui_material_theme::{MotionKind, MotionScheme, MotionSpec, MotionSpeed};
 
 /// Logical edge toward which the toolbar exits. Start and End mirror in RTL.
@@ -28,7 +29,11 @@ pub struct ToolbarFling {
 impl Default for ToolbarFling {
     fn default() -> Self {
         Self {
-            projection: Duration::from_millis(150),
+            projection: motion_duration(MotionScheme::default().spec(
+                MotionKind::Effects,
+                MotionSpeed::Slow,
+                false,
+            )),
             motion: None,
         }
     }

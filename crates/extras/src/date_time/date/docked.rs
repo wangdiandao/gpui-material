@@ -12,10 +12,10 @@ use gpui_material_components::{
     TextFieldVariant,
 };
 use gpui_material_foundation::{
-    Surface, ThemeScope, current_material_strings, current_material_theme, logical_anchor,
-    suppress_ancestor_tooltips,
+    Surface, ThemeScope, current_material_strings, current_material_theme, is_activation_key,
+    is_dismiss_key, logical_anchor, suppress_ancestor_tooltips,
 };
-use gpui_material_theme::{ColorRole, Elevation};
+use gpui_material_theme::{ColorRole, CornerRole, Elevation};
 
 use super::{
     DatePicker,
@@ -53,24 +53,21 @@ impl DatePicker {
             );
             let max_panel_height = (window.viewport_size().height - px(16.)).max(px(1.));
             let max_scroll_height = (max_panel_height - px(24.)).max(px(1.));
-            let panel = div()
-                .id((self.id.clone(), "docked"))
-                .test_support()
-                .role(Role::Dialog)
-                .aria_label(self.label)
-                .track_focus(&scope)
-                .tab_group()
-                .occlude()
-                .on_mouse_down_out(move |event, window, cx| {
+            let on_outside = ThemeScope::bind_event(
+                move |event: &gpui::MouseDownEvent, window, cx| {
                     if bounds
                         .get()
                         .is_none_or(|bounds| !bounds.contains(&event.position))
                     {
                         close_outside.dismiss(DialogCloseReason::OutsideClick, window, cx);
                     }
-                })
-                .on_key_down(move |event, window, cx| {
-                    if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
+                },
+                window,
+                cx,
+            );
+            let on_escape = ThemeScope::bind_event(
+                move |event: &gpui::KeyDownEvent, window, cx| {
+                    if is_dismiss_key(event) {
                         let composing = close_key
                             .state
                             .update(cx, |state, cx| state.input_composing(window, cx));
@@ -79,12 +76,25 @@ impl DatePicker {
                             cx.stop_propagation();
                         }
                     }
-                })
+                },
+                window,
+                cx,
+            );
+            let panel = div()
+                .id((self.id.clone(), "docked"))
+                .test_support()
+                .role(Role::Dialog)
+                .aria_label(self.label)
+                .track_focus(&scope)
+                .tab_group()
+                .occlude()
+                .on_mouse_down_out(on_outside)
+                .on_key_down(on_escape)
                 .child(
                     Surface::new(ColorRole::SurfaceContainerHigh)
+                        .shape(CornerRole::Large.shape())
                         .when_some(self.colors.container, Surface::container_color)
                         .w(width)
-                        .rounded(px(16.))
                         .shadow_elevation(Elevation::Level3)
                         .p(px(12.))
                         .child(
@@ -123,22 +133,26 @@ impl DatePicker {
         let a11y_request = self.request.clone();
         let a11y_closed = self.closed.clone();
         let disabled = self.disabled;
-        let toggle = move |window: &mut Window, cx: &mut App| {
-            if disabled {
-                return;
-            }
-            if docked && state.read(cx).docked_open {
-                docked_actions.dismiss(DialogCloseReason::Cancel, window, cx);
-            } else {
-                focus.focus(window, cx);
-                state.update(cx, |state, cx| {
-                    state.open(options.value, options.variant, &options.locale, window, cx);
-                    if let Some(focus) = &options.focus_target {
-                        focus.focus(window, cx);
-                    }
-                });
-            }
-        };
+        let toggle = ThemeScope::bind_action(
+            move |window: &mut Window, cx: &mut App| {
+                if disabled {
+                    return;
+                }
+                if docked && state.read(cx).docked_open {
+                    docked_actions.dismiss(DialogCloseReason::Cancel, window, cx);
+                } else {
+                    focus.focus(window, cx);
+                    state.update(cx, |state, cx| {
+                        state.open(options.value, options.variant, &options.locale, window, cx);
+                        if let Some(focus) = &options.focus_target {
+                            focus.focus(window, cx);
+                        }
+                    });
+                }
+            },
+            window,
+            cx,
+        );
         let bounds = Rc::new(Cell::new(None));
         let capture = bounds.clone();
         let expand_action = if open {
@@ -146,6 +160,41 @@ impl DatePicker {
         } else {
             AccessibleAction::Expand
         };
+        let on_expand = ThemeScope::bind_action(
+            move |window, cx| {
+                if open {
+                    if docked {
+                        a11y_docked_actions.dismiss(DialogCloseReason::Cancel, window, cx);
+                    } else if a11y_state.read(cx).is_open(cx) {
+                        let allowed = a11y_request
+                            .as_ref()
+                            .is_none_or(|callback| callback(DialogCloseReason::Cancel, window, cx));
+                        if allowed {
+                            a11y_state.update(cx, |state, cx| state.close(window, cx));
+                            if let Some(closed) = &a11y_closed {
+                                closed(DialogCloseReason::Cancel, window, cx);
+                            }
+                        }
+                    }
+                } else if !a11y_state.read(cx).is_open(cx) {
+                    a11y_focus.focus(window, cx);
+                    a11y_state.update(cx, |state, cx| {
+                        state.open(
+                            a11y_options.value,
+                            a11y_options.variant,
+                            &a11y_options.locale,
+                            window,
+                            cx,
+                        );
+                        if let Some(focus) = &a11y_options.focus_target {
+                            focus.focus(window, cx);
+                        }
+                    });
+                }
+            },
+            window,
+            cx,
+        );
         let trigger_group_id = ElementId::from((self.id.clone(), "trigger-group"));
         let group = div()
             .id(trigger_group_id)
@@ -159,35 +208,7 @@ impl DatePicker {
             .aria_expanded(open)
             .when(!disabled, |g| {
                 g.on_a11y_action(expand_action, move |_, window, cx| {
-                    if open {
-                        if docked {
-                            a11y_docked_actions.dismiss(DialogCloseReason::Cancel, window, cx);
-                        } else if a11y_state.read(cx).is_open(cx) {
-                            let allowed = a11y_request.as_ref().is_none_or(|callback| {
-                                callback(DialogCloseReason::Cancel, window, cx)
-                            });
-                            if allowed {
-                                a11y_state.update(cx, |state, cx| state.close(window, cx));
-                                if let Some(closed) = &a11y_closed {
-                                    closed(DialogCloseReason::Cancel, window, cx);
-                                }
-                            }
-                        }
-                    } else if !a11y_state.read(cx).is_open(cx) {
-                        a11y_focus.focus(window, cx);
-                        a11y_state.update(cx, |state, cx| {
-                            state.open(
-                                a11y_options.value,
-                                a11y_options.variant,
-                                &a11y_options.locale,
-                                window,
-                                cx,
-                            );
-                            if let Some(focus) = &a11y_options.focus_target {
-                                focus.focus(window, cx);
-                            }
-                        });
-                    }
+                    on_expand(window, cx);
                 })
             })
             .child(
@@ -241,11 +262,11 @@ impl DatePicker {
                 .variant(TextFieldVariant::Outlined)
                 .when_some(self.colors.input, TextField::colors)
                 .trailing(trailing);
-            let element = group
-                .on_key_down(move |event, window, cx| {
+            let on_anchor_key = ThemeScope::bind_event(
+                move |event: &gpui::KeyDownEvent, window, cx| {
                     if disabled
+                        || !is_activation_key(event)
                         || event.keystroke.key != "enter"
-                        || event.keystroke.modifiers.modified()
                         || !handle.is_focused(window)
                     {
                         return;
@@ -281,7 +302,12 @@ impl DatePicker {
                         }
                         cx.stop_propagation();
                     }
-                })
+                },
+                window,
+                cx,
+            );
+            let element = group
+                .on_key_down(on_anchor_key)
                 .child(anchor(field))
                 .into_any_element();
             (element, bounds)

@@ -9,7 +9,7 @@ use gpui_material_components::{
 };
 use gpui_material_theme::{CornerShape, LogicalEdges, MotionSpec};
 
-use super::{Invoke, activate_key, focus_handle, style_button};
+use super::{Invoke, style_button};
 use crate::ContentArrangement;
 
 mod actions;
@@ -592,7 +592,7 @@ mod tests {
         );
         assert_eq!(outlined.fill, gpui::transparent_black());
         assert_eq!(outlined.foreground, role(ColorRole::OnSurfaceVariant));
-        assert_eq!(outlined.border, Some(role(ColorRole::Outline)));
+        assert_eq!(outlined.border, Some(role(ColorRole::OutlineVariant)));
 
         let outlined_warning = resolve_action_appearance(
             Some(ButtonVariant::Outlined),

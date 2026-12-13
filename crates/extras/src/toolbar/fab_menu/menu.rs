@@ -7,12 +7,15 @@ use gpui::{
 };
 use gpui_base::{Button, TestSupportExt};
 use gpui_material_components::{Scrollbar, Text};
-use gpui_material_foundation::move_roving_focus;
-use gpui_material_theme::{Direction, TypeRole};
+use gpui_material_foundation::{
+    ThemeScope,
+    control_feedback::{activate_feedback, keyed_focus},
+    elevation_shadows, is_activation_key, move_roving_focus,
+};
+use gpui_material_theme::{CornerShape, Direction, Elevation, TypeRole};
 
 use super::{
-    Expand, FabMenu, FabMenuItem, MenuFocus, MenuState, MenuStyle, activate_key, focus_handle,
-    style_button,
+    Expand, FabMenu, FabMenuItem, Invoke, MenuFocus, MenuState, MenuStyle, style_button,
     trigger::{decorative_content, icon_content},
 };
 
@@ -35,17 +38,19 @@ impl FabMenu {
     ) -> MenuFocus {
         let interactive = state.interactive.get();
         let has_items = !self.items.is_empty();
-        let trigger = self
-            .focus
-            .clone()
-            .unwrap_or_else(|| focus_handle(&self.id, "trigger-focus", window, cx));
-        let scope = focus_handle(&self.id, "menu-scope", window, cx);
+        let trigger = keyed_focus(
+            (self.id.clone(), "trigger-focus"),
+            self.focus.clone(),
+            window,
+            cx,
+        );
+        let scope = keyed_focus((self.id.clone(), "menu-scope"), None, window, cx);
         let handles = self
             .items
             .iter()
             .map(|item| {
                 let item_id = ElementId::from((self.id.clone(), item.id.clone()));
-                (focus_handle(&item_id, "focus", window, cx), !item.disabled)
+                (keyed_focus(item_id, None, window, cx), !item.disabled)
             })
             .collect::<Vec<_>>();
         let first = handles
@@ -96,6 +101,8 @@ impl FabMenu {
         state: &Rc<MenuState>,
         focus: &MenuFocus,
         has_items: bool,
+        window: &Window,
+        cx: &App,
     ) -> Expand {
         let state = state.clone();
         let trigger_focus = focus.trigger.clone();
@@ -103,23 +110,27 @@ impl FabMenu {
         let open_focus = focus.open_focus.clone();
         let controlled = self.expanded.is_some();
         let on_change = self.on_expanded_change.clone();
-        Rc::new(move |expanded, window, cx| {
-            if !state.interactive.get() || !has_items || state.open.get() == expanded {
-                return;
-            }
-            if !controlled {
-                state.open.set(expanded);
-                if expanded {
-                    open_focus.focus(window, cx);
-                } else if scope.contains_focused(window, cx) {
-                    trigger_focus.focus(window, cx);
+        Rc::new(ThemeScope::bind_arg(
+            move |expanded, window, cx| {
+                if !state.interactive.get() || !has_items || state.open.get() == expanded {
+                    return;
                 }
-                window.refresh();
-            }
-            if let Some(on_change) = &on_change {
-                on_change(expanded, window, cx);
-            }
-        })
+                if !controlled {
+                    state.open.set(expanded);
+                    if expanded {
+                        open_focus.focus(window, cx);
+                    } else if scope.contains_focused(window, cx) {
+                        trigger_focus.focus(window, cx);
+                    }
+                    window.refresh();
+                }
+                if let Some(on_change) = &on_change {
+                    on_change(expanded, window, cx);
+                }
+            },
+            window,
+            cx,
+        ))
     }
 
     pub(super) fn render_actions(
@@ -128,7 +139,8 @@ impl FabMenu {
         state: &Rc<MenuState>,
         request: &Expand,
         style: MenuStyle,
-        window: &Window,
+        window: &mut Window,
+        cx: &mut App,
     ) -> AnyElement {
         let available_height = (window.viewport_size().height - px(24.)).max(px(0.));
         let menu_id = self.id.clone();
@@ -155,6 +167,75 @@ impl FabMenu {
         let key_handles = handles.to_vec();
         let key_scroll = state.scroll.clone();
         let scrollbar_id = (menu_id.clone(), "scrollbar");
+        let direction = if style.rtl {
+            Direction::Rtl
+        } else {
+            Direction::Ltr
+        };
+        let rows = items
+            .map(|(mut item, (focus, enabled))| {
+                let invoke = item.invoke.take();
+                let request = request.clone();
+                let open = state.clone();
+                let activate: Invoke = Rc::new(ThemeScope::bind_action(
+                    move |window: &mut Window, cx: &mut App| {
+                        if open.open.get() {
+                            request(false, window, cx);
+                            if let Some(invoke) = &invoke {
+                                invoke(window, cx);
+                            }
+                        }
+                    },
+                    window,
+                    cx,
+                ));
+                let keyboard = activate.clone();
+                let accessibility = activate.clone();
+                let colors = style.colors(&item);
+                let item_id = ElementId::from((menu_id.clone(), item.id.clone()));
+                let button = Button::new(item_id.clone())
+                    .role(Role::MenuItem)
+                    .accessibility_label(item.label.clone())
+                    .track_focus(focus)
+                    .disabled(!enabled);
+                let (styled, feedback) = style_button(
+                    button,
+                    &item_id,
+                    focus,
+                    CornerShape::Full,
+                    direction,
+                    colors.0,
+                    colors.1,
+                    style.ring,
+                    *enabled,
+                    window,
+                    cx,
+                );
+                let styled = styled.when(*enabled, |button| {
+                    button
+                        .on_click(move |event, window, cx| {
+                            if feedback.borrow().blocks_activation(event) {
+                                return;
+                            }
+                            activate_feedback(event, &feedback, window, cx);
+                            activate(window, cx);
+                        })
+                        .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
+                            accessibility(window, cx)
+                        })
+                        .capture_key_down(move |event, window, cx| {
+                            if is_activation_key(event) {
+                                keyboard(window, cx);
+                                cx.stop_propagation();
+                            }
+                        })
+                });
+                menu_row(
+                    menu_pill(&menu_id, styled, item, style, colors),
+                    style.anchor,
+                )
+            })
+            .collect::<Vec<_>>();
         let actions = div()
             .id((menu_id.clone(), "actions"))
             .test_support()
@@ -183,47 +264,7 @@ impl FabMenu {
                     cx.stop_propagation();
                 }
             })
-            .children(items.map(|(mut item, (focus, enabled))| {
-                let invoke = item.invoke.take();
-                let request = request.clone();
-                let open = state.clone();
-                let activate = move |window: &mut Window, cx: &mut App| {
-                    if open.open.get() {
-                        request(false, window, cx);
-                        if let Some(invoke) = &invoke {
-                            invoke(window, cx);
-                        }
-                    }
-                };
-                let keyboard = activate.clone();
-                let accessibility = activate.clone();
-                let colors = style.colors(&item);
-                let button = Button::new((menu_id.clone(), item.id.clone()))
-                    .role(Role::MenuItem)
-                    .accessibility_label(item.label.clone())
-                    .track_focus(focus)
-                    .disabled(!enabled)
-                    .when(*enabled, |button| {
-                        button
-                            .on_click(move |_, window, cx| activate(window, cx))
-                            .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
-                                accessibility(window, cx)
-                            })
-                            .capture_key_down(move |event, window, cx| {
-                                activate_key(event, window, cx, &keyboard)
-                            })
-                    });
-                menu_row(
-                    menu_pill(
-                        &menu_id,
-                        style_button(button, colors.0, colors.1, style.ring, *enabled),
-                        item,
-                        style,
-                        colors,
-                    ),
-                    style.anchor,
-                )
-            }));
+            .children(rows);
         div()
             .relative()
             .child(actions)
@@ -265,12 +306,15 @@ where
         .when(style.rtl, Styled::flex_row_reverse)
         .items_center()
         .justify_end()
-        .overflow_hidden()
+        .when(style.reveal < 1., Styled::overflow_hidden)
         .min_h(px(56.))
         .max_w(width)
         .rounded_full()
         .bg(fill)
         .text_color(ink)
+        .when(!item.disabled, |pill| {
+            pill.shadow(elevation_shadows(Elevation::Level3.dp(), 1., style.shadow))
+        })
         .opacity(style.alpha)
         .px(px(24.).min(width / 3.))
         .gap(px(8.))

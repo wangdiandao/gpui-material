@@ -7,11 +7,14 @@ use gpui::{
 use gpui_base::{FocusTrapElement, Positioner};
 use gpui_material_components::{FabColor, FabSize, FabVisibilityAnimation, Icon, IconName};
 use gpui_material_foundation::{
-    ThemeScope, animate, color, current_material_theme, logical_anchor,
+    ThemeScope, ZLayer, animate, color, current_material_theme_rc, is_dismiss_key, logical_anchor,
 };
-use gpui_material_theme::{ColorRole, CornerShape, Direction, Elevation, MotionKind, MotionSpeed};
+use gpui_material_theme::{
+    ColorRole, CornerShape, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Direction,
+    Elevation, MotionKind, MotionSpeed,
+};
 
-use super::{Invoke, activate_key, focus_handle, style_button};
+use super::{Invoke, style_button};
 
 mod menu;
 mod trigger;
@@ -312,6 +315,7 @@ struct MenuStyle {
     ink: Hsla,
     fill: Hsla,
     ring: Hsla,
+    shadow: Hsla,
     rtl: bool,
     anchor: Anchor,
     max_width: Pixels,
@@ -325,10 +329,10 @@ impl MenuStyle {
             (
                 item.colors
                     .disabled_container
-                    .unwrap_or_else(|| self.ink.opacity(0.12)),
+                    .unwrap_or_else(|| self.ink.opacity(DISABLED_CONTAINER_OPACITY)),
                 item.colors
                     .disabled_content
-                    .unwrap_or_else(|| self.ink.opacity(0.38)),
+                    .unwrap_or_else(|| self.ink.opacity(DISABLED_CONTENT_OPACITY)),
             )
         } else {
             (
@@ -352,7 +356,7 @@ impl RenderOnce for FabMenu {
             Rc::new(MenuState::default())
         });
         let state = retained.read(cx).clone();
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let motion = theme.motion;
         let tone = |role| color(theme.colors.color(role));
@@ -361,7 +365,7 @@ impl RenderOnce for FabMenu {
         let ink = tone(foreground);
         let strong_fill = tone(strong);
         let strong_ink = tone(strong_ink);
-        let ring = tone(ColorRole::OnSurface);
+        let ring = tone(ColorRole::Secondary);
         let shadow = tone(ColorRole::Shadow);
         let viewport = window.viewport_size();
         let cap = f32::from(viewport.width.min(viewport.height)).max(0.);
@@ -395,7 +399,7 @@ impl RenderOnce for FabMenu {
 
         let id = self.id.clone();
         let focus = self.prepare_focus(open, was_open, &state, window, cx);
-        let request = self.expansion_request(&state, &focus, has_items);
+        let request = self.expansion_request(&state, &focus, has_items, window, cx);
         let visual =
             self.trigger_visual((fill, ink, strong_fill, strong_ink), cap, reveal, direction);
         let scale = if visual.size > 0. {
@@ -408,6 +412,7 @@ impl RenderOnce for FabMenu {
             fill,
             ink,
             ring,
+            shadow,
             rtl: direction == Direction::Rtl,
             anchor,
             max_width: (viewport.width - px(24.)).clamp(px(0.), px(360.)),
@@ -462,18 +467,25 @@ impl RenderOnce for FabMenu {
                 deferred(
                     Positioner::corner(anchor, point(x, exit_bounds.bottom())).child(
                         ThemeScope::inherit(
-                            self.render_actions(&focus.handles, &state, &request, style, window),
+                            self.render_actions(
+                                &focus.handles,
+                                &state,
+                                &request,
+                                style,
+                                window,
+                                cx,
+                            ),
                             window,
                             cx,
                         ),
                     ),
                 )
-                .with_priority(100),
+                .with_priority(ZLayer::FAB_MENU.priority()),
             );
         }
         if open {
             root.on_key_down(move |event, window, cx| {
-                if event.keystroke.key == "escape" {
+                if is_dismiss_key(event) {
                     request(false, window, cx);
                     cx.stop_propagation();
                 }

@@ -6,10 +6,11 @@ use gpui::{
     prelude::FluentBuilder, px, quad, size,
 };
 use gpui_base::TestSupportExt;
-use gpui_material_foundation::{EdgeClip, animate, elevation_shadows};
+use gpui_material_foundation::{
+    EdgeClip, animate, control_feedback::keyed_focus, elevation_shadows,
+};
 use gpui_material_theme::{CornerShape, Direction, LogicalEdges, MotionSpec, non_negative_f32};
 
-use super::focus_handle;
 use crate::ContentArrangement;
 
 pub(super) fn apply_padding<E: Styled>(
@@ -84,7 +85,7 @@ impl ToolbarSlot {
         cx: &mut App,
     ) -> Self {
         let id = ElementId::from((toolbar.clone(), part));
-        let focus = focus_handle(&id, "scope", window, cx);
+        let focus = keyed_focus((id.clone(), "scope"), None, window, cx);
         Self { id, focus, element }
     }
 

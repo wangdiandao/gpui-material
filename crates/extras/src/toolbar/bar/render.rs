@@ -8,7 +8,8 @@ use gpui::{
 use gpui_base::TestSupportExt;
 use gpui_material_components::ControlElevations;
 use gpui_material_foundation::{
-    animate, color, current_material_strings, current_material_theme, move_roving_focus,
+    animate, color, control_feedback::keyed_focus, current_material_strings,
+    current_material_theme_rc, move_roving_focus,
 };
 use gpui_material_theme::{CornerShape, Direction, Elevation, MotionKind, MotionSpec, MotionSpeed};
 
@@ -18,7 +19,6 @@ use super::{
         ActionRenderContext, partition_actions, render_fab, render_overflow_menu,
         render_visible_actions, sync_focused_scroll,
     },
-    focus_handle,
     layout::{StripGeometry, ToolbarSlot, apply_padding, arrange_horizontal},
     palette::{
         ScrollPresentation, ToolbarPalette, resolve_scroll_presentation, resolve_target_elevation,
@@ -30,7 +30,7 @@ impl RenderOnce for Toolbar {
         if let Some(navigation) = self.navigation {
             return navigation;
         }
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let density = theme.layout.density;
         let horizontal = self.orientation == ToolbarOrientation::Horizontal;
@@ -46,7 +46,7 @@ impl RenderOnce for Toolbar {
                 .unwrap_or_else(|| scheme.spec(MotionKind::Spatial, MotionSpeed::Fast, false))
         };
         let viewport = window.viewport_size();
-        let scope = focus_handle(&self.id, "strip-focus", window, cx);
+        let scope = keyed_focus((self.id.clone(), "strip-focus"), None, window, cx);
         let exposed = scope.contains_focused(window, cx);
         let footprint = window
             .use_keyed_state((self.id.clone(), "strip-footprint"), cx, |_, _| {
@@ -103,8 +103,8 @@ impl RenderOnce for Toolbar {
         let actions = std::mem::take(&mut self.actions);
         let (visible, hidden) = partition_actions(&self.id, actions, self.expanded, window, cx);
         let has_more = !hidden.is_empty();
-        let overflow_focus = focus_handle(&self.id, "overflow-focus", window, cx);
-        let fab_focus = focus_handle(&self.id, "fab-focus", window, cx);
+        let overflow_focus = keyed_focus((self.id.clone(), "overflow-focus"), None, window, cx);
+        let fab_focus = keyed_focus((self.id.clone(), "fab-focus"), None, window, cx);
         let fab = self.fab.take().filter(|_| !docked);
         let fab_first = fab
             .as_ref()
@@ -124,8 +124,16 @@ impl RenderOnce for Toolbar {
         let standard_fab = fab
             .as_ref()
             .is_some_and(|fab| matches!(fab.content, FabContent::Standard { .. }));
-        let fab_element =
-            fab.map(|fab| render_fab(&self, fab, &fab_focus, palette.default_fab_color));
+        let fab_element = fab.map(|fab| {
+            render_fab(
+                &self,
+                fab,
+                &fab_focus,
+                palette.default_fab_color,
+                window,
+                cx,
+            )
+        });
 
         let mut action_strip = div()
             .id((self.id.clone(), "actions"))
@@ -184,11 +192,13 @@ impl RenderOnce for Toolbar {
                 first_tab,
                 action_size,
                 horizontal,
-                rtl,
+                direction,
                 palette,
                 colors: &theme.colors,
             },
             visible,
+            window,
+            cx,
         );
         if has_more {
             let count = bar_order.len();
@@ -205,6 +215,8 @@ impl RenderOnce for Toolbar {
                 direction,
                 action_size,
                 palette,
+                window,
+                cx,
             ));
         }
 
@@ -310,7 +322,7 @@ impl RenderOnce for Toolbar {
             .when(!horizontal, Styled::flex_col)
             .when(docked && horizontal, Styled::w_full)
             .when(docked && !horizontal, Styled::h_full)
-            .gap(px(4.))
+            .gap(px(8.))
             .on_key_down(move |event, window, cx| {
                 if event.keystroke.modifiers.modified()
                     || !bar_order
@@ -424,5 +436,105 @@ mod tests {
         assert_eq!(toolbar.padding, Some(LogicalEdges::new(4., 8., 6., 10.)));
         assert_eq!(toolbar.elevations.resting, Some(Elevation::Level2));
         assert_eq!(toolbar.elevations.disabled, Some(Elevation::Level0));
+    }
+
+    #[test]
+    fn overflow_menu_anchor_preserves_logical_anchor_for_menu_rtl_mirroring() {
+        use gpui::Anchor;
+        use gpui_material_foundation::logical_anchor;
+
+        use super::super::actions::overflow_menu_anchor;
+
+        // Toolbar passes the logical LTR anchor directly; Menu::render applies logical_anchor once.
+        let horiz = overflow_menu_anchor(true);
+        let vert = overflow_menu_anchor(false);
+        assert_eq!(horiz, Anchor::BottomRight);
+        assert_eq!(vert, Anchor::LeftCenter);
+        assert_eq!(logical_anchor(horiz, Direction::Rtl), Anchor::BottomLeft);
+        assert_eq!(logical_anchor(vert, Direction::Rtl), Anchor::RightCenter);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn rtl_toolbar_overflow_menu_anchors_without_double_mirroring(cx: &mut gpui::TestAppContext) {
+        use gpui::{AppContext as _, Context, ElementId, Render, VisualTestContext, WindowOptions};
+        use gpui_base::test_support::find;
+        use gpui_material_components::IconName;
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        use crate::ToolbarAction;
+
+        struct RtlToolbarHost;
+
+        impl Render for RtlToolbarHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .w(px(600.))
+                    .h(px(300.))
+                    .flex()
+                    .justify_center()
+                    .pt(px(24.))
+                    .child(
+                        Toolbar::new(
+                            "rtl-bar",
+                            "Actions",
+                            [
+                                ToolbarAction::new("edit", "Edit", IconName::Edit),
+                                ToolbarAction::new("archive", "Archive", IconName::Archive)
+                                    .secondary(true),
+                            ],
+                        )
+                        .expanded(false),
+                    )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            for _ in 0..2 {
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                });
+                cx.run_until_parked();
+            }
+        };
+
+        cx.update(|cx| {
+            let mut theme = MaterialTheme::default();
+            theme.layout.direction = Direction::Rtl;
+            MaterialRoot::init(theme, cx);
+            gpui_material_components::init_components(cx);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let _ = WindowOptions::default();
+            window.activate_window();
+            let view = cx.new(|_| RtlToolbarHost);
+            gpui_base::Root::new(view, window, cx)
+        });
+        draw(cx);
+
+        let overflow_id: ElementId = (ElementId::from("rtl-bar"), "overflow").into();
+        let trigger_bounds = cx.update(|window, _| {
+            find(window, &[], &overflow_id)
+                .expect("overflow button")
+                .bounds()
+        });
+        cx.simulate_click(trigger_bounds.center(), gpui::Modifiers::default());
+        draw(cx);
+
+        let menu_id: ElementId = ElementId::from("menu");
+        cx.update(|window, _| {
+            let popup = find(window, &[], &menu_id).expect("overflow menu popup");
+            let popup_bounds = popup.bounds();
+            // In RTL, BottomRight mirrors once to BottomLeft, aligning popup's left edge
+            // with the trigger's left edge and extending rightward instead of double-mirroring
+            // back to right alignment.
+            assert!(
+                (popup_bounds.left() - trigger_bounds.left()).abs() <= px(8.)
+                    && popup_bounds.right() > trigger_bounds.right(),
+                "expected RTL overflow menu ({popup_bounds:?}) anchored at trigger left ({trigger_bounds:?})"
+            );
+        });
     }
 }

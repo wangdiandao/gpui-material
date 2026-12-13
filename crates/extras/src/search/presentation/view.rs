@@ -1,14 +1,16 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, EntityInputHandler, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder,
-    px,
+    AnyElement, App, ElementId, Entity, EntityInputHandler, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window, div,
+    prelude::FluentBuilder, px, radians, transparent_black,
 };
 use gpui_base::TestSupportExt;
 use gpui_material_components::{Icon, IconButton, IconName, ListItem, TextField, TextFieldState};
-use gpui_material_foundation::{Surface, current_material_strings, current_material_theme};
-use gpui_material_theme::{ColorRole, CornerShape, Direction, Elevation};
+use gpui_material_foundation::{
+    Surface, ThemeScope, current_material_strings, current_material_theme_rc,
+};
+use gpui_material_theme::{ColorRole, CornerShape, Direction, Elevation, LogicalEdges};
 
 use super::{
     SearchMotion, SearchPopupOptions, SearchStyle, SearchViewVariant, SearchWindowOptions, length,
@@ -186,10 +188,12 @@ impl SearchView {
         self
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_input_region(
         &mut self,
         editor: &Entity<TextFieldState>,
         editor_width: Option<Pixels>,
+        header_height: Pixels,
         direction: Direction,
         duration: Duration,
         window: &Window,
@@ -198,30 +202,103 @@ impl SearchView {
         let close = self.state.clone();
         let down_state = self.state.clone();
         let down_editor = editor.clone();
-        let field = TextField::new((self.id.clone(), "editor"), self.label.clone(), editor)
-            .when_some(self.style.input_colors, TextField::colors);
+        let (has_query, editor_focus, state_placeholder) = {
+            let state = editor.read(cx);
+            (
+                !state.value().is_empty(),
+                state.focus_handle(cx),
+                state.presentation().placeholder().clone(),
+            )
+        };
+        let mut field_colors = self.style.input_colors.unwrap_or_default();
+        if field_colors.unfocused.container.is_none() {
+            field_colors.unfocused.container = Some(transparent_black());
+        }
+        if field_colors.focused.container.is_none() {
+            field_colors.focused.container = Some(transparent_black());
+        }
+        if field_colors.disabled.container.is_none() {
+            field_colors.disabled.container = Some(transparent_black());
+        }
+        if field_colors.invalid.container.is_none() {
+            field_colors.invalid.container = Some(transparent_black());
+        }
+        if let Some(content) = self.style.content {
+            if field_colors.unfocused.text.is_none() {
+                field_colors.unfocused.text = Some(content);
+            }
+            if field_colors.focused.text.is_none() {
+                field_colors.focused.text = Some(content);
+            }
+        }
+        let mut field = TextField::filled((self.id.clone(), "editor"), self.label.clone(), editor)
+            .show_label(false)
+            .min_height(px(0.))
+            .content_padding(LogicalEdges::symmetric(0., 4.))
+            .indicator_width(px(0.), px(0.))
+            .colors(field_colors);
+        if state_placeholder.is_empty() && !self.label.is_empty() {
+            let hint = self.label.clone();
+            let hint_view = div()
+                .w_full()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(hint.clone());
+            field = field.placeholder_content(hint, hint_view);
+        }
         let field = match self.input.take() {
             Some(builder) => builder(field),
             None => field.into_any_element(),
         };
+        let on_close = ThemeScope::bind_action(
+            move |window, cx| {
+                dismiss_search(&close, duration, window, cx);
+            },
+            window,
+            cx,
+        );
+        let clear_button = has_query.then(|| {
+            let clear_state = self.state.clone();
+            let clear_focus = editor_focus;
+            let clear_label =
+                SharedString::from(current_material_strings(window, cx).clear.clone());
+            let on_clear = ThemeScope::bind_action(
+                move |window, cx| {
+                    clear_state.update(cx, |state, cx| {
+                        state.set_query("", window, cx);
+                    });
+                    clear_focus.focus(window, cx);
+                },
+                window,
+                cx,
+            );
+            IconButton::new(
+                (self.id.clone(), "clear-search"),
+                clear_label,
+                Icon::new(IconName::Close),
+            )
+            .on_activate(on_clear)
+        });
         div()
             .id((self.id.clone(), "input-region"))
             .test_support()
             .flex()
             .flex_none()
             .items_center()
-            .p_2()
+            .min_h(header_height)
+            .px_2()
             .gap_2()
             .when(direction == Direction::Rtl, Styled::flex_row_reverse)
             .child(
                 IconButton::new(
                     (self.id.clone(), "close-search"),
                     self.resolved_close_label(window, cx),
-                    Icon::new(IconName::Close),
+                    Icon::new(IconName::ArrowForward)
+                        .rotate(radians(std::f32::consts::PI))
+                        .mirror_in_rtl(true),
                 )
-                .on_activate(move |window, cx| {
-                    dismiss_search(&close, duration, window, cx);
-                }),
+                .on_activate(on_close),
             )
             .child(
                 div()
@@ -266,12 +343,13 @@ impl SearchView {
                     })
                     .child(field),
             )
+            .children(clear_button)
     }
 }
 
 impl RenderOnce for SearchView {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let rem_size = window.rem_size();
         let font_revision = gpui_material_foundation::font_cache_revision(cx);
         let (needs_animation, needs_layout) = {
@@ -351,9 +429,19 @@ impl RenderOnce for SearchView {
             self.window.dismiss_on_escape
         };
 
-        let input =
-            self.render_input_region(&editor, editor_width, direction, duration, window, cx);
-        let results = self.render_results_region(duration, window, cx);
+        let header_height = px(layout
+            .density
+            .interactive_size(if docked { 56. } else { 72. }));
+        let input = self.render_input_region(
+            &editor,
+            editor_width,
+            header_height,
+            direction,
+            duration,
+            window,
+            cx,
+        );
+        let results = self.render_results_region(duration, split, window, cx);
 
         let panel = panel_surface(self.style, docked, false).w(width).h(height);
         let panel = if split {

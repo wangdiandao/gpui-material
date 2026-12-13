@@ -394,6 +394,7 @@ pub struct ButtonGroup {
     vertical_alignment: ButtonGroupVerticalAlignment,
     spacing: Option<Pixels>,
     expanded_ratio: f32,
+    show_selected_checkmark: bool,
     sliding_indicator: bool,
     indicator_style: Option<ButtonGroupIndicatorStyle>,
     overflow_trigger: Option<(Pixels, TriggerContent)>,
@@ -429,6 +430,7 @@ impl ButtonGroup {
             vertical_alignment: ButtonGroupVerticalAlignment::default(),
             spacing: None,
             expanded_ratio: 0.15,
+            show_selected_checkmark: false,
             sliding_indicator: false,
             indicator_style: None,
             overflow_trigger: None,
@@ -550,6 +552,14 @@ impl ButtonGroup {
     /// Sets the horizontal sizing mode for the group row (`Fill` by default, or `FitContent`).
     pub fn width(mut self, width: ButtonGroupWidth) -> Self {
         self.width = width;
+        self
+    }
+
+    /// Shows a leading `18dp` checkmark icon on selected segments in
+    /// [`ButtonGroupVariant::Connected`] groups for classic Material 3
+    /// `SegmentedButton` compatibility. Defaults to `false`.
+    pub fn show_selected_checkmark(mut self, enabled: bool) -> Self {
+        self.show_selected_checkmark = enabled;
         self
     }
 
@@ -718,5 +728,110 @@ mod tests {
                 motion: None,
             }
         );
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn connected_show_selected_checkmark_and_standard_default_8dp_spacing(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{
+            AppContext as _, Context, ParentElement as _, Render, Styled as _, VisualTestContext,
+            div, px,
+        };
+        use gpui_base::test_support::find;
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        struct GroupHost;
+
+        impl Render for GroupHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .w(px(640.))
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(
+                        ButtonGroup::connected(
+                            "seg",
+                            "View mode",
+                            [
+                                ButtonGroupItem::new("day", "Day"),
+                                ButtonGroupItem::new("week", "Week"),
+                            ],
+                        )
+                        .single_select("day", |_, _, _| {})
+                        .show_selected_checkmark(true),
+                    )
+                    .child(
+                        ButtonGroup::new(
+                            "std",
+                            "Standard actions",
+                            [
+                                ButtonGroupItem::new("a", "One"),
+                                ButtonGroupItem::new("b", "Two"),
+                            ],
+                        )
+                        .width(ButtonGroupWidth::FitContent),
+                    )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            for _ in 0..2 {
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                });
+                cx.run_until_parked();
+            }
+        };
+
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            window.activate_window();
+            let view = cx.new(|_| GroupHost);
+            gpui_base::Root::new(view, window, cx)
+        });
+        draw(cx);
+
+        cx.update(|window, _| {
+            let check_day: ElementId = (
+                ElementId::from((ElementId::from("seg"), "selected-checkmark")),
+                SharedString::from("day"),
+            )
+                .into();
+            let check_week: ElementId = (
+                ElementId::from((ElementId::from("seg"), "selected-checkmark")),
+                SharedString::from("week"),
+            )
+                .into();
+            assert!(
+                find(window, &[], &check_day).is_some(),
+                "selected connected segment should render leading checkmark"
+            );
+            assert!(
+                find(window, &[], &check_week).is_none(),
+                "unselected connected segment must not render leading checkmark"
+            );
+
+            let first: ElementId = (ElementId::from("std"), SharedString::from("a")).into();
+            let second: ElementId = (ElementId::from("std"), SharedString::from("b")).into();
+            let b1 = find(window, &[], &first)
+                .expect("first standard item")
+                .bounds();
+            let b2 = find(window, &[], &second)
+                .expect("second standard item")
+                .bounds();
+            assert_eq!(
+                b2.left() - b1.right(),
+                px(8.),
+                "standard ButtonGroup default spacing should be M3E 8dp"
+            );
+        });
     }
 }

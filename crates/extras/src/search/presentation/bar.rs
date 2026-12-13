@@ -7,15 +7,15 @@ use gpui::{
     div, point, prelude::FluentBuilder, px, transparent_black,
 };
 use gpui_base::{Dialog, FocusTrapElement, Popup, Positioner, TestSupportExt};
-use gpui_material_components::{
-    ButtonVariant, ControlSize, Icon, IconName, TextField, TextFieldState,
-    button_composition::ButtonPart,
-};
+use gpui_material_components::{Icon, IconName, Text, TextField, TextFieldState};
 use gpui_material_foundation::{
-    FOCUS_RING_WIDTH, FocusRingPlacement, Scrim, Shape, Surface, ThemeScope, color,
-    current_material_theme, logical_anchor, suppress_ancestor_tooltips,
+    FOCUS_RING_WIDTH, FocusRingPlacement, Scrim, Shape, Surface, ThemeScope, ZLayer, color,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_theme_rc, is_activation_key, logical_anchor, suppress_ancestor_tooltips,
 };
-use gpui_material_theme::{ColorRole, CornerShape, Direction, LogicalEdges};
+use gpui_material_theme::{
+    ColorRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, LogicalEdges, TypeRole,
+};
 
 use super::{
     SearchMotion, SearchScrim, SearchStyle, SearchView, SearchViewVariant, length, valid_dimension,
@@ -354,12 +354,13 @@ fn render_overlay_bar(
     let visible = model.presented();
     let focused = focus.is_focused(window);
     let progress = model.progress();
-    let label = if model.query.is_empty() {
+    let is_placeholder = model.query.is_empty();
+    let label = if is_placeholder {
         view.label.clone()
     } else {
         model.query.clone()
     };
-    let theme = current_material_theme(window, cx);
+    let theme = current_material_theme_rc(window, cx);
     let direction = theme.layout.direction;
     let default_height = px(theme.layout.density.interactive_size(56.));
     let viewport = window.viewport_size();
@@ -371,27 +372,180 @@ fn render_overlay_bar(
     };
     let trigger_id: ElementId = (id.clone(), "search-trigger").into();
     let trigger_group_label = label.clone();
-    let button = match width {
-        Some(width) => ButtonPart::new(trigger_id, label, width.min(size_limit)),
-        None => ButtonPart::intrinsic(trigger_id, label),
-    };
+    let pill_shape = view
+        .style
+        .trigger_shapes
+        .and_then(|shapes| shapes.resting)
+        .or(view.style.shape)
+        .unwrap_or(CornerShape::Full);
+    let container_override = view
+        .style
+        .trigger_colors
+        .and_then(|colors| colors.container)
+        .or(view.style.container);
+    let text_color = view
+        .style
+        .trigger_colors
+        .and_then(|colors| colors.content)
+        .or(view.style.content)
+        .unwrap_or_else(|| {
+            color(theme.colors.color(if is_placeholder {
+                ColorRole::OnSurfaceVariant
+            } else {
+                ColorRole::OnSurface
+            }))
+        });
+    let slot_color = view
+        .style
+        .trigger_colors
+        .and_then(|colors| colors.content)
+        .or(view.style.content)
+        .unwrap_or_else(|| color(theme.colors.color(ColorRole::OnSurfaceVariant)));
+    let state_layer_ink = view
+        .style
+        .trigger_colors
+        .and_then(|colors| colors.content)
+        .or(view.style.content)
+        .unwrap_or_else(|| color(theme.colors.color(ColorRole::OnSurface)));
+    let focus_ring_color = color(theme.colors.color(ColorRole::Secondary));
+
+    let feedback = ripple_state(&trigger_id, true, window, cx);
+    let interaction = feedback.borrow().interaction(true, &focus, window);
+
     let open = state.clone();
     let trigger_focus = focus.clone();
     let motion = view.motion;
-    let button = button
-        .track_focus(&focus)
-        .size(ControlSize::Medium)
-        .variant(ButtonVariant::FilledTonal)
-        .leading_icon(Icon::new(IconName::Search))
-        .when_some(view.style.trigger_shapes, ButtonPart::shapes)
-        .when_some(view.style.trigger_colors, ButtonPart::colors)
-        .when_some(trigger_content, ButtonPart::content)
-        .on_activate(move |window, cx| {
+    type TriggerAction = Rc<dyn Fn(&mut Window, &mut App)>;
+    let activate_trigger: TriggerAction = Rc::new(ThemeScope::bind_action(
+        move |window, cx| {
             trigger_focus.focus(window, cx);
             open.update(cx, |state, cx| {
                 state.animate_to(SearchValue::Expanded, motion.expand, window, cx)
             });
-        });
+        },
+        window,
+        cx,
+    ));
+    let on_click_activate = activate_trigger.clone();
+    let on_key_activate = activate_trigger.clone();
+    let on_a11y_activate = activate_trigger;
+    let click_feedback = feedback.clone();
+    let key_focus = focus.clone();
+
+    let leading_slot = match leading {
+        Some(element) => div()
+            .id((id.clone(), "leading"))
+            .test_support()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(slot_color)
+            .child(element),
+        None => div()
+            .id((id.clone(), "leading"))
+            .test_support()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(slot_color)
+            .child(Icon::new(IconName::Search).size(px(24.))),
+    };
+
+    let center_content = match trigger_content {
+        Some(custom) => div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .when(direction == Direction::Rtl, Styled::justify_end)
+            .child(custom)
+            .into_any_element(),
+        None => div()
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .when(direction == Direction::Rtl, Styled::text_right)
+            .child(
+                Text::new(label.clone())
+                    .role(TypeRole::BodyLarge)
+                    .color_override(text_color)
+                    .truncate_to_container(),
+            )
+            .into_any_element(),
+    };
+
+    let pill = Surface::new(ColorRole::SurfaceContainerHigh)
+        .shape(pill_shape)
+        .when_some(container_override, Surface::container_color)
+        .when_some(view.style.tonal_elevation, Surface::tonal_elevation)
+        .when_some(view.style.shadow_elevation, Surface::shadow_elevation)
+        .relative()
+        .w_full()
+        .min_w_0()
+        .min_h(default_height)
+        .px(px(16.))
+        .flex()
+        .items_center()
+        .gap(px(16.))
+        .when(direction == Direction::Rtl, Styled::flex_row_reverse)
+        .child(leading_slot)
+        .child(center_content)
+        .children(trailing.map(|element| {
+            div()
+                .id((id.clone(), "trailing"))
+                .test_support()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(slot_color)
+                .child(element)
+        }))
+        .child(feedback_overlay(
+            feedback.clone(),
+            pill_shape,
+            direction,
+            interaction,
+            state_layer_ink,
+            focus_ring_color,
+        ));
+
+    let trigger_button = feedback_target(
+        div()
+            .id(trigger_id)
+            .test_support()
+            .role(Role::Button)
+            .when(!label.trim().is_empty(), |el| el.aria_label(label))
+            .track_focus(&focus)
+            .tab_stop(true)
+            .cursor_pointer()
+            .w_full()
+            .min_w_0()
+            .on_click(move |event, window, cx| {
+                if click_feedback.borrow().blocks_activation(event) {
+                    return;
+                }
+                activate_feedback(event, &click_feedback, window, cx);
+                on_click_activate(window, cx);
+            })
+            .on_key_down(move |event, window, cx| {
+                if is_activation_key(event) && key_focus.is_focused(window) {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    on_key_activate(window, cx);
+                }
+            })
+            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                on_a11y_activate(window, cx);
+            })
+            .child(pill),
+        feedback,
+        true,
+        Some(focus.clone()),
+    );
+
     let a11y_state = state.clone();
     let a11y_focus = focus.clone();
     let expand_action = if visible {
@@ -399,17 +553,8 @@ fn render_overlay_bar(
     } else {
         AccessibleAction::Expand
     };
-    let trigger_group_id = ElementId::from((id.clone(), "search-trigger-group"));
-    let trigger_group = div()
-        .id(trigger_group_id)
-        .test_support()
-        .role(Role::Group)
-        .accessibility_id(format!("{id}-trigger"))
-        .when(!trigger_group_label.trim().is_empty(), |el| {
-            el.aria_label(trigger_group_label)
-        })
-        .aria_expanded(visible)
-        .on_a11y_action(expand_action, move |_, window, cx| {
+    let on_expand_action = ThemeScope::bind_action(
+        move |window, cx| {
             if visible {
                 dismiss_search(&a11y_state, motion.collapse, window, cx);
             } else {
@@ -418,17 +563,30 @@ fn render_overlay_bar(
                     state.animate_to(SearchValue::Expanded, motion.expand, window, cx)
                 });
             }
-        })
-        .child(button);
+        },
+        window,
+        cx,
+    );
+    let trigger_group_id = ElementId::from((id.clone(), "search-trigger-group"));
     let trigger = div()
-        .id((id.clone(), "trigger-slots"))
-        .flex()
-        .items_center()
-        .gap_2()
-        .when(direction == Direction::Rtl, Styled::flex_row_reverse)
-        .children(leading.map(|element| div().id((id.clone(), "leading")).child(element)))
-        .child(trigger_group)
-        .children(trailing.map(|element| div().id((id.clone(), "trailing")).child(element)));
+        .id(trigger_group_id)
+        .test_support()
+        .role(Role::Group)
+        .accessibility_id(format!("{id}-trigger"))
+        .when(!trigger_group_label.trim().is_empty(), |el| {
+            el.aria_label(trigger_group_label)
+        })
+        .aria_expanded(visible)
+        .min_w_0()
+        .when_else(
+            width.is_some(),
+            |group| group.w(width.unwrap().min(size_limit)),
+            Styled::w_full,
+        )
+        .on_a11y_action(expand_action, move |_, window, cx| {
+            on_expand_action(window, cx);
+        })
+        .child(trigger_button);
 
     if !visible {
         return match scroll {
@@ -479,7 +637,7 @@ fn render_inline_bar(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let theme = current_material_theme(window, cx).clone();
+    let theme = current_material_theme_rc(window, cx);
     let direction = theme.layout.direction;
     let pill_height = px(theme.layout.density.interactive_size(56.));
     let viewport = window.viewport_size();
@@ -521,7 +679,7 @@ fn render_inline_bar(
 
     let pill_shape = inline.style.shape.unwrap_or(CornerShape::Full);
     let slot_color = if disabled {
-        color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38)
+        color(theme.colors.color(ColorRole::OnSurface)).opacity(DISABLED_CONTENT_OPACITY)
     } else {
         inline
             .style
@@ -740,10 +898,14 @@ fn render_docked_overlay(
     let motion = view.motion;
     let options = view.popup;
     let outside = state.clone();
+    let trap = options.trap_focus || options.scrim.is_some();
     let mount = div()
         .id((id.clone(), "docked-search"))
         .role(Role::Dialog)
         .aria_label(label)
+        .when(trap, |dock| {
+            dock.a11y_synthetic_children(|builder| builder.parent_node().set_modal())
+        })
         .track_focus(&scope)
         .occlude()
         .when(
@@ -755,16 +917,9 @@ fn render_docked_overlay(
             },
         )
         .child(view);
-    let trap = options.trap_focus || options.scrim.is_some();
     let content = if trap {
-        let focus = window
-            .use_keyed_state((id.clone(), "dock-trap"), cx, |_, cx| {
-                cx.focus_handle().tab_stop(false)
-            })
-            .read(cx)
-            .clone();
         mount
-            .focus_trap((id.clone(), "docked-search-trap"), &focus)
+            .focus_trap((id.clone(), "docked-search-trap"), &scope)
             .into_any_element()
     } else {
         mount.into_any_element()
@@ -797,7 +952,7 @@ fn render_docked_overlay(
                             .child(ThemeScope::inherit(backdrop, window, cx)),
                     ),
             )
-            .with_priority(99)
+            .with_priority(ZLayer::SEARCH_SCRIM.priority())
         }))
         .child(popup)
         .into_any_element()

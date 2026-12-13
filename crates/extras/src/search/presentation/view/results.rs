@@ -6,8 +6,8 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material_components::{Icon, ListItem, LoadingIndicator, Scrollbar, Text};
-use gpui_material_foundation::current_material_strings;
-use gpui_material_theme::TypeRole;
+use gpui_material_foundation::{color, current_material_strings, current_material_theme_rc};
+use gpui_material_theme::{ColorRole, TypeRole};
 
 use super::SearchView;
 use crate::search::{Results, SearchOutcome, SearchResult, SearchState};
@@ -20,9 +20,16 @@ impl SearchView {
     pub(super) fn render_results_region(
         &mut self,
         duration: Duration,
+        split: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement + use<> {
+        let divider = self.style.divider.or_else(|| {
+            (!split).then(|| {
+                let theme = current_material_theme_rc(window, cx);
+                color(theme.colors.color(ColorRole::Outline))
+            })
+        });
         let mut results = div()
             .id((self.id.clone(), "results"))
             .test_support()
@@ -32,11 +39,7 @@ impl SearchView {
             .flex_1()
             .min_h_0()
             .overflow_hidden()
-            .children(
-                self.style
-                    .divider
-                    .map(|color| div().flex_none().h(px(1.)).bg(color)),
-            )
+            .children(divider.map(|color| div().flex_none().h(px(1.)).bg(color)))
             .children(self.filters.take().map(|filters| {
                 div()
                     .id((self.id.clone(), "filters"))

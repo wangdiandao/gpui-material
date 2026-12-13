@@ -435,11 +435,13 @@ struct SyncedGroupState {
 }
 
 impl ButtonGroupItem {
+    #[allow(clippy::too_many_arguments)]
     fn preferred_width(
         &self,
         index: usize,
         size: ControlSize,
         minimum: Pixels,
+        show_checkmark: bool,
         cache: &mut LabelWidthCache,
         window: &Window,
         cx: &App,
@@ -449,7 +451,8 @@ impl ButtonGroupItem {
         }
         let width = match self.content {
             ItemContent::Label | ItemContent::LeadingIcon(_) => {
-                let leading_icon = matches!(self.content, ItemContent::LeadingIcon(_));
+                let leading_icon =
+                    matches!(self.content, ItemContent::LeadingIcon(_)) || show_checkmark;
                 let cached = cache
                     .entries
                     .get(index)
@@ -531,11 +534,26 @@ impl ButtonGroupItem {
 
     fn render_member(
         &self,
+        group_id: &ElementId,
         button: ButtonPart,
         shapes: ControlShapes,
         style: ButtonSegmentStyle,
+        show_checkmark: bool,
     ) -> ButtonPart {
         let button = match &self.content {
+            ItemContent::Label | ItemContent::LeadingIcon(_) if show_checkmark => button
+                .leading_icon(
+                    div()
+                        .id((
+                            ElementId::from((group_id.clone(), "selected-checkmark")),
+                            self.id.clone(),
+                        ))
+                        .test_support()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(IconName::Check).size(px(18.))),
+                ),
             ItemContent::Label => button,
             ItemContent::LeadingIcon(icon) => button.leading_icon(icon()),
             ItemContent::Icon(icon) => button.icon_width(self.icon_width).icon(icon()),
@@ -769,7 +787,8 @@ impl RenderOnce for ButtonGroup {
         let connected = self.variant == ButtonGroupVariant::Connected;
         let gap = self
             .spacing
-            .unwrap_or(if connected { px(2.) } else { px(12.) });
+            .unwrap_or(if connected { px(2.) } else { px(8.) });
+        let selected = resolve_selected(&self.items, self.selection, &self.selected);
         let scale_factor = window.scale_factor();
         let viewport_width = window.viewport_size().width;
         let state =
@@ -819,7 +838,18 @@ impl RenderOnce for ButtonGroup {
                 .iter()
                 .enumerate()
                 .map(|(index, item)| {
-                    item.preferred_width(index, self.size, minimum, cache, window, cx)
+                    let show_checkmark = self.show_selected_checkmark
+                        && connected
+                        && item.selected(self.selection, &selected) == Some(true);
+                    item.preferred_width(
+                        index,
+                        self.size,
+                        minimum,
+                        show_checkmark,
+                        cache,
+                        window,
+                        cx,
+                    )
                 })
                 .collect::<Vec<_>>()
         };
@@ -870,7 +900,6 @@ impl RenderOnce for ButtonGroup {
         );
         let count = shown + usize::from(overflow);
         let synced = sync_group_state(&state, &self.items, shown, cx);
-        let selected = resolve_selected(&self.items, self.selection, &self.selected);
         let focus: Vec<_> = self.items[..shown]
             .iter()
             .zip(&synced.handles[..shown])
@@ -1282,7 +1311,13 @@ impl RenderOnce for ButtonGroup {
                         .inset_0(),
                     )
                 })
-                .child(item.render_member(button, self.shapes.for_segment(shape), item_style));
+                .child(item.render_member(
+                    &self.id,
+                    button,
+                    self.shapes.for_segment(shape),
+                    item_style,
+                    self.show_selected_checkmark && connected && selected_state == Some(true),
+                ));
             row = row.child(match item.vertical_alignment {
                 Some(ButtonGroupVerticalAlignment::Top) => part.self_start(),
                 Some(ButtonGroupVerticalAlignment::Center) => part.self_center(),

@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use gpui::{
     Anchor, AnyElement, App, ElementId, FocusHandle, Hsla, InteractiveElement, IntoElement,
     ParentElement, Pixels, Role, ScrollHandle, SharedString, Size, StatefulInteractiveElement,
@@ -5,14 +7,28 @@ use gpui::{
 };
 use gpui_base::{Button, TestSupportExt};
 use gpui_material_components::{Fab, FabColor, FabSize, Icon, IconName, Menu, MenuItem, Text};
-use gpui_material_foundation::{color, elevation_shadows, logical_anchor};
-use gpui_material_theme::{ColorScheme, Direction, Elevation, StateLayer};
+use gpui_material_foundation::{
+    ThemeScope, color,
+    control_feedback::{
+        activate_feedback, feedback_overlay, feedback_target, keyed_focus, ripple_state,
+    },
+    elevation_shadows, is_activation_key,
+};
+use gpui_material_theme::{ColorScheme, CornerShape, Direction, Elevation};
 
 use super::{
-    FabContent, Invoke, Toolbar, ToolbarAction, ToolbarFab, activate_key, focus_handle,
+    FabContent, Invoke, Toolbar, ToolbarAction, ToolbarFab,
     palette::{ActionAppearance, ToolbarPalette, resolve_action_appearance},
     style_button,
 };
+
+pub(super) fn overflow_menu_anchor(horizontal: bool) -> Anchor {
+    if horizontal {
+        Anchor::BottomRight
+    } else {
+        Anchor::LeftCenter
+    }
+}
 
 pub(super) fn partition_actions(
     id: &ElementId,
@@ -25,7 +41,7 @@ pub(super) fn partition_actions(
     let mut hidden = Vec::new();
     for action in actions {
         let action_id = ElementId::from((id.clone(), action.id.clone()));
-        let handle = focus_handle(&action_id, "focus", window, cx);
+        let handle = keyed_focus(action_id, None, window, cx);
         // Keep the active keyboard target mounted during scroll collapse.
         if expanded || !action.secondary || handle.is_focused(window) {
             visible.push((action, handle));
@@ -41,23 +57,29 @@ pub(super) fn render_fab(
     fab: ToolbarFab,
     fab_focus: &FocusHandle,
     default_color: FabColor,
+    window: &Window,
+    cx: &App,
 ) -> AnyElement {
     let content = match fab.content {
         FabContent::Standard {
             icon,
             label,
             invoke,
-        } => Fab::new((toolbar.id.clone(), "fab"), label, Icon::new(icon))
-            .track_focus(fab_focus)
-            .color(toolbar.fab_color.unwrap_or(default_color))
-            .colors(toolbar.fab_colors)
-            .size(if toolbar.expanded {
-                FabSize::Small
-            } else {
-                FabSize::Medium
-            })
-            .on_activate(move |window, cx| invoke(window, cx))
-            .into_any_element(),
+        } => {
+            let on_activate =
+                ThemeScope::bind_action(move |window, cx| invoke(window, cx), window, cx);
+            Fab::new((toolbar.id.clone(), "fab"), label, Icon::new(icon))
+                .track_focus(fab_focus)
+                .color(toolbar.fab_color.unwrap_or(default_color))
+                .colors(toolbar.fab_colors)
+                .size(if toolbar.expanded {
+                    FabSize::Small
+                } else {
+                    FabSize::Medium
+                })
+                .on_activate(on_activate)
+                .into_any_element()
+        }
         FabContent::Custom(content) => content,
     };
     div().flex_none().child(content).into_any_element()
@@ -68,56 +90,58 @@ pub(super) struct ActionRenderContext<'a> {
     pub(super) first_tab: Option<usize>,
     pub(super) action_size: Pixels,
     pub(super) horizontal: bool,
-    pub(super) rtl: bool,
+    pub(super) direction: Direction,
     pub(super) palette: ToolbarPalette,
     pub(super) colors: &'a ColorScheme,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn style_action_button(
     button: Button,
+    id: &ElementId,
+    focus: &FocusHandle,
+    direction: Direction,
     appearance: ActionAppearance,
     ring: Hsla,
     shadow: Hsla,
     enabled: bool,
-) -> Button {
-    let styled = if let Some(border) = appearance.border {
-        let fill = appearance.fill;
-        let foreground = appearance.foreground;
-        button
-            .bg(fill)
-            .text_color(foreground)
-            .border_1()
-            .border_color(border)
-            .when(enabled, |button| {
-                button
-                    .hover(move |style| {
-                        style.bg(fill.blend(foreground.opacity(StateLayer::Hover.opacity())))
-                    })
-                    .active(move |style| {
-                        style.bg(fill.blend(foreground.opacity(StateLayer::Pressed.opacity())))
-                    })
-                    .focus_visible(move |style| style.border_2().border_color(ring))
-            })
-    } else {
-        style_button(
-            button,
-            appearance.fill,
-            appearance.foreground,
-            ring,
-            enabled,
-        )
-    };
-    if appearance.elevation != Elevation::Level0 {
+    window: &mut Window,
+    cx: &mut App,
+) -> (
+    Button,
+    Rc<std::cell::RefCell<gpui_material_foundation::control_feedback::FeedbackState>>,
+) {
+    let (styled, feedback) = style_button(
+        button,
+        id,
+        focus,
+        CornerShape::Full,
+        direction,
+        appearance.fill,
+        appearance.foreground,
+        ring,
+        enabled,
+        window,
+        cx,
+    );
+    let styled = styled.when_some(appearance.border, |button, border| {
+        button.border_1().border_color(border)
+    });
+    let styled = if appearance.elevation != Elevation::Level0 {
         styled.shadow(elevation_shadows(appearance.elevation.dp(), 1., shadow))
     } else {
         styled
-    }
+    };
+    (styled, feedback)
 }
 
 pub(super) fn render_visible_actions(
     ctx: ActionRenderContext<'_>,
     visible: Vec<(ToolbarAction, FocusHandle)>,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Vec<(AnyElement, FocusHandle)> {
+    let rtl = ctx.direction == Direction::Rtl;
     visible
         .into_iter()
         .enumerate()
@@ -147,18 +171,6 @@ pub(super) fn render_visible_actions(
                     } else {
                         gpui::accesskit::Toggled::False
                     })
-                })
-                .when_some(callback.filter(|_| action.enabled), |button, callback| {
-                    let key = callback.clone();
-                    let a11y = callback.clone();
-                    button
-                        .on_click(move |_, window, cx| callback(window, cx))
-                        .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
-                            a11y(window, cx)
-                        })
-                        .capture_key_down(move |event, window, cx| {
-                            activate_key(event, window, cx, &*key)
-                        })
                 });
             let button = if inline_label {
                 let icon = div()
@@ -173,7 +185,7 @@ pub(super) fn render_visible_actions(
                     .justify_center()
                     .child(action.icon.render_labeled());
                 let text = div()
-                    .id((action_id, "label"))
+                    .id((action_id.clone(), "label"))
                     .test_support()
                     .role(Role::Group)
                     .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
@@ -182,7 +194,7 @@ pub(super) fn render_visible_actions(
                 let row = div()
                     .flex()
                     .flex_row()
-                    .when(ctx.rtl, Styled::flex_row_reverse)
+                    .when(rtl, Styled::flex_row_reverse)
                     .items_center()
                     .justify_center()
                     .gap(px(8.))
@@ -198,17 +210,48 @@ pub(super) fn render_visible_actions(
                     .size(ctx.action_size)
                     .child(action.icon.render_inline())
             };
-            (
-                style_action_button(
-                    button,
-                    appearance,
-                    ctx.palette.ring,
-                    ctx.palette.shadow,
-                    action.enabled,
-                )
-                .into_any_element(),
-                handle,
-            )
+            let (styled, feedback) = style_action_button(
+                button,
+                &action_id,
+                &handle,
+                ctx.direction,
+                appearance,
+                ctx.palette.ring,
+                ctx.palette.shadow,
+                action.enabled,
+                window,
+                cx,
+            );
+            let styled = if let Some(callback) = callback.filter(|_| action.enabled) {
+                let bound: Invoke = Rc::new(ThemeScope::bind_action(
+                    move |window, cx| callback(window, cx),
+                    window,
+                    cx,
+                ));
+                let click = bound.clone();
+                let key = bound.clone();
+                let a11y = bound;
+                styled
+                    .on_click(move |event, window, cx| {
+                        if feedback.borrow().blocks_activation(event) {
+                            return;
+                        }
+                        activate_feedback(event, &feedback, window, cx);
+                        click(window, cx);
+                    })
+                    .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
+                        a11y(window, cx)
+                    })
+                    .capture_key_down(move |event, window, cx| {
+                        if is_activation_key(event) {
+                            key(window, cx);
+                            cx.stop_propagation();
+                        }
+                    })
+            } else {
+                styled
+            };
+            (styled.into_any_element(), handle)
         })
         .collect()
 }
@@ -224,37 +267,52 @@ pub(super) fn render_overflow_menu(
     direction: Direction,
     action_size: Pixels,
     palette: ToolbarPalette,
+    window: &mut Window,
+    cx: &mut App,
 ) -> (AnyElement, FocusHandle) {
-    let entries = hidden.into_iter().map(|action| {
-        let icon = action.icon;
-        let item = MenuItem::new(action.id, action.label)
-            .disabled(!action.enabled)
-            .tone(action.tone)
-            .leading(move || icon.render_overflow());
-        let item = if let Some(selected) = action.selected {
-            item.checked(selected)
-        } else {
-            item
-        };
-        if let Some(invoke) = action.invoke {
-            item.on_activate(move |window, cx| invoke(window, cx))
-        } else {
-            item
-        }
-    });
-    let trigger_id = id.clone();
+    let entries = hidden
+        .into_iter()
+        .map(|action| {
+            let icon = action.icon;
+            let item = MenuItem::new(action.id, action.label)
+                .disabled(!action.enabled)
+                .tone(action.tone)
+                .leading(move || icon.render_overflow());
+            let item = if let Some(selected) = action.selected {
+                item.checked(selected)
+            } else {
+                item
+            };
+            if let Some(invoke) = action.invoke {
+                let bound =
+                    ThemeScope::bind_action(move |window, cx| invoke(window, cx), window, cx);
+                item.on_activate(bound)
+            } else {
+                item
+            }
+        })
+        .collect::<Vec<_>>();
+    let trigger_id = ElementId::from((id.clone(), "overflow"));
+    let overflow_feedback = ripple_state(&trigger_id, true, window, cx);
+    let overflow_interaction =
+        overflow_feedback
+            .borrow()
+            .interaction(true, &overflow_focus, window);
     let scroll_focus = overflow_focus.clone();
     let menu_label = overflow_label.clone();
     let trigger = move |open, toggle: Invoke| {
         let focus = overflow_focus.clone();
         let accessibility_toggle = toggle.clone();
-        let button = Button::new((trigger_id, "overflow"))
+        let button = Button::new(trigger_id)
+            .relative()
             .accessibility_label(overflow_label)
             .aria_expanded(open)
             .track_focus(&overflow_focus)
             .tab_stop(is_tab_stop)
             .size(action_size)
             .rounded_full()
+            .bg(palette.surface)
+            .text_color(palette.ink)
             .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
                 focus.focus(window, cx);
                 toggle(window, cx);
@@ -273,17 +331,19 @@ pub(super) fn render_overflow_menu(
                     }
                 },
             )
-            .child(Icon::new(IconName::ArrowDropDown).size(px(24.)));
-        style_button(button, palette.surface, palette.ink, palette.ring, true).into_any_element()
+            .child(Icon::new(IconName::ArrowDropDown).size(px(24.)))
+            .child(feedback_overlay(
+                overflow_feedback.clone(),
+                CornerShape::Full,
+                direction,
+                overflow_interaction,
+                palette.ink,
+                palette.ring,
+            ));
+        feedback_target(button, overflow_feedback, true, Some(overflow_focus)).into_any_element()
     };
-    let anchor = logical_anchor(
-        if horizontal {
-            Anchor::BottomRight
-        } else {
-            Anchor::LeftCenter
-        },
-        direction,
-    );
+    // Menu::render already mirrors logical anchors for RTL; pass the logical LTR anchor directly.
+    let anchor = overflow_menu_anchor(horizontal);
     (
         div()
             .flex_none()

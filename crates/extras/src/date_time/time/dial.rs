@@ -1,15 +1,18 @@
-use std::{cell::Cell, f32::consts::TAU, rc::Rc};
+use std::f32::consts::TAU;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ElementId, Entity, InteractiveElement as _,
-    IntoElement, MouseButton, ParentElement as _, PathBuilder, Pixels, Point, Role,
-    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px,
+    AccessibleAction, AnyElement, App, ElementId, Entity, HitboxBehavior, InteractiveElement as _,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
+    PathBuilder, Pixels, Point, Role, StatefulInteractiveElement as _, Styled as _, Window, canvas,
+    div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{Button as BaseButton, TestSupportExt as _};
 use gpui_material_components::Text;
-use gpui_material_foundation::{color, current_material_theme};
-use gpui_material_theme::{ColorRole, TypeRole};
+use gpui_material_foundation::{
+    DragCapture, FocusRingPlacement, ThemeScope, color, control_feedback::focus_ring_overlay,
+    current_material_strings, current_material_theme,
+};
+use gpui_material_theme::{ColorRole, CornerShape, TypeRole};
 
 use super::{
     state::TimePickerState,
@@ -80,6 +83,7 @@ pub(super) fn dial(
 ) -> AnyElement {
     let model = state.read(cx);
     let (format, locale) = (model.format, &model.locale);
+    let strings = current_material_strings(window, cx);
     let segment = model.segment;
     let focus = model.dial.clone();
     let selected = if segment == TimePickerSegment::Hour {
@@ -88,18 +92,17 @@ pub(super) fn dial(
         model.minute()
     };
     let label = if segment == TimePickerSegment::Hour {
-        &locale.hour
+        locale.resolved_hour(&strings)
     } else {
-        &locale.minute
+        locale.resolved_minute(&strings)
     };
     let theme = current_material_theme(window, cx);
+    let direction = theme.layout.direction;
     let tone = |role| color(theme.colors.color(role));
     let diameter = (window.viewport_size().width - px(110.)).clamp(px(120.), px(256.));
     let center = diameter / 2.;
     let handle = diameter * (48. / 256.);
     let selected_position = dial_position(selected, segment, format, diameter);
-    let bounds = Rc::new(Cell::new(Bounds::default()));
-    let measured = bounds.clone();
     let accent = appearance
         .style
         .selector
@@ -112,11 +115,13 @@ pub(super) fn dial(
         .style
         .clock_dial_selected_content
         .unwrap_or_else(|| tone(ColorRole::OnPrimary));
+    let down_state = state.clone();
+    let move_state = state.clone();
+    let up_state = state.clone();
+    let click_focus = focus.clone();
     let track = canvas(
-        move |bounds, _, _| {
-            measured.set(bounds);
-        },
-        move |bounds, _, window, _| {
+        move |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |bounds, hitbox, window, _| {
             let start = bounds.center();
             let mut line = PathBuilder::stroke(px(2.));
             line.move_to(start);
@@ -124,20 +129,74 @@ pub(super) fn dial(
             if let Ok(path) = line.build() {
                 window.paint_path(path, accent);
             }
+            let down_state = down_state.clone();
+            let click_focus = click_focus.clone();
+            let down_hitbox = hitbox.clone();
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if !phase.bubble()
+                    || event.button != MouseButton::Left
+                    || !down_hitbox.is_hovered(window)
+                {
+                    return;
+                }
+                let offset = event.position - bounds.center();
+                let distance = f32::from(offset.x).hypot(f32::from(offset.y));
+                if distance <= f32::from(diameter / 2.) {
+                    click_focus.focus(window, cx);
+                    window.capture_pointer(down_hitbox.id);
+                    let weak = down_state.downgrade();
+                    let capture = DragCapture::watch_pointer(window, cx, move |_, cx| {
+                        let _ = weak.update(cx, |state, cx| {
+                            state.cancel_dial_drag(cx);
+                        });
+                    });
+                    down_state.update(cx, |state, cx| {
+                        state.dial_dragging = true;
+                        state.dial_drag_capture = Some(capture);
+                        let value = dial_value(offset, state.segment, state.format, diameter);
+                        state.select(value, false, window, cx);
+                    });
+                    cx.stop_propagation();
+                }
+            });
+            let move_state = move_state.clone();
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                if !phase.capture() || !move_state.read(cx).dial_dragging {
+                    return;
+                }
+                if event.pressed_button != Some(MouseButton::Left) {
+                    window.release_pointer();
+                    move_state.update(cx, |state, cx| state.cancel_dial_drag(cx));
+                    return;
+                }
+                let offset = event.position - bounds.center();
+                move_state.update(cx, |state, cx| {
+                    let value = dial_value(offset, state.segment, state.format, diameter);
+                    state.select(value, false, window, cx);
+                });
+            });
+            let up_state = up_state.clone();
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if !phase.capture()
+                    || event.button != MouseButton::Left
+                    || !up_state.read(cx).dial_dragging
+                {
+                    return;
+                }
+                window.release_pointer();
+                let offset = event.position - bounds.center();
+                up_state.update(cx, |state, cx| {
+                    state.dial_dragging = false;
+                    state.dial_drag_capture = None;
+                    let value = dial_value(offset, state.segment, state.format, diameter);
+                    state.select(value, true, window, cx);
+                });
+            });
         },
     )
     .absolute()
     .size_full();
     let key_state = state.clone();
-    let down_state = state.clone();
-    let move_state = state.clone();
-    let up_state = state.clone();
-    let up_out_state = state.clone();
-    let down_bounds = bounds.clone();
-    let move_bounds = bounds.clone();
-    let up_bounds = bounds.clone();
-    let up_out_bounds = bounds;
-    let click_focus = focus.clone();
     let keyboard_focus = focus.is_focused(window) && window.last_input_was_keyboard();
     let marks: &[u32] = match (segment, format) {
         (TimePickerSegment::Minute, _) => MINUTE_MARKS,
@@ -147,10 +206,10 @@ pub(super) fn dial(
     div()
         .id((id.clone(), "dial"))
         .test_support()
-        .role(Role::Group)
+        .role(Role::ListBox)
         .aria_label(format!(
             "{label}, {}",
-            format_time(model.draft, format, locale)
+            format_time(model.draft, format, locale, &strings)
         ))
         .track_focus(&focus)
         .tab_stop(true)
@@ -165,9 +224,6 @@ pub(super) fn dial(
                 ColorRole::SurfaceContainerHighest
             })
         }))
-        .when(keyboard_focus, |dial| {
-            dial.border_2().border_color(tone(ColorRole::Secondary))
-        })
         .child(track)
         .child(
             div()
@@ -187,54 +243,6 @@ pub(super) fn dial(
                 .rounded_full()
                 .bg(accent),
         )
-        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-            let offset = event.position - down_bounds.get().center();
-            let distance = f32::from(offset.x).hypot(f32::from(offset.y));
-            if distance <= f32::from(diameter / 2.) {
-                click_focus.focus(window, cx);
-                down_state.update(cx, |state, cx| {
-                    state.dial_dragging = true;
-                    let value = dial_value(offset, state.segment, state.format, diameter);
-                    state.select(value, false, window, cx);
-                });
-            }
-        })
-        .on_mouse_move(move |event, window, cx| {
-            if !move_state.read(cx).dial_dragging {
-                return;
-            }
-            if event.pressed_button != Some(MouseButton::Left) {
-                move_state.update(cx, |state, _| state.dial_dragging = false);
-                return;
-            }
-            let offset = event.position - move_bounds.get().center();
-            move_state.update(cx, |state, cx| {
-                let value = dial_value(offset, state.segment, state.format, diameter);
-                state.select(value, false, window, cx);
-            });
-        })
-        .on_mouse_up(MouseButton::Left, move |event, window, cx| {
-            if !up_state.read(cx).dial_dragging {
-                return;
-            }
-            let offset = event.position - up_bounds.get().center();
-            up_state.update(cx, |state, cx| {
-                state.dial_dragging = false;
-                let value = dial_value(offset, state.segment, state.format, diameter);
-                state.select(value, true, window, cx);
-            });
-        })
-        .on_mouse_up_out(MouseButton::Left, move |event, window, cx| {
-            if !up_out_state.read(cx).dial_dragging {
-                return;
-            }
-            let offset = event.position - up_out_bounds.get().center();
-            up_out_state.update(cx, |state, cx| {
-                state.dial_dragging = false;
-                let value = dial_value(offset, state.segment, state.format, diameter);
-                state.select(value, true, window, cx);
-            });
-        })
         .capture_key_down(move |event, window, cx| {
             if !focus.is_focused(window) || event.keystroke.modifiers.modified() {
                 return;
@@ -264,9 +272,20 @@ pub(super) fn dial(
             let active = value == selected;
             let label = (locale.number)(value);
             let state = state.clone();
+            let on_a11y_select = ThemeScope::bind_action(
+                move |window, cx| {
+                    state.update(cx, |state, cx| {
+                        state.dial.focus(window, cx);
+                        state.select(value, true, window, cx);
+                    });
+                },
+                window,
+                cx,
+            );
             BaseButton::new((id.clone(), MARK_IDS[value as usize]))
                 .role(Role::ListBoxOption)
                 .aria_selected(active)
+                .when(active, |b| b.aria_active_descendant())
                 .accessibility_label(label.clone())
                 .tab_stop(false)
                 .absolute()
@@ -274,14 +293,18 @@ pub(super) fn dial(
                 .left(center + position.x - handle / 2.)
                 .top(center + position.y - handle / 2.)
                 .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                    state.update(cx, |state, cx| {
-                        state.dial.focus(window, cx);
-                        state.select(value, true, window, cx);
-                    });
+                    on_a11y_select(window, cx);
                 })
                 .text_color(if active { selected_content } else { content })
                 .child(Text::new(label).role(TypeRole::BodyLarge))
         }))
+        .child(focus_ring_overlay(
+            keyboard_focus,
+            CornerShape::Full,
+            direction,
+            tone(ColorRole::Secondary),
+            FocusRingPlacement::Outer,
+        ))
         .into_any_element()
 }
 
@@ -309,9 +332,11 @@ mod tests {
     fn dial_pointer_hold_drag_updates_hour_and_transitions_to_minute_on_release(
         cx: &mut gpui::TestAppContext,
     ) {
+        use std::{cell::Cell, rc::Rc};
+
         use gpui::{
-            AppContext as _, Context, InputEvent as _, IntoElement, MouseDownEvent, MouseMoveEvent,
-            MouseUpEvent, Render, WindowOptions, size,
+            AppContext as _, Bounds, Context, InputEvent as _, IntoElement, MouseDownEvent,
+            MouseMoveEvent, MouseUpEvent, Render, WindowOptions, size,
         };
         use gpui_material_foundation::MaterialRoot;
         use gpui_material_theme::MaterialTheme;
@@ -461,5 +486,97 @@ mod tests {
             assert_eq!(state.read(cx).segment(), TimePickerSegment::Minute);
         })
         .unwrap();
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn dial_uses_listbox_role_and_portrait_places_vertical_am_pm_on_trailing_side(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{
+            AppContext as _, Bounds, Context, Render, VisualTestContext, WindowBounds,
+            WindowOptions, size,
+        };
+        use gpui_base::test_support::find;
+        use gpui_material_foundation::{MaterialRoot, test::TestAppContextExt as _};
+        use gpui_material_theme::MaterialTheme;
+
+        use super::super::{
+            controls::TimePickerPanel,
+            types::{TimeFormat, TimePickerLayout},
+        };
+
+        struct PortraitHost {
+            state: Entity<TimePickerState>,
+        }
+
+        impl Render for PortraitHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(320.)).p_4().child(
+                    TimePickerPanel::dial("p-clock", &self.state)
+                        .layout(TimePickerLayout::Vertical),
+                )
+            }
+        }
+
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(true);
+        });
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(480.), px(720.)),
+            ))),
+            ..Default::default()
+        };
+        let (handle, _) = cx.open_material_window(options, |window, cx| {
+            let state = cx.new(|cx| {
+                let mut state = TimePickerState::new(window, cx);
+                state.set_format(TimeFormat::TwelveHour, window, cx);
+                state.set_value(jiff::civil::Time::constant(9, 15, 0, 0), window, cx);
+                state
+            });
+            cx.new(|_| PortraitHost { state })
+        });
+        let mut visual = VisualTestContext::from_window(handle.into(), cx);
+        visual.simulate_accessibility_activation();
+        for _ in 0..2 {
+            visual.update(|window, cx| {
+                window.activate_window();
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            visual.run_until_parked();
+        }
+
+        visual.update(|window, _| {
+            let dial_id: ElementId = (ElementId::from("p-clock"), "dial").into();
+            let dial_node = find(window, &[], &dial_id).expect("dial node");
+            assert_eq!(dial_node.role(), Some(Role::ListBox));
+
+            let mark_9: ElementId = (ElementId::from("p-clock"), "mark-9").into();
+            let mark_node = find(window, &[], &mark_9).expect("active mark-9 node");
+            assert_eq!(mark_node.role(), Some(Role::ListBoxOption));
+            assert_eq!(mark_node.selected(), Some(true));
+            let tree = window.debug_a11y_tree_json().expect("a11y tree");
+            assert!(tree.contains("active_descendant"), "{tree}");
+
+            let period_id: ElementId = (ElementId::from("p-clock"), "period-selector").into();
+            let minute_id: ElementId = (ElementId::from("p-clock"), "select-minute").into();
+            let period_bounds = find(window, &[], &period_id)
+                .expect("period selector")
+                .bounds();
+            let minute_bounds = find(window, &[], &minute_id)
+                .expect("minute tile")
+                .bounds();
+            assert_eq!(period_bounds.size.width, px(52.));
+            assert_eq!(period_bounds.size.height, px(80.));
+            assert!(
+                period_bounds.left() >= minute_bounds.right(),
+                "expected vertical AM/PM ({period_bounds:?}) on trailing side of HH:MM ({minute_bounds:?})"
+            );
+        });
     }
 }

@@ -3,7 +3,9 @@ use std::{cell::Cell, rc::Rc};
 use gpui::{AnyElement, App, Hsla, IntoElement, Pixels, Point, Size, Window, px};
 use gpui_material_components::{ButtonVariant, ControlElevations, FabColor, Icon, SemanticTone};
 use gpui_material_foundation::animate;
-use gpui_material_theme::{ColorRole, Elevation, MotionScheme};
+use gpui_material_theme::{
+    ColorRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Elevation, MotionScheme,
+};
 
 use super::{
     ActionIcon, Toolbar, ToolbarColor, ToolbarExitDirection, ToolbarPlacement,
@@ -56,11 +58,11 @@ pub(super) fn resolve_action_appearance(
             if !enabled {
                 return ActionAppearance {
                     fill: if selected == Some(true) {
-                        role(OnSurface).opacity(0.12)
+                        role(OnSurface).opacity(DISABLED_CONTAINER_OPACITY)
                     } else {
                         palette.surface
                     },
-                    foreground: palette.ink.opacity(0.38),
+                    foreground: palette.ink.opacity(DISABLED_CONTENT_OPACITY),
                     border: None,
                     elevation: Elevation::Level0,
                 };
@@ -90,7 +92,7 @@ pub(super) fn resolve_action_appearance(
                 palette.surface
             },
             foreground: if !enabled {
-                palette.ink.opacity(0.38)
+                palette.ink.opacity(DISABLED_CONTENT_OPACITY)
             } else if selected {
                 palette.selected_ink
             } else {
@@ -104,16 +106,18 @@ pub(super) fn resolve_action_appearance(
     if !enabled {
         let fill = match (variant, selected) {
             (ButtonVariant::Filled | ButtonVariant::FilledTonal | ButtonVariant::Elevated, _) => {
-                role(OnSurface).opacity(0.12)
+                role(OnSurface).opacity(DISABLED_CONTAINER_OPACITY)
             }
-            (ButtonVariant::Outlined, Some(_)) => role(OutlineVariant).opacity(0.10),
+            (ButtonVariant::Outlined, Some(_)) => {
+                role(OutlineVariant).opacity(DISABLED_CONTAINER_OPACITY)
+            }
             (ButtonVariant::Outlined | ButtonVariant::Text, _) => gpui::transparent_black(),
         };
         let border = (variant == ButtonVariant::Outlined && selected != Some(true))
-            .then(|| role(Outline).opacity(0.12));
+            .then(|| role(OutlineVariant).opacity(DISABLED_CONTAINER_OPACITY));
         return ActionAppearance {
             fill,
-            foreground: role(OnSurface).opacity(0.38),
+            foreground: role(OnSurface).opacity(DISABLED_CONTENT_OPACITY),
             border,
             elevation: Elevation::Level0,
         };
@@ -224,7 +228,7 @@ pub(super) fn resolve_action_appearance(
         (ButtonVariant::Outlined, _) => ActionAppearance {
             fill: gpui::transparent_black(),
             foreground: role(OnSurfaceVariant),
-            border: Some(role(Outline)),
+            border: Some(role(OutlineVariant)),
             elevation: Elevation::Level0,
         },
         (ButtonVariant::Text, _) => ActionAppearance {

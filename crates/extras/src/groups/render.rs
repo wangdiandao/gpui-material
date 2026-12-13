@@ -5,27 +5,32 @@ use std::{
 };
 
 use gpui::{
-    App, AppContext, Axis, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Axis, BorderStyle, Bounds, ContentMask, Corners, ElementId, Entity,
+    FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder,
+    px, quad, size,
 };
 use gpui_base::TestSupportExt as _;
 use gpui_material_components::{
-    ControlShapes, ControlSize, Icon, IconName, LogicalEdges, Menu, MenuItem, SemanticTone,
+    ButtonColors, ButtonShape, ButtonVariant, ControlElevations, ControlShapes, ControlSize, Icon,
+    IconName, LogicalEdges, Menu, MenuItem, SemanticTone,
     button_composition::{
         ButtonPart, Segment, group_icon_width, group_label_width, split_trailing_size,
     },
 };
 use gpui_material_foundation::{
-    InteractionSource, animate, current_material_strings, current_material_theme,
-    font_cache_revision, move_roving_focus,
+    InteractionSource, animate, animate_with_status, color, current_material_strings,
+    current_material_theme, elevation_shadow_pair, font_cache_revision, move_roving_focus,
 };
-use gpui_material_theme::{Density, Direction, MotionKind, MotionSpeed, Typography};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, Density, Direction, Elevation, MaterialTheme, MotionKind,
+    MotionSpec, MotionSpeed, Typography,
+};
 
 use super::{
     ButtonGroup, ButtonGroupItem, ButtonGroupRole, ButtonGroupSelection, ButtonGroupVariant,
-    ButtonGroupVerticalAlignment, Command, ItemBehavior, ItemContent, SelectionChange,
-    ToggleChange,
+    ButtonGroupVerticalAlignment, ButtonGroupWidth, ButtonSegmentStyle, Command, ItemBehavior,
+    ItemContent, SelectionChange, ToggleChange,
     layout::{
         effective_expanded_ratio, nonnegative, pressed_widths, required_device_pixels,
         sanitize_scale_factor, snap_device_pixels, visible_count, weighted_widths,
@@ -230,6 +235,9 @@ struct GroupState {
     last_preferred: RefCell<Vec<Pixels>>,
     last_gap: Cell<Pixels>,
     last_scale_factor: Cell<f32>,
+    last_width_mode: Cell<ButtonGroupWidth>,
+    indicator_visible: Rc<Cell<bool>>,
+    indicator_direction: Rc<Cell<Direction>>,
     focus: HashMap<SharedString, FocusHandle>,
     scope: FocusHandle,
     overflow_focus: FocusHandle,
@@ -237,6 +245,184 @@ struct GroupState {
     shown: Option<usize>,
     source: Entity<InteractionSource>,
     label_widths: RefCell<Option<LabelWidthCache>>,
+}
+
+#[derive(Default)]
+struct MeasuredIndicatorBounds {
+    track: Cell<Option<Bounds<Pixels>>>,
+    active: Cell<Option<Bounds<Pixels>>>,
+}
+
+impl MeasuredIndicatorBounds {
+    fn clear(&self) {
+        self.track.set(None);
+        self.active.set(None);
+    }
+
+    fn record_segment(&self, bounds: Bounds<Pixels>, is_active: bool) {
+        let next = match self.track.get() {
+            Some(existing) => existing.union(&bounds),
+            None => bounds,
+        };
+        self.track.set(Some(next));
+        if is_active {
+            self.active.set(Some(bounds));
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct UnifiedTrackStyle {
+    color: Hsla,
+    shape: CornerShape,
+    elevation: f32,
+    shadow: Hsla,
+}
+
+fn is_opaque_variant(variant: ButtonVariant) -> bool {
+    matches!(
+        variant,
+        ButtonVariant::Filled | ButtonVariant::FilledTonal | ButtonVariant::Elevated
+    )
+}
+
+fn control_size_height(size: ControlSize) -> f32 {
+    match size {
+        ControlSize::ExtraSmall => 32.,
+        ControlSize::Small => 40.,
+        ControlSize::Medium => 56.,
+        ControlSize::Large => 96.,
+        ControlSize::ExtraLarge => 136.,
+    }
+}
+
+fn outer_corner_shape(shape: ButtonShape, size: ControlSize) -> CornerShape {
+    match shape {
+        ButtonShape::Round => CornerRole::Full.shape(),
+        ButtonShape::Square => match size {
+            ControlSize::ExtraSmall | ControlSize::Small => CornerRole::Medium.shape(),
+            ControlSize::Medium => CornerRole::Large.shape(),
+            ControlSize::Large | ControlSize::ExtraLarge => CornerRole::ExtraLarge.shape(),
+        },
+    }
+}
+
+fn resting_track_color(
+    variant: ButtonVariant,
+    tone: SemanticTone,
+    theme: &MaterialTheme,
+) -> Option<Hsla> {
+    let role = match variant {
+        ButtonVariant::Filled => ColorRole::SurfaceContainer,
+        ButtonVariant::FilledTonal => tone
+            .roles()
+            .map_or(ColorRole::SecondaryContainer, |(_, _, container, _)| {
+                container
+            }),
+        ButtonVariant::Elevated => ColorRole::SurfaceContainerLow,
+        ButtonVariant::Outlined | ButtonVariant::Text => return None,
+    };
+    Some(color(theme.colors.color(role)))
+}
+
+fn default_indicator_color(
+    variant: ButtonVariant,
+    tone: SemanticTone,
+    theme: &MaterialTheme,
+) -> Hsla {
+    let role = if let Some((role, _, container, _)) = tone.roles() {
+        match variant {
+            ButtonVariant::Text => container,
+            ButtonVariant::Filled
+            | ButtonVariant::FilledTonal
+            | ButtonVariant::Elevated
+            | ButtonVariant::Outlined => role,
+        }
+    } else {
+        match variant {
+            ButtonVariant::Text => ColorRole::SecondaryContainer,
+            ButtonVariant::Filled | ButtonVariant::Elevated => ColorRole::Primary,
+            ButtonVariant::FilledTonal => ColorRole::Secondary,
+            ButtonVariant::Outlined => ColorRole::InverseSurface,
+        }
+    };
+    color(theme.colors.color(role))
+}
+
+fn default_text_checked_content(tone: SemanticTone, theme: &MaterialTheme) -> Hsla {
+    let role = tone.roles().map_or(
+        ColorRole::OnSecondaryContainer,
+        |(_, _, _, on_container)| on_container,
+    );
+    color(theme.colors.color(role))
+}
+
+fn visual_bounds_for_segment(
+    seg_bounds: Bounds<Pixels>,
+    visual_height: Pixels,
+    target_height: Pixels,
+) -> Bounds<Pixels> {
+    let height = if seg_bounds.size.height > target_height + px(0.5) {
+        seg_bounds.size.height
+    } else {
+        visual_height.min(seg_bounds.size.height)
+    };
+    let top = seg_bounds.center().y - height / 2.;
+    Bounds::new(
+        point(seg_bounds.origin.x, top),
+        size(seg_bounds.size.width, height),
+    )
+}
+
+fn analytical_segment_x_and_width(
+    row_bounds: Bounds<Pixels>,
+    widths: &[Pixels],
+    index: usize,
+    gap: Pixels,
+    alignment: ContentArrangement,
+    direction: Direction,
+    scale_factor: f32,
+) -> (f32, f32) {
+    let scale = sanitize_scale_factor(scale_factor);
+    let snapped_widths: Vec<f32> = widths
+        .iter()
+        .map(|&width| snap_device_pixels(width, scale) / scale)
+        .collect();
+    let snapped_gap = snap_device_pixels(gap, scale) / scale;
+    let n = snapped_widths.len();
+    let total_w: f32 = snapped_widths.iter().sum();
+    let base_gaps = snapped_gap * n.saturating_sub(1) as f32;
+    let row_w = f32::from(row_bounds.size.width);
+    let spare = (row_w - total_w - base_gaps).max(0.);
+    let (leading_pad, step_gap) = match alignment {
+        ContentArrangement::Start => (0., snapped_gap),
+        ContentArrangement::Center => (spare / 2., snapped_gap),
+        ContentArrangement::End => (spare, snapped_gap),
+        ContentArrangement::SpaceBetween => (
+            0.,
+            if n > 1 {
+                snapped_gap + spare / (n - 1) as f32
+            } else {
+                snapped_gap
+            },
+        ),
+        ContentArrangement::SpaceAround => {
+            let each = if n > 0 { spare / n as f32 } else { 0. };
+            (each / 2., snapped_gap + each)
+        }
+        ContentArrangement::SpaceEvenly => {
+            let each = spare / (n + 1) as f32;
+            (each, snapped_gap + each)
+        }
+    };
+    let offset_from_start: f32 =
+        leading_pad + snapped_widths[..index].iter().sum::<f32>() + step_gap * index as f32;
+    let seg_w = snapped_widths[index];
+    let center_rel = match direction {
+        Direction::Ltr => offset_from_start + seg_w / 2.,
+        Direction::Rtl => row_w - offset_from_start - seg_w / 2.,
+    };
+    (center_rel, seg_w)
 }
 
 struct SyncedGroupState {
@@ -343,14 +529,19 @@ impl ButtonGroupItem {
         }
     }
 
-    fn render_member(&self, button: ButtonPart, shapes: ControlShapes) -> ButtonPart {
+    fn render_member(
+        &self,
+        button: ButtonPart,
+        shapes: ControlShapes,
+        style: ButtonSegmentStyle,
+    ) -> ButtonPart {
         let button = match &self.content {
             ItemContent::Label => button,
             ItemContent::LeadingIcon(icon) => button.leading_icon(icon()),
             ItemContent::Icon(icon) => button.icon_width(self.icon_width).icon(icon()),
             ItemContent::Custom(_, content) => button.content(content()),
         };
-        self.style.apply(button, shapes)
+        style.apply(button, shapes)
     }
 
     fn render_overflow(
@@ -510,6 +701,7 @@ fn build_group_row(
     label: SharedString,
     scope: &FocusHandle,
     gap: Pixels,
+    width: ButtonGroupWidth,
     direction: Direction,
     alignment: ContentArrangement,
     vertical_alignment: ButtonGroupVerticalAlignment,
@@ -523,7 +715,8 @@ fn build_group_row(
         .track_focus(scope)
         .relative()
         .flex()
-        .w_full()
+        .when(width == ButtonGroupWidth::Fill, Styled::w_full)
+        .when(width == ButtonGroupWidth::FitContent, Styled::max_w_full)
         .min_w_0()
         .gap(gap)
         .when(direction == Direction::Rtl, Styled::flex_row_reverse)
@@ -585,6 +778,9 @@ impl RenderOnce for ButtonGroup {
                 last_preferred: RefCell::new(Vec::new()),
                 last_gap: Cell::new(px(0.)),
                 last_scale_factor: Cell::new(scale_factor),
+                last_width_mode: Cell::new(self.width),
+                indicator_visible: Rc::new(Cell::new(false)),
+                indicator_direction: Rc::new(Cell::new(direction)),
                 focus: HashMap::new(),
                 scope: cx.focus_handle(),
                 overflow_focus: cx.focus_handle(),
@@ -633,23 +829,29 @@ impl RenderOnce for ButtonGroup {
             .and_then(|(width, _)| nonnegative(*width))
             .filter(|width| *width > px(0.))
             .unwrap_or_else(|| px(density.interactive_size(split_trailing_size(self.size).1)));
-        let measure = {
+        let (measure, indicator_visible, indicator_direction) = {
             let group_state = state.read(cx);
             let mut last_preferred = group_state.last_preferred.borrow_mut();
             let preferred_changed = *last_preferred != preferred;
             let gap_changed = group_state.last_gap.get() != gap;
             let scale_changed = group_state.last_scale_factor.get() != scale_factor;
-            if preferred_changed || gap_changed || scale_changed {
+            let width_mode_changed = group_state.last_width_mode.get() != self.width;
+            if preferred_changed || gap_changed || scale_changed || width_mode_changed {
                 if preferred_changed {
                     *last_preferred = preferred.clone();
                 }
                 group_state.last_gap.set(gap);
                 group_state.last_scale_factor.set(scale_factor);
+                group_state.last_width_mode.set(self.width);
                 group_state
                     .measure
                     .set(LayoutMeasure::reset(viewport_width));
             }
-            group_state.measure.clone()
+            (
+                group_state.measure.clone(),
+                group_state.indicator_visible.clone(),
+                group_state.indicator_direction.clone(),
+            )
         };
         let ResolvedOverflow {
             measured,
@@ -705,6 +907,7 @@ impl RenderOnce for ButtonGroup {
             self.label,
             &synced.scope,
             gap,
+            self.width,
             direction,
             self.alignment,
             self.vertical_alignment,
@@ -768,6 +971,245 @@ impl RenderOnce for ButtonGroup {
         } else {
             gap_dp * shown.saturating_sub(1) as f32
         };
+        let item_widths: Vec<Pixels> = self.items[..shown]
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                let id = ElementId::from((self.id.clone(), item.id.clone()));
+                let width = if measured.is_some() {
+                    px(animate(
+                        (id, "group-width"),
+                        f32::from(targets[index]),
+                        spec,
+                        window,
+                        cx,
+                    )
+                    .max(1.))
+                } else {
+                    targets[index].max(px(1.))
+                };
+                rendered_dp += snap_device_pixels(width, scale_factor);
+                width
+            })
+            .collect();
+
+        let single_select = matches!(
+            self.selection,
+            ButtonGroupSelection::Single | ButtonGroupSelection::SingleRequired
+        );
+        let indicator_enabled = self.sliding_indicator && single_select;
+        let active_selected_index = indicator_enabled
+            .then(|| {
+                self.items[..shown].iter().position(|item| {
+                    matches!(item.behavior, ItemBehavior::Grouped(_))
+                        && selected.first().is_some_and(|id| id == &item.id)
+                })
+            })
+            .flatten();
+        let use_unified_track =
+            indicator_enabled && connected && is_opaque_variant(self.appearance);
+        let measured_bounds =
+            indicator_enabled.then(|| Rc::new(MeasuredIndicatorBounds::default()));
+        let text_checked_contents: Vec<Option<Hsla>> = if indicator_enabled {
+            let theme = current_material_theme(window, cx);
+            self.items[..shown]
+                .iter()
+                .map(|item| {
+                    let item_variant = item.variant.unwrap_or(self.appearance);
+                    (item_variant == ButtonVariant::Text
+                        && matches!(item.behavior, ItemBehavior::Grouped(_))
+                        && item.style.colors.checked_content.is_none())
+                    .then(|| default_text_checked_content(item.tone.unwrap_or(self.tone), &theme))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        if let Some(measured_bounds) = &measured_bounds {
+            let theme = current_material_theme(window, cx);
+            let tier_height = control_size_height(self.size);
+            let visual_height = px(density.visual_size(tier_height));
+            let target_height = px(density.interactive_size(tier_height));
+            let capsule_color = active_selected_index.map(|index| {
+                let item = &self.items[index];
+                let item_variant = item.variant.unwrap_or(self.appearance);
+                let item_tone = item.tone.unwrap_or(self.tone);
+                self.indicator_style
+                    .and_then(|style| style.color)
+                    .or(item.style.colors.checked_container)
+                    .unwrap_or_else(|| default_indicator_color(item_variant, item_tone, &theme))
+            });
+            let capsule_shape = self
+                .indicator_style
+                .and_then(|style| style.shape)
+                .unwrap_or_else(|| CornerRole::Full.shape());
+            let inset = self
+                .indicator_style
+                .and_then(|style| nonnegative(style.inset))
+                .unwrap_or(px(0.));
+            let indicator_motion = self
+                .indicator_style
+                .and_then(|style| style.motion)
+                .unwrap_or(spec);
+            let track_style = use_unified_track
+                .then(|| {
+                    resting_track_color(self.appearance, self.tone, &theme).map(|track_color| {
+                        UnifiedTrackStyle {
+                            color: track_color,
+                            shape: outer_corner_shape(self.shape, self.size),
+                            elevation: if self.appearance == ButtonVariant::Elevated {
+                                Elevation::Level1.dp()
+                            } else {
+                                0.
+                            },
+                            shadow: color(theme.colors.color(ColorRole::Shadow)),
+                        }
+                    })
+                })
+                .flatten();
+            let mut all_widths = item_widths.clone();
+            if overflow {
+                all_widths.push(overflow_width);
+            }
+            let group_id = self.id.clone();
+            let alignment = self.alignment;
+            let prepaint_bounds = measured_bounds.clone();
+            let paint_bounds = measured_bounds.clone();
+            let indicator_layer = gpui::canvas(
+                move |row_bounds, window, cx| {
+                    prepaint_bounds.clear();
+                    let Some(active_index) = active_selected_index else {
+                        indicator_visible.set(false);
+                        indicator_direction.set(direction);
+                        return None;
+                    };
+                    let was_visible = indicator_visible.replace(true);
+                    let prev_direction = indicator_direction.replace(direction);
+                    let (target_center, target_width) = analytical_segment_x_and_width(
+                        row_bounds,
+                        &all_widths,
+                        active_index,
+                        gap,
+                        alignment,
+                        direction,
+                        scale_factor,
+                    );
+                    let effective_motion =
+                        if cx.reduce_motion() || !was_visible || prev_direction != direction {
+                            MotionSpec::Instant
+                        } else {
+                            indicator_motion
+                        };
+                    let center_sample = animate_with_status(
+                        (group_id.clone(), "indicator-center"),
+                        target_center,
+                        effective_motion,
+                        window,
+                        cx,
+                    );
+                    let width_sample = animate_with_status(
+                        (group_id, "indicator-width"),
+                        target_width,
+                        effective_motion,
+                        window,
+                        cx,
+                    );
+                    Some((
+                        center_sample.value,
+                        width_sample.value.max(0.),
+                        center_sample.is_running() || width_sample.is_running(),
+                    ))
+                },
+                move |row_bounds, prepared, window, _| {
+                    if let Some(track) = track_style
+                        && let Some(raw_track) = paint_bounds.track.get()
+                    {
+                        let track_rect =
+                            visual_bounds_for_segment(raw_track, visual_height, target_height);
+                        if track_rect.size.width > px(0.) && track_rect.size.height > px(0.) {
+                            let [top_left, top_right, bottom_right, bottom_left] = track
+                                .shape
+                                .radii(
+                                    f32::from(track_rect.size.width),
+                                    f32::from(track_rect.size.height),
+                                    direction,
+                                )
+                                .map(px);
+                            let radii = Corners {
+                                top_left,
+                                top_right,
+                                bottom_left,
+                                bottom_right,
+                            };
+                            if track.elevation > 0.
+                                && let Some(shadows) =
+                                    elevation_shadow_pair(track.elevation, 1., track.shadow)
+                            {
+                                window.paint_drop_shadows(track_rect, radii, &shadows);
+                            }
+                            window.paint_quad(quad(
+                                track_rect,
+                                radii,
+                                track.color,
+                                px(0.),
+                                gpui::transparent_black(),
+                                BorderStyle::Solid,
+                            ));
+                        }
+                    }
+
+                    if let Some((anim_center, anim_width, animating)) = prepared
+                        && let Some(active_color) = capsule_color
+                        && let Some(raw_active) = paint_bounds.active.get()
+                    {
+                        let active_visual =
+                            visual_bounds_for_segment(raw_active, visual_height, target_height);
+                        let (raw_left, raw_width) = if animating {
+                            let width = px(anim_width);
+                            let left = row_bounds.left() + px(anim_center) - width / 2.;
+                            (left, width)
+                        } else {
+                            (active_visual.origin.x, active_visual.size.width)
+                        };
+                        let width = (raw_width - inset * 2.).max(px(0.));
+                        let height = (active_visual.size.height - inset * 2.).max(px(0.));
+                        if width > px(0.) && height > px(0.) {
+                            let rect = Bounds::new(
+                                point(raw_left + inset, active_visual.origin.y + inset),
+                                size(width, height),
+                            );
+                            let [top_left, top_right, bottom_right, bottom_left] = capsule_shape
+                                .radii(f32::from(width), f32::from(height), direction)
+                                .map(px);
+                            let mask = ContentMask { bounds: row_bounds };
+                            window.with_content_mask(Some(mask), |window| {
+                                window.paint_quad(quad(
+                                    rect,
+                                    Corners {
+                                        top_left,
+                                        top_right,
+                                        bottom_left,
+                                        bottom_right,
+                                    },
+                                    active_color,
+                                    px(0.),
+                                    gpui::transparent_black(),
+                                    BorderStyle::Solid,
+                                ));
+                            });
+                        }
+                    }
+                },
+            )
+            .absolute()
+            .inset_0();
+            row = row.child(indicator_layer);
+        } else {
+            indicator_visible.set(false);
+            indicator_direction.set(direction);
+        }
+
         let mut set_index = 0usize;
         let mut hidden = Vec::new();
         for (index, item) in self.items.into_iter().enumerate() {
@@ -783,24 +1225,34 @@ impl RenderOnce for ButtonGroup {
                 continue;
             }
             let id = ElementId::from((self.id.clone(), item.id.clone()));
-            let width = if measured.is_some() {
-                px(animate(
-                    (id.clone(), "group-width"),
-                    f32::from(targets[index]),
-                    spec,
-                    window,
-                    cx,
-                )
-                .max(1.))
-            } else {
-                targets[index].max(px(1.))
-            };
-            rendered_dp += snap_device_pixels(width, scale_factor);
+            let width = item_widths[index];
             let shape = segment_at(connected, index, count);
+            let item_variant = item.variant.unwrap_or(self.appearance);
+            let mut item_style = item.style;
+            if indicator_enabled {
+                if use_unified_track && is_opaque_variant(item_variant) {
+                    if item_style.colors.container.is_none() {
+                        item_style.colors.container = Some(gpui::transparent_black());
+                    }
+                    if item_variant == ButtonVariant::Elevated
+                        && item_style.elevations.resting.is_none()
+                    {
+                        item_style.elevations.resting = Some(Elevation::Level0);
+                    }
+                }
+                if matches!(item.behavior, ItemBehavior::Grouped(_)) {
+                    item_style.colors.checked_container = Some(gpui::transparent_black());
+                    if let Some(checked_content) =
+                        text_checked_contents.get(index).copied().flatten()
+                    {
+                        item_style.colors.checked_content = Some(checked_content);
+                    }
+                }
+            }
             let button = ButtonPart::new(id, item.label.clone(), width)
                 .size(self.size)
                 .shape(self.shape)
-                .variant(item.variant.unwrap_or(self.appearance))
+                .variant(item_variant)
                 .tone(item.tone.unwrap_or(self.tone))
                 .segment(shape)
                 .disabled(item.disabled)
@@ -819,7 +1271,18 @@ impl RenderOnce for ButtonGroup {
                     item.id.clone(),
                 ))
                 .flex_none()
-                .child(item.render_member(button, self.shapes.for_segment(shape)));
+                .when_some(measured_bounds.clone(), |part, bounds_sink| {
+                    let is_active = active_selected_index == Some(index);
+                    part.relative().child(
+                        gpui::canvas(
+                            move |bounds, _, _| bounds_sink.record_segment(bounds, is_active),
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
+                })
+                .child(item.render_member(button, self.shapes.for_segment(shape), item_style));
             row = row.child(match item.vertical_alignment {
                 Some(ButtonGroupVerticalAlignment::Top) => part.self_start(),
                 Some(ButtonGroupVerticalAlignment::Center) => part.self_center(),
@@ -850,6 +1313,19 @@ impl RenderOnce for ButtonGroup {
                         .tone(self.tone)
                         .segment(shape)
                         .shapes(shapes)
+                        .when(use_unified_track, |button| {
+                            button
+                                .colors(ButtonColors {
+                                    container: Some(gpui::transparent_black()),
+                                    ..Default::default()
+                                })
+                                .when(self.appearance == ButtonVariant::Elevated, |button| {
+                                    button.elevations(ControlElevations {
+                                        resting: Some(Elevation::Level0),
+                                        ..Default::default()
+                                    })
+                                })
+                        })
                         .track_focus(&overflow_focus)
                         .tab_stop(tab_stop == Some(shown))
                         .on_accessible_activate(move |window, cx| {
@@ -870,7 +1346,24 @@ impl RenderOnce for ButtonGroup {
             .when_some(self.overflow_content, |menu, content| {
                 menu.content(move || content())
             });
-            row = row.child(menu);
+            if let Some(bounds_sink) = measured_bounds.filter(|_| use_unified_track) {
+                row = row.child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .child(
+                            gpui::canvas(
+                                move |bounds, _, _| bounds_sink.record_segment(bounds, false),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .inset_0(),
+                        )
+                        .child(menu),
+                );
+            } else {
+                row = row.child(menu);
+            }
         }
         let view = window.current_view();
         row.child(

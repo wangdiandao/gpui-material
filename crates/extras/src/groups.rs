@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, IntoElement, Pixels, SharedString, Window,
+    AnyElement, App, ElementId, Entity, Hsla, IntoElement, Pixels, SharedString, Window,
     prelude::FluentBuilder,
 };
 use gpui_material_components::{
@@ -10,6 +10,7 @@ use gpui_material_components::{
     button_composition::{ButtonPart, Segment},
 };
 use gpui_material_foundation::InteractionSource;
+use gpui_material_theme::{CornerShape, MotionSpec};
 
 use crate::ContentArrangement;
 
@@ -32,6 +33,48 @@ pub enum ButtonGroupVariant {
     Standard,
     /// Adjoining segmented buttons with shared inner corners.
     Connected,
+}
+
+/// Horizontal sizing mode for a [`ButtonGroup`] container row.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ButtonGroupWidth {
+    /// Stretches the group row to fill its parent's available width (default).
+    ///
+    /// Applies `.w_full().min_w_0()` so [`ContentArrangement`] and weighted members can
+    /// distribute spare width across the container.
+    #[default]
+    Fill,
+    /// Shrinks the group row to the intrinsic width of its visible members while
+    /// clamping to the parent's width (`.max_w_full().min_w_0()`).
+    ///
+    /// Useful inside definite-width flex rows such as `justify_center()` containers or
+    /// title-bar slots flanked by `flex_1()` drag regions. Still clamps and overflows
+    /// cleanly to the overflow menu when the parent is narrower than the group's content.
+    FitContent,
+}
+
+/// Visual and motion overrides for the sliding active capsule indicator on a [`ButtonGroup`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ButtonGroupIndicatorStyle {
+    /// Fill color override for the sliding active capsule.
+    ///
+    /// When `None`, defaults to the active segment's checked container color for its
+    /// [`ButtonVariant`] and [`SemanticTone`] (respecting per-item
+    /// `style.colors.checked_container`).
+    pub color: Option<Hsla>,
+    /// Corner shape override for the sliding active capsule.
+    ///
+    /// When `None`, defaults to [`gpui_material_theme::CornerRole::Full`] (pill).
+    pub shape: Option<CornerShape>,
+    /// Optional uniform inset around the active segment's visual bounds in logical pixels.
+    ///
+    /// Negative or non-finite values are sanitized to `px(0.)`. Defaults to `px(0.)`.
+    pub inset: Pixels,
+    /// Motion specification used to animate the capsule's position and width between segments.
+    ///
+    /// When `None`, defaults to the active theme's fast spatial spring. Always collapses to
+    /// [`MotionSpec::Instant`] under reduced motion.
+    pub motion: Option<MotionSpec>,
 }
 
 /// Vertical cross-axis alignment for members inside a [`ButtonGroup`] row.
@@ -346,10 +389,13 @@ pub struct ButtonGroup {
     overflow_label: Option<SharedString>,
     shape: ButtonShape,
     shapes: ButtonGroupConnectedShapes,
+    width: ButtonGroupWidth,
     alignment: ContentArrangement,
     vertical_alignment: ButtonGroupVerticalAlignment,
     spacing: Option<Pixels>,
     expanded_ratio: f32,
+    sliding_indicator: bool,
+    indicator_style: Option<ButtonGroupIndicatorStyle>,
     overflow_trigger: Option<(Pixels, TriggerContent)>,
     overflow_content: Option<Decoration>,
     overflow_open: Option<bool>,
@@ -378,10 +424,13 @@ impl ButtonGroup {
             overflow_label: None,
             shape: ButtonShape::Round,
             shapes: ButtonGroupConnectedShapes::default(),
+            width: ButtonGroupWidth::default(),
             alignment: ContentArrangement::default(),
             vertical_alignment: ButtonGroupVerticalAlignment::default(),
             spacing: None,
             expanded_ratio: 0.15,
+            sliding_indicator: false,
+            indicator_style: None,
             overflow_trigger: None,
             overflow_content: None,
             overflow_open: None,
@@ -498,6 +547,28 @@ impl ButtonGroup {
         self
     }
 
+    /// Sets the horizontal sizing mode for the group row (`Fill` by default, or `FitContent`).
+    pub fn width(mut self, width: ButtonGroupWidth) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Enables or disables a continuous sliding active capsule indicator behind the selected
+    /// segment in single-selection groups ([`ButtonGroupSelection::Single`] or
+    /// [`ButtonGroupSelection::SingleRequired`]). Defaults to `false`.
+    pub fn sliding_indicator(mut self, enabled: bool) -> Self {
+        self.sliding_indicator = enabled;
+        self
+    }
+
+    /// Configures the sliding active capsule indicator's appearance and motion, and enables
+    /// [`Self::sliding_indicator`].
+    pub fn indicator_style(mut self, style: ButtonGroupIndicatorStyle) -> Self {
+        self.indicator_style = Some(style);
+        self.sliding_indicator = true;
+        self
+    }
+
     /// Sets the horizontal arrangement of visible members within the group row.
     pub fn alignment(mut self, alignment: ContentArrangement) -> Self {
         self.alignment = alignment;
@@ -608,5 +679,44 @@ mod tests {
         let radios =
             ButtonGroup::connected("radios", "Radios", []).role(ButtonGroupRole::RadioGroup);
         assert_eq!(radios.role, ButtonGroupRole::RadioGroup);
+    }
+
+    #[test]
+    fn width_and_sliding_indicator_builders_configure_expected_fields() {
+        let default_group = ButtonGroup::new("default", "Default", []);
+        assert_eq!(default_group.width, ButtonGroupWidth::Fill);
+        assert!(!default_group.sliding_indicator);
+        assert_eq!(default_group.indicator_style, None);
+
+        let fit = ButtonGroup::connected("fit", "Fit", [])
+            .width(ButtonGroupWidth::FitContent)
+            .sliding_indicator(true);
+        assert_eq!(fit.width, ButtonGroupWidth::FitContent);
+        assert!(fit.sliding_indicator);
+        assert_eq!(fit.indicator_style, None);
+
+        let style = ButtonGroupIndicatorStyle {
+            color: Some(gpui::hsla(0.5, 0.5, 0.5, 1.0)),
+            shape: Some(gpui_material_theme::CornerRole::Medium.shape()),
+            inset: gpui::px(2.),
+            motion: Some(MotionSpec::Instant),
+        };
+        let styled = ButtonGroup::connected("styled", "Styled", []).indicator_style(style);
+        assert!(styled.sliding_indicator);
+        assert_eq!(styled.indicator_style, Some(style));
+
+        let disabled_after_style = styled.sliding_indicator(false);
+        assert!(!disabled_after_style.sliding_indicator);
+        assert_eq!(disabled_after_style.indicator_style, Some(style));
+
+        assert_eq!(
+            ButtonGroupIndicatorStyle::default(),
+            ButtonGroupIndicatorStyle {
+                color: None,
+                shape: None,
+                inset: gpui::px(0.),
+                motion: None,
+            }
+        );
     }
 }

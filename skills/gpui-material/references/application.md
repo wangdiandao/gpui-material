@@ -13,7 +13,7 @@ edition = "2024"
 [dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.16" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.5.3"
+gpui-material = "0.6.0"
 
 # Recommended for smooth dev-build rendering (see practices.md for the full list).
 [profile.dev.package]
@@ -92,8 +92,7 @@ fn main() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            gpui_material::init_components(cx);
+            gpui_material::init(MaterialTheme::default(), cx);
             MaterialRoot::open_window(WindowOptions::default(), cx, |window, cx| {
                 cx.new(|cx| SettingsView::new(window, cx))
             })

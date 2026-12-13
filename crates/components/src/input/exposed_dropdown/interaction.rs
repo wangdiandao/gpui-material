@@ -14,6 +14,9 @@ pub(super) fn choose(
     window: &mut Window,
     cx: &mut App,
 ) {
+    if choice.disabled {
+        return;
+    }
     state.update(cx, |state, cx| {
         state.committed = choice.label.clone();
         state.selected = Some(choice.id.clone());

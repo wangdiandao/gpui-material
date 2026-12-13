@@ -137,11 +137,16 @@ fn populate_structured_surface(
     surface: Surface,
     parts: StructuredDialogParts,
     width: Pixels,
+    explicit_width: bool,
     viewport_height: Pixels,
     full_screen: bool,
     rtl: bool,
 ) -> Surface {
-    let surface = surface.w(width);
+    let surface = if full_screen || explicit_width {
+        surface.w(width)
+    } else {
+        surface.min_w(px(280.).min(width)).max_w(width)
+    };
     if full_screen {
         surface
             .h(viewport_height)
@@ -522,6 +527,7 @@ impl RenderOnce for Dialog {
                 surface,
                 parts,
                 width,
+                self.explicit_width,
                 viewport.height,
                 full_screen,
                 rtl,

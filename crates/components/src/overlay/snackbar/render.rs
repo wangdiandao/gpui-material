@@ -5,9 +5,11 @@ use gpui::{
 };
 use gpui_base::TestSupportExt as _;
 use gpui_material_foundation::{
-    OverlayMotion, color, current_material_strings, current_material_theme, elevation_shadows,
+    FocusRingPlacement, OverlayMotion, ThemeScope, apply_scaled_corner_shape, color,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_strings, current_material_theme, elevation_shadows, resolve_edges,
 };
-use gpui_material_theme::{ColorRole, CornerShape, Direction, Elevation, TypeRole};
+use gpui_material_theme::{ColorRole, CornerRole, Direction, Elevation, LogicalEdges, TypeRole};
 
 use crate::SemanticTone;
 
@@ -25,6 +27,14 @@ fn snackbar_tone_roles(tone: SemanticTone) -> (ColorRole, ColorRole, ColorRole) 
     )
 }
 
+fn snackbar_live_semantics(tone: SemanticTone) -> (Role, gpui::accesskit::Live) {
+    if tone == SemanticTone::Danger {
+        (Role::Alert, gpui::accesskit::Live::Assertive)
+    } else {
+        (Role::Status, gpui::accesskit::Live::Polite)
+    }
+}
+
 pub(super) fn snackbar_surface(
     entry: &Entry,
     motion: OverlayMotion,
@@ -38,6 +48,7 @@ pub(super) fn snackbar_surface(
     let serial = id.sequence;
     let message = &entry.message;
     let theme = current_material_theme(window, cx);
+    let direction = theme.layout.direction;
     let tone = |role| color(theme.colors.color(role));
     let (_, content_role, action_role) = snackbar_tone_roles(message.tone);
     let default_content = tone(content_role);
@@ -46,21 +57,23 @@ pub(super) fn snackbar_surface(
     let action_color = message.colors.action.unwrap_or(default_action);
     let dismiss_color = message.colors.dismiss.unwrap_or(default_content);
     let dismiss_feedback = message.colors.dismiss.unwrap_or(default_action);
+    drop(theme);
     let spacing = motion.px(16.);
     let message_content = message.message_content.as_ref().map_or_else(
         || message.message.clone().into_any_element(),
         |content| content(window, cx),
     );
+    let (live_role, live_politeness) = snackbar_live_semantics(message.tone);
     let message_part = div()
         .id(("snackbar-message", serial))
         .test_support()
         .when(active, |label| {
             label
-                .role(Role::Status)
+                .role(live_role)
                 .aria_label(message.message.clone())
-                .a11y_synthetic_children(|tree| {
+                .a11y_synthetic_children(move |tree| {
                     let node = tree.parent_node();
-                    node.set_live(gpui::accesskit::Live::Polite);
+                    node.set_live(live_politeness);
                     node.set_live_atomic();
                 })
         })
@@ -71,47 +84,79 @@ pub(super) fn snackbar_surface(
         .child(message_content)
         .into_any_element();
 
-    let render_control = |index,
-                          id_name,
+    let render_control = |index: usize,
+                          id_name: &'static str,
                           label,
                           content,
                           foreground: Hsla,
-                          feedback: Hsla,
+                          feedback_tint: Hsla,
                           result,
-                          cx: &Context<SnackbarHost>| {
+                          window: &mut Window,
+                          cx: &mut Context<SnackbarHost>| {
         if active {
-            gpui_base::Button::new(id_name)
-                .min_h(motion.px(48.))
-                .px(spacing * 0.5)
-                .rounded(spacing * 0.375)
-                .text_color(foreground)
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .hover(move |style| {
-                    style.bg(feedback.opacity(gpui_material_theme::StateLayer::Hover.opacity()))
-                })
-                .active(move |style| {
-                    style.bg(feedback.opacity(gpui_material_theme::StateLayer::Pressed.opacity()))
-                })
-                .focus_visible(move |style| style.border(motion.px(2.)).border_color(feedback))
-                .track_focus(&entry.controls[index])
-                .accessibility_label(label)
-                .on_click(cx.listener(move |host, _: &ClickEvent, window, cx| {
-                    cx.stop_propagation();
-                    host.finish(id, result, window, cx);
-                }))
-                .child(content)
-                .into_any_element()
+            let focus = entry.controls[index].clone();
+            let control_id = gpui::ElementId::from((id_name, serial));
+            let feedback = ripple_state(&control_id, true, window, cx);
+            let interaction = feedback.borrow().interaction(true, &focus, window);
+            let click_feedback = feedback.clone();
+            let host_entity = cx.entity().downgrade();
+            let finish = ThemeScope::bind_action(
+                move |window, cx| {
+                    let _ = host_entity.update(cx, |host, cx| {
+                        host.finish(id, result, window, cx);
+                    });
+                },
+                window,
+                cx,
+            );
+            let button = super::super::text_style(
+                gpui_base::Button::new(id_name)
+                    .relative()
+                    .min_h(motion.px(48.))
+                    .px(spacing * 0.5)
+                    .rounded_full()
+                    .text_color(foreground)
+                    .track_focus(&focus)
+                    .accessibility_label(label)
+                    .on_click(move |event: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        activate_feedback(event, &click_feedback, window, cx);
+                        finish(window, cx);
+                    })
+                    .child(
+                        feedback_overlay(
+                            feedback.clone(),
+                            CornerRole::Full.shape(),
+                            direction,
+                            interaction,
+                            feedback_tint,
+                            feedback_tint,
+                        )
+                        .focus_ring_placement(FocusRingPlacement::Inset),
+                    )
+                    .child(content),
+                TypeRole::LabelLarge,
+                motion.scale,
+                window,
+                cx,
+            );
+            feedback_target(button, feedback, true, Some(focus)).into_any_element()
         } else {
-            div()
-                .min_h(motion.px(48.))
-                .px(spacing * 0.5)
-                .flex()
-                .items_center()
-                .line_height(gpui::relative(1.))
-                .text_color(foreground)
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .child(content)
-                .into_any_element()
+            super::super::text_style(
+                div()
+                    .min_h(motion.px(48.))
+                    .px(spacing * 0.5)
+                    .flex()
+                    .items_center()
+                    .line_height(gpui::relative(1.))
+                    .text_color(foreground)
+                    .child(content),
+                TypeRole::LabelLarge,
+                motion.scale,
+                window,
+                cx,
+            )
+            .into_any_element()
         }
     };
     let action_part = message.action_label().map(|label| {
@@ -127,6 +172,7 @@ pub(super) fn snackbar_surface(
             action_color,
             action_color,
             SnackbarResult::ActionPerformed,
+            window,
             cx,
         );
         if active {
@@ -159,6 +205,7 @@ pub(super) fn snackbar_surface(
             dismiss_color,
             dismiss_feedback,
             SnackbarResult::Dismissed,
+            window,
             cx,
         )
     });
@@ -214,33 +261,32 @@ fn default_layout(
     let tone = |role| color(theme.colors.color(role));
     let spacing = motion.px(16.);
     let (container_role, _, _) = snackbar_tone_roles(message.tone);
-    let mut surface = div()
-        .bg(message
-            .colors
-            .container
-            .unwrap_or_else(|| tone(container_role)))
-        .shadow(elevation_shadows(
-            Elevation::Level3.dp(),
-            motion.scale,
-            tone(ColorRole::Shadow),
-        ))
-        .flex()
-        .min_h(motion.px(48.))
-        .gap(spacing * 0.5)
-        .px(spacing)
-        .when(rtl, Styled::flex_row_reverse);
-    if message.shape == CornerShape::Full {
-        surface = surface.rounded_full();
-    } else {
-        // GPUI further clamps these radii against the actual laid-out quad.
-        let [top_left, top_right, bottom_right, bottom_left] =
-            message.shape.radii(f32::MAX / 2., f32::MAX / 2., direction);
-        let radii = &mut surface.style().corner_radii;
-        radii.top_left = Some(motion.px(top_left).into());
-        radii.top_right = Some(motion.px(top_right).into());
-        radii.bottom_right = Some(motion.px(bottom_right).into());
-        radii.bottom_left = Some(motion.px(bottom_left).into());
-    }
+    let has_trailing = action.is_some() || dismiss.is_some();
+    let edges = resolve_edges(
+        LogicalEdges::new(0., if has_trailing { 8. } else { 16. }, 0., 16.),
+        direction,
+    );
+    let surface = apply_scaled_corner_shape(
+        div()
+            .bg(message
+                .colors
+                .container
+                .unwrap_or_else(|| tone(container_role)))
+            .shadow(elevation_shadows(
+                Elevation::Level3.dp(),
+                motion.scale,
+                tone(ColorRole::Shadow),
+            ))
+            .flex()
+            .min_h(motion.px(48.))
+            .gap(spacing * 0.5)
+            .pl(motion.px(f32::from(edges.left)))
+            .pr(motion.px(f32::from(edges.right)))
+            .when(rtl, Styled::flex_row_reverse),
+        message.shape,
+        motion.safe_scale(),
+        direction,
+    );
     match (message.action_on_new_line, action) {
         (true, Some(action)) => surface
             .flex_col()
@@ -292,5 +338,24 @@ mod tests {
             snackbar_tone_roles(SemanticTone::Info),
             (InfoContainer, OnInfoContainer, Info)
         );
+    }
+
+    #[test]
+    fn snackbar_danger_tone_uses_alert_role_and_assertive_live_region() {
+        assert_eq!(
+            snackbar_live_semantics(SemanticTone::Danger),
+            (Role::Alert, gpui::accesskit::Live::Assertive)
+        );
+        for tone in [
+            SemanticTone::Default,
+            SemanticTone::Success,
+            SemanticTone::Warning,
+            SemanticTone::Info,
+        ] {
+            assert_eq!(
+                snackbar_live_semantics(tone),
+                (Role::Status, gpui::accesskit::Live::Polite)
+            );
+        }
     }
 }

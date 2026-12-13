@@ -313,7 +313,7 @@ impl Render for SnackbarHost {
             .clone();
         let measured_width = host_width.get();
         let width = if measured_width > px(0.) {
-            measured_width
+            measured_width.min(MAX_WIDTH)
         } else {
             (window.viewport_size().width - px(32.)).clamp(px(0.), MAX_WIDTH)
         };

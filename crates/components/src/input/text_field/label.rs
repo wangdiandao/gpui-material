@@ -37,10 +37,14 @@ pub(super) fn build_label(
         config.expanded_alignment
     };
     let label_padding = if config.has_cutout { px(4.) } else { px(0.) };
-    let label_left = (metrics.padding.left - label_padding).max(px(0.));
-    let label_right = (metrics.padding.right - label_padding).max(px(0.));
+    let label_left = (metrics.supporting_padding.left - label_padding).max(px(0.));
+    let label_right = (metrics.supporting_padding.right - label_padding).max(px(0.));
     let leading_inset = if config.has_leading {
-        56. * (1. - config.floating)
+        if config.has_cutout {
+            36. * (1. - config.floating)
+        } else {
+            36.
+        }
     } else {
         0.
     };

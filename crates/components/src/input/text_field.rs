@@ -156,6 +156,7 @@ pub struct TextField {
     supporting: Option<FieldDescription>,
     error: Option<SharedString>,
     disabled: bool,
+    read_only: bool,
     invalid: bool,
     required: bool,
     character_count: Option<usize>,
@@ -229,6 +230,17 @@ impl Editor {
             }
             Self::Multiple(state) => {
                 state.update(cx, |state, cx| state.set_disabled(disabled, cx));
+            }
+        }
+    }
+
+    fn set_readonly(&self, readonly: bool, cx: &mut App) {
+        match self {
+            Self::Single(state) | Self::Secure(state) => {
+                state.update(cx, |state, cx| state.set_readonly(readonly, cx));
+            }
+            Self::Multiple(state) => {
+                state.update(cx, |state, cx| state.set_readonly(readonly, cx));
             }
         }
     }
@@ -307,6 +319,7 @@ impl TextField {
             supporting: None,
             error: None,
             disabled: false,
+            read_only: false,
             invalid: false,
             required: false,
             character_count: None,
@@ -427,6 +440,15 @@ impl TextField {
         self
     }
 
+    /// Marks the text field as read-only at the component level.
+    ///
+    /// Combined via logical OR with the underlying Base editor state's read-only flag.
+    /// Read-only fields remain focusable and selectable for copying, while preventing edits.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+
     /// Overrides the container's minimum height in logical pixels.
     ///
     /// Negative or non-finite values are ignored and keep the density-aware default (`52 dp`
@@ -524,6 +546,13 @@ impl TextField {
         self.expanded_alignment = expanded;
         self.minimized_alignment = minimized;
         self
+    }
+
+    /// Sets plain-text placeholder copy displayed when the field is empty and the label
+    /// is minimized or hidden, and exposes it as the accessible placeholder.
+    pub fn placeholder(self, text: impl Into<SharedString>) -> Self {
+        let text = text.into();
+        self.placeholder_content(text.clone(), text)
     }
 
     /// Replaces the Base placeholder's presentation. `hint` is the accessible placeholder.

@@ -7,7 +7,7 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
-    InteractionSource, InteractionState, current_material_theme, font_for_style,
+    InteractionSource, InteractionState, current_material_theme_rc, font_for_style,
 };
 use gpui_material_theme::{CornerRole, Direction, LayoutPolicy, TypeRole, TypographyEmphasis};
 
@@ -34,7 +34,7 @@ fn interaction_state(disabled: bool, hovered: bool, focus_visible: bool) -> Inte
 
 impl RenderOnce for TextField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx).clone();
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let rtl = direction == Direction::Rtl;
         let component_disabled = window
@@ -43,11 +43,21 @@ impl RenderOnce for TextField {
             })
             .read(cx)
             .clone();
-        let state_disabled = match &self.editor {
+        let component_readonly = window
+            .use_keyed_state((self.id.clone(), "component-readonly"), cx, |_, _| {
+                Rc::new(Cell::new(false))
+            })
+            .read(cx)
+            .clone();
+        let (state_disabled, state_readonly) = match &self.editor {
             Editor::Single(state) | Editor::Secure(state) => {
-                state.read(cx).presentation().is_disabled()
+                let p = state.read(cx).presentation();
+                (p.is_disabled(), p.is_readonly())
             }
-            Editor::Multiple(state) => state.read(cx).presentation().is_disabled(),
+            Editor::Multiple(state) => {
+                let p = state.read(cx).presentation();
+                (p.is_disabled(), p.is_readonly())
+            }
         };
         if self.disabled {
             if !state_disabled {
@@ -57,12 +67,20 @@ impl RenderOnce for TextField {
         } else if component_disabled.replace(false) {
             self.editor.set_disabled(false, cx);
         }
+        if self.read_only {
+            if !state_readonly {
+                component_readonly.set(true);
+                self.editor.set_readonly(true, cx);
+            }
+        } else if component_readonly.replace(false) {
+            self.editor.set_readonly(false, cx);
+        }
         let presentation = match &self.editor {
             Editor::Single(state) | Editor::Secure(state) => state.read(cx).presentation(),
             Editor::Multiple(state) => state.read(cx).presentation(),
         };
         let disabled = self.disabled || presentation.is_disabled();
-        let readonly = presentation.is_readonly();
+        let readonly = self.read_only || presentation.is_readonly();
         let focus = presentation.focus_handle().clone();
         if disabled && focus.is_focused(window) {
             let blur_focus = focus.clone();
@@ -234,28 +252,6 @@ impl RenderOnce for TextField {
             || presentation.placeholder().clone(),
             |(hint, _)| hint.clone(),
         );
-        let metrics = resolve_metrics(
-            type_style,
-            caption_style,
-            &animation,
-            theme.layout.density,
-            direction,
-            self.min_height,
-            self.indicator_width,
-            self.content_padding,
-            label_inside,
-            filled,
-        );
-        let cutout = has_cutout.then(|| Rc::new(Cell::new(None::<Bounds<Pixels>>)));
-        let outline_canvas = build_outline_canvas(
-            shape,
-            direction,
-            palette.background,
-            filled,
-            metrics.outline_width,
-            palette.outline_tint,
-            cutout.clone(),
-        );
         let trailing_tint = palette.state_colors.trailing.unwrap_or(palette.secondary);
         let trailing = build_trailing_controls(
             &self.id,
@@ -275,6 +271,31 @@ impl RenderOnce for TextField {
             trailing_tint,
             window,
             cx,
+        );
+        let metrics = resolve_metrics(
+            type_style,
+            caption_style,
+            &animation,
+            theme.layout.density,
+            direction,
+            self.min_height,
+            self.indicator_width,
+            self.content_padding,
+            label_inside,
+            filled,
+            presentation.is_multi_line(),
+            self.leading.is_some(),
+            trailing.element.is_some(),
+        );
+        let cutout = has_cutout.then(|| Rc::new(Cell::new(None::<Bounds<Pixels>>)));
+        let outline_canvas = build_outline_canvas(
+            shape,
+            direction,
+            palette.background,
+            filled,
+            metrics.outline_width,
+            palette.outline_tint,
+            cutout.clone(),
         );
         let (above_label, attached_label) = if self.show_label {
             build_label(
@@ -445,7 +466,7 @@ impl RenderOnce for TextField {
                 field.child(build_supporting_row(
                     support,
                     count,
-                    metrics.padding,
+                    metrics.supporting_padding,
                     caption_style,
                     &palette,
                     error,

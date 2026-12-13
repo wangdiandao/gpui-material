@@ -36,7 +36,7 @@ pub(super) fn build_trailing_controls(
 ) -> TrailingControls {
     let mut items: Vec<AnyElement> = Vec::new();
     let mut width_sum = 0.0_f32;
-    let button_width = density.interactive_size(32.);
+    let button_width = density.interactive_size(40.);
 
     if clearable && !disabled && !readonly && has_text {
         let clear_focus = window
@@ -61,9 +61,9 @@ pub(super) fn build_trailing_controls(
                 IconButton::standard(
                     (id.clone(), "clear-button"),
                     label,
-                    Icon::new(IconName::Close).size(px(20.)),
+                    Icon::new(IconName::Close).size(px(24.)),
                 )
-                .size(ControlSize::ExtraSmall)
+                .size(ControlSize::Small)
                 .track_focus(&clear_focus)
                 .colors(ButtonColors {
                     content: Some(tint),
@@ -112,11 +112,11 @@ pub(super) fn build_trailing_controls(
                 IconToggleButton::standard(
                     (id.clone(), "visibility-toggle"),
                     label,
-                    Icon::new(IconName::Visibility).size(px(20.)),
+                    Icon::new(IconName::Visibility).size(px(24.)),
                     toggle.visible,
                 )
-                .selected_icon(Icon::new(IconName::VisibilityOff).size(px(20.)))
-                .size(ControlSize::ExtraSmall)
+                .selected_icon(Icon::new(IconName::VisibilityOff).size(px(24.)))
+                .size(ControlSize::Small)
                 .track_focus(&toggle_focus)
                 .disabled(disabled)
                 .colors(ButtonColors {

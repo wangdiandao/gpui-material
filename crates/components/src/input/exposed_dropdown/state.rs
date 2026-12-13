@@ -39,8 +39,10 @@ impl OptionSnapshot {
         source: &Rc<[DropdownOption]>,
         query: Option<SharedString>,
     ) -> bool {
-        let source_unchanged =
-            Rc::ptr_eq(&self.source, source) || self.source.as_ref() == source.as_ref();
+        let has_fresh_icons =
+            !Rc::ptr_eq(&self.source, source) && source.iter().any(DropdownOption::has_icon);
+        let source_unchanged = !has_fresh_icons
+            && (Rc::ptr_eq(&self.source, source) || self.source.as_ref() == source.as_ref());
         if !Rc::ptr_eq(&self.source, source) {
             self.source = source.clone();
         }
@@ -341,8 +343,16 @@ impl ExposedDropdownState {
     fn active_position(&self, choices: &[DropdownOption]) -> Option<usize> {
         let id = self.active.as_ref()?;
         self.active_index
-            .filter(|&index| choices.get(index).is_some_and(|choice| &choice.id == id))
-            .or_else(|| choices.iter().position(|choice| &choice.id == id))
+            .filter(|&index| {
+                choices
+                    .get(index)
+                    .is_some_and(|choice| !choice.disabled && &choice.id == id)
+            })
+            .or_else(|| {
+                choices
+                    .iter()
+                    .position(|choice| !choice.disabled && &choice.id == id)
+            })
     }
 
     pub(super) fn reconcile_options(
@@ -407,42 +417,51 @@ impl ExposedDropdownState {
             cx.notify();
             return;
         }
-        let index = self.active_position(choices);
-        let next = index.map_or_else(
-            || {
+        let len = choices.len();
+        let next = match self.active_position(choices) {
+            None => {
                 if backwards {
-                    choices.len().saturating_sub(1)
+                    choices.iter().rposition(|choice| !choice.disabled)
                 } else {
-                    0
+                    choices.iter().position(|choice| !choice.disabled)
                 }
-            },
-            |index| {
-                if backwards {
-                    index
-                        .checked_sub(1)
-                        .unwrap_or(choices.len().saturating_sub(1))
+            }
+            Some(start) => (1..=len).find_map(|offset| {
+                let ix = if backwards {
+                    (start + len - offset) % len
                 } else {
-                    (index + 1) % choices.len()
-                }
-            },
-        );
-        self.focus_option_at(next, cx);
+                    (start + offset) % len
+                };
+                (!choices[ix].disabled).then_some(ix)
+            }),
+        };
+        if let Some(next) = next {
+            self.focus_option_at(next, cx);
+        } else {
+            self.active = None;
+            self.active_index = None;
+            cx.notify();
+        }
     }
 
     pub(super) fn navigate_edge(&mut self, to_end: bool, cx: &mut Context<Self>) {
         let choices = &self.options.visible;
-        if choices.is_empty() {
+        let next = if to_end {
+            choices.iter().rposition(|choice| !choice.disabled)
+        } else {
+            choices.iter().position(|choice| !choice.disabled)
+        };
+        if let Some(next) = next {
+            self.focus_option_at(next, cx);
+        } else {
             self.active = None;
             self.active_index = None;
             cx.notify();
-            return;
         }
-        let next = if to_end { choices.len() - 1 } else { 0 };
-        self.focus_option_at(next, cx);
     }
 
     fn focus_option_at(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(choice) = self.options.visible.get(index) {
+        if let Some(choice) = self.options.visible.get(index).filter(|c| !c.disabled) {
             self.active = Some(choice.id.clone());
             self.active_index = Some(index);
         } else {
@@ -462,7 +481,9 @@ impl ExposedDropdownState {
 
     pub(super) fn pending(&self) -> Option<DropdownOption> {
         let choices = &self.options.visible;
-        let index = self.active_position(choices).unwrap_or(0);
-        choices.get(index).cloned()
+        let index = self
+            .active_position(choices)
+            .or_else(|| choices.iter().position(|choice| !choice.disabled))?;
+        choices.get(index).filter(|c| !c.disabled).cloned()
     }
 }

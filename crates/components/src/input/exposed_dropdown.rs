@@ -1,6 +1,6 @@
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
-use crate::MenuSurfaceStyle;
+use crate::{Icon, MenuSurfaceStyle};
 use gpui::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, Pixels, SharedString, Window, px,
 };
@@ -17,13 +17,30 @@ pub use state::ExposedDropdownState;
 use state::Visibility;
 
 /// A selectable dropdown value. IDs remain stable when options are reordered.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct DropdownOption {
     /// Stable option identifier used for selection tracking and list reconciliation.
     pub id: ElementId,
     /// Visible and searchable option label.
     pub label: SharedString,
+    /// Whether this option is disabled and skipped by pointer and keyboard selection.
+    pub disabled: bool,
+    /// Optional supporting text rendered beneath the label in the default option row.
+    pub supporting: Option<SharedString>,
+    icon: Option<Rc<RefCell<Option<Icon>>>>,
 }
+
+impl PartialEq for DropdownOption {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.label == other.label
+            && self.disabled == other.disabled
+            && self.supporting == other.supporting
+            && self.icon.is_some() == other.icon.is_some()
+    }
+}
+
+impl Eq for DropdownOption {}
 
 impl DropdownOption {
     /// Creates a dropdown option with a stable ID and visible label.
@@ -31,7 +48,36 @@ impl DropdownOption {
         Self {
             id: id.into(),
             label: label.into(),
+            disabled: false,
+            supporting: None,
+            icon: None,
         }
+    }
+
+    /// Marks this option as disabled, preventing pointer and keyboard selection.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Sets a leading icon displayed beside the option label in the default row layout.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(Rc::new(RefCell::new(Some(icon))));
+        self
+    }
+
+    /// Sets supporting text displayed beneath the option label in the default row layout.
+    pub fn supporting(mut self, text: impl Into<SharedString>) -> Self {
+        self.supporting = Some(text.into());
+        self
+    }
+
+    pub(super) fn has_icon(&self) -> bool {
+        self.icon.is_some()
+    }
+
+    pub(super) fn take_icon(&self) -> Option<Icon> {
+        self.icon.as_ref().and_then(|slot| slot.borrow_mut().take())
     }
 }
 

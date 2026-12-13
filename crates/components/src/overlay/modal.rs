@@ -2,95 +2,18 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     AnyElement, App, ElementId, Entity, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Role, Size, StatefulInteractiveElement, Styled, Subscription,
-    WeakFocusHandle, Window, anchored, div, point, px, size,
+    ParentElement, Role, StatefulInteractiveElement, Styled, Subscription, WeakFocusHandle, Window,
+    anchored, div,
 };
-use gpui_material_foundation::{Scrim, ThemeScope, resolve_edges};
-use gpui_material_theme::{Direction, LogicalEdges, MotionSpec};
+pub(crate) use gpui_material_foundation::{InsetViewport, ZLayer, resolve_inset_viewport};
+use gpui_material_foundation::{Scrim, ThemeScope};
+use gpui_material_theme::MotionSpec;
 
 use super::dialog::DialogState;
-
-/// Unified z-order priority table for Material overlay surfaces.
-///
-/// Prevents layering collisions between modal sheets, dialogs, snackbars,
-/// menus (including nested submenus), and tooltips.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct ZLayer(pub(crate) usize);
-
-impl ZLayer {
-    /// Base deferred priority for modal sheets (`10..40`).
-    pub(crate) const SHEET_BASE: usize = 10;
-    /// Base deferred priority for modal dialogs (`40..80`).
-    pub(crate) const DIALOG_BASE: usize = 40;
-    /// Deferred priority for snackbars (`80`).
-    pub(crate) const SNACKBAR: Self = Self(80);
-    /// Base deferred priority for menus and nested submenus (`100..160`).
-    pub(crate) const MENU_BASE: usize = 100;
-    /// Deferred priority for tooltips (`160`), above menus and modals.
-    pub(crate) const TOOLTIP: Self = Self(160);
-
-    /// Resolves the z-layer for a modal sheet at nesting `layer`.
-    pub(crate) const fn sheet(layer: usize) -> Self {
-        Self(Self::SHEET_BASE.saturating_add(layer))
-    }
-
-    /// Resolves the z-layer for a modal dialog at nesting `layer`.
-    pub(crate) const fn dialog(layer: usize) -> Self {
-        Self(Self::DIALOG_BASE.saturating_add(layer))
-    }
-
-    /// Resolves the z-layer for a menu or submenu at `depth`.
-    pub(crate) const fn menu(depth: usize) -> Self {
-        Self(Self::MENU_BASE.saturating_add(depth))
-    }
-
-    /// Returns the raw GPUI `deferred` priority value.
-    pub(crate) const fn priority(self) -> usize {
-        self.0
-    }
-}
 
 /// Derives a finite presence duration in milliseconds from a Material [`MotionSpec`].
 pub(crate) fn motion_duration_ms(spec: MotionSpec) -> u64 {
     gpui_material_foundation::motion_duration(spec).as_millis() as u64
-}
-
-/// Physical presentation rectangle resolved from window viewport size and logical insets.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct InsetViewport {
-    pub(crate) origin: Point<Pixels>,
-    pub(crate) size: Size<Pixels>,
-}
-
-impl InsetViewport {
-    pub(crate) fn full(viewport: Size<Pixels>) -> Self {
-        Self {
-            origin: point(px(0.), px(0.)),
-            size: size(viewport.width.max(px(0.)), viewport.height.max(px(0.))),
-        }
-    }
-}
-
-/// Resolves sanitized logical viewport insets against `viewport` for `direction`.
-pub(crate) fn resolve_inset_viewport(
-    viewport: Size<Pixels>,
-    insets: LogicalEdges,
-    direction: Direction,
-) -> InsetViewport {
-    let edges = resolve_edges(insets, direction);
-    let vw = viewport.width.max(px(0.));
-    let vh = viewport.height.max(px(0.));
-    let left = edges.left.max(px(0.));
-    let top = edges.top.max(px(0.));
-    let right = edges.right.max(px(0.));
-    let bottom = edges.bottom.max(px(0.));
-    InsetViewport {
-        origin: point(left.min(vw), top.min(vh)),
-        size: size(
-            (vw - left - right).max(px(0.)),
-            (vh - top - bottom).max(px(0.)),
-        ),
-    }
 }
 
 /// Shared deferred host for modal scrims and exit-animation shells.
@@ -235,7 +158,10 @@ pub(crate) fn modal_backdrop(
 
 #[cfg(test)]
 mod tests {
-    use gpui_material_theme::{MotionKind, MotionScheme, MotionSpeed, Spring};
+    use gpui::{point, px, size};
+    use gpui_material_theme::{
+        Direction, LogicalEdges, MotionKind, MotionScheme, MotionSpeed, Spring,
+    };
 
     use super::*;
 

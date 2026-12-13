@@ -2,13 +2,14 @@ use gpui::{
     Bounds, Div, Hsla, Path, PathBuilder, Pixels, Point, Size, Styled, Window, point, px, size,
 };
 use gpui_base::Placement;
-use gpui_material_foundation::{color, elevation_shadows};
+use gpui_material_foundation::{
+    OverlayMotion, apply_scaled_corner_shape, color, elevation_shadows,
+};
 use gpui_material_theme::{
     ColorRole, CornerRole, CornerShape, Direction, Elevation, MaterialTheme,
 };
 
 use crate::control_style::finite_length;
-use gpui_material_foundation::OverlayMotion;
 
 /// Preferred tooltip side. Start and End resolve against the window's direction.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -308,16 +309,12 @@ impl SurfaceStyle {
             .max_h(self.height * scale)
             .overflow_hidden()
             .shadow(elevation_shadows(self.elevation.dp(), scale, self.shadow));
-        let surface = if self.shape == CornerShape::Full {
-            surface.rounded_full()
-        } else {
-            let [tl, tr, br, bl] = self.shape.radii(f32::MAX, f32::MAX, self.direction);
-            surface
-                .rounded_tl(self.motion.px(tl))
-                .rounded_tr(self.motion.px(tr))
-                .rounded_br(self.motion.px(br))
-                .rounded_bl(self.motion.px(bl))
-        };
+        let surface = apply_scaled_corner_shape(
+            surface,
+            self.shape,
+            self.motion.safe_scale(),
+            self.direction,
+        );
         if self.rich {
             surface.gap(self.motion.px(8.)).p(self.motion.px(16.))
         } else {

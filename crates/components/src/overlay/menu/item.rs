@@ -45,6 +45,7 @@ pub struct MenuItem {
 pub(super) enum Kind {
     Action(Option<Action>),
     Check(bool, Option<Action>),
+    Radio(bool, Option<Action>),
     Select(bool, Option<Action>),
     Heading,
     Divider,
@@ -73,17 +74,20 @@ impl ItemSlots {
             .map_or_else(|| label.into_any_element(), |content| content())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn children(
         &self,
         label: SharedString,
         marked: bool,
         submenu: bool,
+        grouped: bool,
+        has_leading_gutter: bool,
         paint: Paint<'_>,
         (supporting_color, shortcut_color): (Hsla, Hsla),
         active: bool,
     ) -> Vec<AnyElement> {
         let motion = paint.motion;
-        let icon_size = motion.px(18.);
+        let icon_size = motion.px(if grouped { 20. } else { 24. });
         let leading = if marked {
             Some(self.selection_icon.as_ref().map_or_else(
                 || {
@@ -96,7 +100,10 @@ impl ItemSlots {
         } else {
             self.leading.as_ref().map(|icon| icon())
         };
-        let supporting_scale = paint.theme.typography.text_scale();
+        let body_small = paint
+            .theme
+            .typography
+            .scale_style(TypeRole::BodySmall.style(TypographyEmphasis::Baseline));
         let body = div()
             .flex_1()
             .min_w_0()
@@ -104,19 +111,25 @@ impl ItemSlots {
             .child(div().truncate().child(self.label(label)))
             .children(self.supporting.as_ref().map(|supporting| {
                 div()
-                    .text_size(motion.px(12. * supporting_scale))
-                    .line_height(motion.px(16. * supporting_scale))
+                    .text_size(motion.px(body_small.size))
+                    .line_height(motion.px(body_small.line_height))
                     .text_color(supporting_color)
                     .child(supporting())
             }));
-        let mut children = vec![
-            div()
-                .min_w(icon_size)
-                .flex_none()
-                .children(leading)
-                .into_any_element(),
-            body.into_any_element(),
-        ];
+        let mut children = Vec::with_capacity(4);
+        if has_leading_gutter || leading.is_some() {
+            children.push(
+                div()
+                    .min_w(icon_size)
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .children(leading)
+                    .into_any_element(),
+            );
+        }
+        children.push(body.into_any_element());
         if let Some(trailing) = self.trailing.as_ref() {
             children.push(trailing());
         } else if let Some(shortcut) = self.shortcut.as_ref().filter(|text| !text.is_empty()) {
@@ -254,6 +267,13 @@ impl MenuItem {
         self
     }
 
+    /// Turns this row into a mutually exclusive radio menu item (`Role::MenuItemRadio`)
+    /// with the given caller-owned selected state.
+    pub fn radio(mut self, selected: bool) -> Self {
+        self.kind = Kind::Radio(selected, self.action());
+        self
+    }
+
     /// Turns this row into a selectable menu item with the given caller-owned selected state.
     pub fn selected(mut self, selected: bool) -> Self {
         self.kind = Kind::Select(selected, self.action());
@@ -303,9 +323,10 @@ impl MenuItem {
 
     fn action(&self) -> Option<Action> {
         match &self.kind {
-            Kind::Action(action) | Kind::Check(_, action) | Kind::Select(_, action) => {
-                action.clone()
-            }
+            Kind::Action(action)
+            | Kind::Check(_, action)
+            | Kind::Radio(_, action)
+            | Kind::Select(_, action) => action.clone(),
             _ => None,
         }
     }
@@ -320,10 +341,13 @@ impl MenuItem {
         self.action()
     }
 
-    /// Registers a callback invoked when an action, checked, or selected row is activated.
+    /// Registers a callback invoked when an action, checked, radio, or selected row is activated.
     pub fn on_activate(mut self, action: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         match &mut self.kind {
-            Kind::Action(handler) | Kind::Check(_, handler) | Kind::Select(_, handler) => {
+            Kind::Action(handler)
+            | Kind::Check(_, handler)
+            | Kind::Radio(_, handler)
+            | Kind::Select(_, handler) => {
                 *handler = Some(Rc::new(action));
             }
             _ => {}

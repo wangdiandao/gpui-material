@@ -8,9 +8,11 @@ use gpui::{
 };
 use gpui_base::{Button as BaseButton, TestSupportExt};
 use gpui_material_foundation::{
-    ThemeScope, current_material_strings, current_material_theme, text_style,
+    FocusRingPlacement, ThemeScope, apply_corner_shape,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_strings, current_material_theme, text_style,
 };
-use gpui_material_theme::{Direction, TypeRole, TypographyEmphasis};
+use gpui_material_theme::{CornerRole, Direction, TypeRole, TypographyEmphasis};
 
 use crate::{Icon, IconName, Menu, MenuItem, navigation::overflow_strip::OverflowStripHandle};
 
@@ -186,8 +188,9 @@ impl BreadcrumbsLayout {
         } else {
             self.colors.ancestor
         };
-        let hover_bg = self.colors.hover;
+        let state_layer = self.colors.state_layer;
         let focus_ring = self.colors.focus_ring;
+        let corners = CornerRole::Small.shape();
 
         let activate = (!item.disabled).then(|| {
             self.breadcrumbs.on_select.as_ref().map(|on_select| {
@@ -204,54 +207,74 @@ impl BreadcrumbsLayout {
 
         let click_handler = activate.clone();
         let a11y_handler = activate;
+        let feedback = ripple_state(&elem_id, !item.disabled, window, cx);
+        let interaction = feedback
+            .borrow()
+            .interaction(!item.disabled, &focus, window);
+        let click_feedback = feedback.clone();
 
-        let mut inline = BaseButton::new(elem_id)
-            .track_focus(&focus)
-            .disabled(item.disabled)
-            .accessibility_label(item.label.clone())
-            .h(ROW_MIN_HEIGHT)
-            .px(px(6.))
-            .rounded(px(8.))
-            .border_2()
-            .border_color(gpui::transparent_black())
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(4.))
-            .when(rtl, Styled::flex_row_reverse)
-            .text_color(fg)
-            .when(!item.disabled, move |button| {
-                button
-                    .hover(move |b| b.bg(hover_bg))
-                    .focus_visible(move |b| b.border_color(focus_ring))
-            })
-            .when_some(click_handler, |button, handler| {
-                button.on_click(move |_, window, cx| {
-                    cx.stop_propagation();
-                    handler(window, cx);
+        let button = apply_corner_shape(
+            BaseButton::new(elem_id)
+                .track_focus(&focus)
+                .disabled(item.disabled)
+                .accessibility_label(item.label.clone())
+                .relative()
+                .h(ROW_MIN_HEIGHT)
+                .px(px(6.))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(4.))
+                .when(rtl, Styled::flex_row_reverse)
+                .text_color(fg)
+                .when(!item.disabled, |button| {
+                    button.child(
+                        feedback_overlay(
+                            feedback.clone(),
+                            corners,
+                            self.direction,
+                            interaction,
+                            state_layer,
+                            focus_ring,
+                        )
+                        .focus_ring_placement(FocusRingPlacement::Inset),
+                    )
                 })
-            })
-            .when_some(a11y_handler, |button, handler| {
-                button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                    handler(window, cx);
+                .when_some(click_handler, |button, handler| {
+                    button.on_click(move |event, window, cx| {
+                        cx.stop_propagation();
+                        activate_feedback(event, &click_feedback, window, cx);
+                        handler(window, cx);
+                    })
                 })
-            })
-            .children(
-                item.icon
-                    .as_ref()
-                    .map(|icon| div().flex_none().text_size(px(16.)).child(icon())),
-            )
-            .child(
-                text_style(
-                    div().whitespace_nowrap(),
-                    TypeRole::LabelLarge.style(TypographyEmphasis::Baseline),
-                    1.,
-                    window,
-                    cx,
+                .when_some(a11y_handler, |button, handler| {
+                    button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                        handler(window, cx);
+                    })
+                })
+                .children(
+                    item.icon
+                        .as_ref()
+                        .map(|icon| div().flex_none().text_size(px(16.)).child(icon())),
                 )
-                .child(item.label.clone()),
-            )
-            .into_any_element();
+                .child(
+                    text_style(
+                        div().whitespace_nowrap(),
+                        TypeRole::LabelLarge.style(TypographyEmphasis::Baseline),
+                        1.,
+                        window,
+                        cx,
+                    )
+                    .child(item.label.clone()),
+                ),
+            corners,
+            self.direction,
+        );
+        let mut inline = if item.disabled {
+            button.into_any_element()
+        } else {
+            feedback_target(button, feedback, true, Some(focus.clone())).into_any_element()
+        };
 
         let preferred = inline.layout_as_root(
             size(AvailableSpace::MaxContent, AvailableSpace::MaxContent),
@@ -357,42 +380,60 @@ impl BreadcrumbsLayout {
         let label = self.overflow_label.clone();
         let menu_label = label.clone();
         let ink = self.colors.ancestor;
-        let hover_bg = self.colors.hover;
+        let state_layer = self.colors.state_layer;
         let focus_ring = self.colors.focus_ring;
+        let direction = self.direction;
+        let corners = CornerRole::Small.shape();
+        let feedback = ripple_state(&trigger_id, true, window, cx);
+        let interaction = feedback.borrow().interaction(true, &trigger_focus, window);
 
         Menu::composed(
             (self.breadcrumbs.id.clone(), "overflow-menu"),
             entries,
             move |_, toggle| {
                 let return_focus = trigger_focus.clone();
+                let click_feedback = feedback.clone();
                 let dots = div()
                     .flex()
                     .flex_row()
                     .items_center()
                     .gap(px(2.5))
                     .children((0..3).map(|_| div().size(px(3.5)).rounded_full().bg(ink)));
-                BaseButton::new(trigger_id)
-                    .track_focus(&trigger_focus)
-                    .accessibility_label(label)
-                    .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                        return_focus.focus(window, cx);
-                        toggle(window, cx);
-                    })
-                    .w(trigger_size.width)
-                    .h(trigger_size.height)
-                    .p_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .overflow_hidden()
-                    .rounded(px(8.))
-                    .border_2()
-                    .border_color(gpui::transparent_black())
-                    .text_color(ink)
-                    .hover(move |button| button.bg(hover_bg))
-                    .focus_visible(move |button| button.border_color(focus_ring))
-                    .child(dots)
-                    .into_any_element()
+                let button = apply_corner_shape(
+                    BaseButton::new(trigger_id)
+                        .track_focus(&trigger_focus)
+                        .accessibility_label(label)
+                        .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                            return_focus.focus(window, cx);
+                            toggle(window, cx);
+                        })
+                        .on_click(move |event, window, cx| {
+                            activate_feedback(event, &click_feedback, window, cx);
+                        })
+                        .relative()
+                        .w(trigger_size.width)
+                        .h(trigger_size.height)
+                        .p_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(ink)
+                        .child(
+                            feedback_overlay(
+                                feedback.clone(),
+                                corners,
+                                direction,
+                                interaction,
+                                state_layer,
+                                focus_ring,
+                            )
+                            .focus_ring_placement(FocusRingPlacement::Inset),
+                        )
+                        .child(dots),
+                    corners,
+                    direction,
+                );
+                feedback_target(button, feedback, true, Some(trigger_focus)).into_any_element()
             },
         )
         .accessible_label(menu_label)

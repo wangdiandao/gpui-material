@@ -1,10 +1,10 @@
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    AccessibleAction, Anchor, AnyElement, App, Bounds, Div, ElementId, EntityId, FocusHandle,
-    Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Role,
-    SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder,
+    AccessibleAction, Anchor, AnyElement, App, Bounds, Div, ElementId, Entity, EntityId,
+    FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
+    Point, Role, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Task, Window,
+    div, prelude::FluentBuilder,
 };
 use gpui_base::{
     Popover, PopoverState, Popup, Positioner, TestSupportExt,
@@ -18,6 +18,49 @@ use crate::menu_appearance::menu_pivot;
 use super::content::menu_content;
 use super::item::{Action, Change, ComposedTrigger, MenuItem};
 use super::state::{MenuPresentation, PopupBounds};
+
+const SUBMENU_HOVER_OPEN_DELAY: Duration = Duration::from_millis(150);
+const SUBMENU_HOVER_CLOSE_DELAY: Duration = Duration::from_millis(250);
+
+#[derive(Default)]
+struct SubmenuHoverState {
+    trigger_hovered: bool,
+    popup_hovered: bool,
+    timer: Option<Task<()>>,
+}
+
+fn has_open_child(bounds: &PopupBounds) -> bool {
+    bounds
+        .child
+        .borrow()
+        .as_ref()
+        .is_some_and(|child| child.open.get())
+}
+
+fn schedule_submenu_close(
+    hover: &Entity<SubmenuHoverState>,
+    bounds: Rc<PopupBounds>,
+    request: Change,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let weak = hover.downgrade();
+    let executor = cx.background_executor().clone();
+    let task = window.spawn(cx, async move |cx| {
+        executor.timer(SUBMENU_HOVER_CLOSE_DELAY).await;
+        let _ = cx.update(|window, cx| {
+            let should_close = weak
+                .read_with(cx, |state, _| {
+                    !state.trigger_hovered && !state.popup_hovered
+                })
+                .unwrap_or(false);
+            if should_close && bounds.open.get() && !has_open_child(&bounds) {
+                request(false, window, cx);
+            }
+        });
+    });
+    hover.update(cx, |state, _| state.timer = Some(task));
+}
 
 pub(super) struct PopupHostConfig {
     pub(super) id: ElementId,
@@ -113,6 +156,7 @@ fn build_popup_overlay(
     close_level: Action,
     close_parent: Option<Action>,
     submenu: bool,
+    submenu_hover: Option<(Entity<SubmenuHoverState>, Change)>,
     is_context: bool,
     controlled: bool,
     content_focus: FocusHandle,
@@ -137,6 +181,7 @@ fn build_popup_overlay(
     let dismissal = close_level.clone();
     let escape = close_level.clone();
     let item_bounds = bounds.clone();
+    let hover_bounds = bounds.clone();
     let body = window.with_id(menu_id, |window| {
         menu_content(
             items,
@@ -151,6 +196,24 @@ fn build_popup_overlay(
     let dismiss_shell = div()
         .id("dismiss-menu")
         .opacity(motion.alpha)
+        .when_some(submenu_hover, |shell, (hover_state, hover_request)| {
+            shell.on_hover(move |hovered, window, cx| {
+                let trigger_hovered = hover_state.update(cx, |state, _| {
+                    state.popup_hovered = *hovered;
+                    state.timer = None;
+                    state.trigger_hovered
+                });
+                if !*hovered && !trigger_hovered && hover_bounds.open.get() {
+                    schedule_submenu_close(
+                        &hover_state,
+                        hover_bounds.clone(),
+                        hover_request.clone(),
+                        window,
+                        cx,
+                    );
+                }
+            })
+        })
         .when(is_context, |shell| {
             let escape = escape.clone();
             shell.on_key_down(move |event, window, cx| {
@@ -306,6 +369,7 @@ pub(super) fn render_popup_host(
                 close_level,
                 config.close_parent,
                 config.submenu,
+                None,
                 true,
                 controlled,
                 content_focus.clone(),
@@ -342,6 +406,8 @@ pub(super) fn render_popup_host(
         let mouse_trigger = trigger.clone();
         let key_state = config.bounds.open.clone();
         let forward_request = config.request.clone();
+        let hover_request = config.request.clone();
+        let popup_hover_request = config.request.clone();
         let a11y_request = config.request.clone();
         let popover_request = config.request.clone();
         let popup_request = config.request;
@@ -350,8 +416,21 @@ pub(super) fn render_popup_host(
         let trigger_label = config.trigger_label;
         let trigger_accessibility_id = config.trigger_accessibility_id;
         let trigger_bounds = config.bounds.clone();
+        let hover_bounds = config.bounds.clone();
         let mouse_button = config.mouse_button;
         let submenu = config.submenu;
+        let submenu_hover = submenu.then(|| {
+            let state = window.use_keyed_state((config.id.clone(), "submenu-hover"), cx, |_, _| {
+                SubmenuHoverState::default()
+            });
+            if !open {
+                state.update(cx, |state, _| {
+                    state.popup_hovered = false;
+                });
+            }
+            state
+        });
+        let trigger_submenu_hover = submenu_hover.clone();
         Popover::new(config.id)
             .open(open)
             .on_open_change(move |requested, window, cx| popover_request(*requested, window, cx))
@@ -384,6 +463,44 @@ pub(super) fn render_popup_host(
                             mouse_trigger(window, cx);
                         })
                 })
+                .when_some(trigger_submenu_hover, |trigger, hover_state| {
+                    trigger.on_hover(move |hovered, window, cx| {
+                        let (was_hovered, popup_hovered) = hover_state.update(cx, |state, _| {
+                            let prev = state.trigger_hovered;
+                            state.trigger_hovered = *hovered;
+                            state.timer = None;
+                            (prev, state.popup_hovered)
+                        });
+                        if *hovered {
+                            if !hover_bounds.open.get() {
+                                let weak = hover_state.downgrade();
+                                let bounds = hover_bounds.clone();
+                                let request = hover_request.clone();
+                                let executor = cx.background_executor().clone();
+                                let task = window.spawn(cx, async move |cx| {
+                                    executor.timer(SUBMENU_HOVER_OPEN_DELAY).await;
+                                    let _ = cx.update(|window, cx| {
+                                        let still_hovered = weak
+                                            .read_with(cx, |state, _| state.trigger_hovered)
+                                            .unwrap_or(false);
+                                        if still_hovered && !bounds.open.get() {
+                                            request(true, window, cx);
+                                        }
+                                    });
+                                });
+                                hover_state.update(cx, |state, _| state.timer = Some(task));
+                            }
+                        } else if was_hovered && hover_bounds.open.get() && !popup_hovered {
+                            schedule_submenu_close(
+                                &hover_state,
+                                hover_bounds.clone(),
+                                hover_request.clone(),
+                                window,
+                                cx,
+                            );
+                        }
+                    })
+                })
                 .on_key_down(move |event, window, cx| {
                     if submenu && event.keystroke.key == forward && !key_state.get() {
                         forward_request(true, window, cx);
@@ -411,6 +528,7 @@ pub(super) fn render_popup_host(
                     close_level,
                     config.close_parent,
                     submenu,
+                    submenu_hover.map(|hover| (hover, popup_hover_request)),
                     false,
                     controlled,
                     state.focus_handle(cx),

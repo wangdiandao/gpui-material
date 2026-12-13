@@ -24,6 +24,7 @@ pub(super) struct MenuExitRow {
     heading: bool,
     divider: bool,
     section: Option<(MenuSurfaceStyle, Rc<[MenuExitRow]>)>,
+    selectable: bool,
     selected: bool,
     submenu: bool,
     slots: ItemSlots,
@@ -44,7 +45,14 @@ impl From<&MenuItem> for MenuExitRow {
                 }
                 _ => None,
             },
-            selected: matches!(item.kind, Kind::Check(true, _) | Kind::Select(true, _)),
+            selectable: matches!(
+                item.kind,
+                Kind::Check(..) | Kind::Radio(..) | Kind::Select(..)
+            ),
+            selected: matches!(
+                item.kind,
+                Kind::Check(true, _) | Kind::Radio(true, _) | Kind::Select(true, _)
+            ),
             submenu: matches!(item.kind, Kind::Submenu(_)),
             slots: item.slots.clone(),
             tone: item.tone,
@@ -63,12 +71,20 @@ impl MenuExitRow {
     }
 
     fn matches_item(&self, item: &MenuItem) -> bool {
-        let selected = matches!(item.kind, Kind::Check(true, _) | Kind::Select(true, _));
+        let selectable = matches!(
+            item.kind,
+            Kind::Check(..) | Kind::Radio(..) | Kind::Select(..)
+        );
+        let selected = matches!(
+            item.kind,
+            Kind::Check(true, _) | Kind::Radio(true, _) | Kind::Select(true, _)
+        );
         let heading = matches!(item.kind, Kind::Heading);
         let divider = matches!(item.kind, Kind::Divider);
         let submenu = matches!(item.kind, Kind::Submenu(_));
         if self.label != item.label
             || self.disabled != item.disabled
+            || self.selectable != selectable
             || self.selected != selected
             || self.heading != heading
             || self.divider != divider
@@ -219,6 +235,9 @@ fn exit_rows(
     palette: Palette,
     grouped: bool,
 ) -> Vec<AnyElement> {
+    let has_leading_gutter = items
+        .iter()
+        .any(|item| item.slots.leading.is_some() || item.selectable);
     items
         .iter()
         .enumerate()
@@ -260,6 +279,8 @@ fn exit_rows(
                     item.label.clone(),
                     item.selected,
                     item.submenu,
+                    grouped,
+                    has_leading_gutter,
                     paint,
                     (supporting, shortcut),
                     false,

@@ -340,9 +340,9 @@ impl TabDecoration {
                     .map_or(px(0.), |handle| handle.offset().x);
                 let content_width = self.target.content_width.get().min(tab.size.width);
                 let default_width = if self.variant == TabVariant::Primary {
-                    (tab.size.width - px(4.)).max(px(0.)) * (2. / 3.)
+                    content_width.max(px(24.))
                 } else {
-                    (tab.size.width - px(4.)).max(px(0.))
+                    tab.size.width
                 };
                 let width = match self.style.width {
                     TabIndicatorWidth::Default => default_width,

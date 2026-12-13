@@ -205,30 +205,23 @@ pub(super) fn build_editor_row(
     has_text: bool,
     palette: &FieldPalette,
 ) -> gpui::Div {
-    div()
+    let leading_color = palette.state_colors.leading.unwrap_or(palette.secondary);
+    let prefix_color = palette.state_colors.prefix.unwrap_or(palette.secondary);
+    let suffix_color = palette.state_colors.suffix.unwrap_or(palette.secondary);
+    let trailing_color = palette.state_colors.trailing.unwrap_or(palette.secondary);
+    let text_group = div()
+        .flex_1()
+        .min_w_0()
         .flex()
         .items_center()
-        .gap(px(8.))
-        .min_w_0()
-        .font(font)
-        .text_size(px(type_style.size))
-        .line_height(px(type_style.line_height))
+        .gap(px(2.))
         .when(rtl, Styled::flex_row_reverse)
-        .children(slots.leading.map(|leading| {
-            div()
-                .w(px(48.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .when_some(palette.state_colors.leading, Styled::text_color)
-                .child(leading)
-        }))
-        .children(slots.prefix.filter(|_| show_affixes).map(|prefix| {
-            div()
-                .when_some(palette.state_colors.prefix, Styled::text_color)
-                .child(prefix)
-        }))
+        .children(
+            slots
+                .prefix
+                .filter(|_| show_affixes)
+                .map(|prefix| div().flex_none().text_color(prefix_color).child(prefix)),
+        )
         .child(
             div()
                 .flex_1()
@@ -257,14 +250,44 @@ pub(super) fn build_editor_row(
                     slot.child(div().absolute().inset_0().cursor_default())
                 }),
         )
-        .children(slots.suffix.filter(|_| show_affixes).map(|suffix| {
+        .children(
+            slots
+                .suffix
+                .filter(|_| show_affixes)
+                .map(|suffix| div().flex_none().text_color(suffix_color).child(suffix)),
+        );
+    div()
+        .flex()
+        .items_center()
+        .gap(px(16.))
+        .min_w_0()
+        .font(font)
+        .text_size(px(type_style.size))
+        .line_height(px(type_style.line_height))
+        .when(rtl, Styled::flex_row_reverse)
+        .children(slots.leading.map(|leading| {
             div()
-                .when_some(palette.state_colors.suffix, Styled::text_color)
-                .child(suffix)
+                .min_w(px(24.))
+                .min_h(px(24.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(24.))
+                .text_color(leading_color)
+                .child(leading)
         }))
+        .child(text_group)
         .children(slots.trailing.map(|trailing| {
             div()
-                .when_some(palette.state_colors.trailing, Styled::text_color)
+                .min_w(px(24.))
+                .min_h(px(24.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(24.))
+                .text_color(trailing_color)
                 .child(trailing)
         }))
 }

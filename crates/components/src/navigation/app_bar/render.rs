@@ -130,26 +130,32 @@ impl RenderOnce for AppBar {
             .colors
             .subtitle
             .unwrap_or_else(|| role(ColorRole::OnSurfaceVariant));
-        let mut navigation = div()
+        let navigation_color = self
+            .colors
+            .navigation
+            .unwrap_or_else(|| role(ColorRole::OnSurface));
+        let search_logo = has_search.then(|| self.logo.take()).flatten();
+        let has_navigation = self.navigation.is_some() || search_logo.is_some();
+        let navigation = div()
             .flex()
             .items_center()
             .min_w_0()
             .gap(px(4.))
-            .when(rtl, Styled::flex_row_reverse);
-        if let Some(navigation_color) = self.colors.navigation {
-            navigation = navigation.text_color(navigation_color);
-        }
-        let search_logo = has_search.then(|| self.logo.take()).flatten();
-        navigation = navigation.children(self.navigation).children(search_logo);
-        let mut actions = div()
+            .when(rtl, Styled::flex_row_reverse)
+            .text_color(navigation_color)
+            .children(self.navigation)
+            .children(search_logo);
+        let actions_color = self
+            .colors
+            .actions
+            .unwrap_or_else(|| role(ColorRole::OnSurfaceVariant));
+        let actions = div()
             .flex()
             .justify_end()
             .min_w_0()
             .when(rtl, Styled::flex_row_reverse)
+            .text_color(actions_color)
             .children(self.actions);
-        if let Some(actions_color) = self.colors.actions {
-            actions = actions.text_color(actions_color);
-        }
         let label = self.title.text.clone().unwrap_or_default();
         let title_alignment = self
             .title
@@ -226,7 +232,9 @@ impl RenderOnce for AppBar {
             }))
             .gap(px(4.))
             .when(rtl, Styled::flex_row_reverse)
-            .child(navigation.when(center_slots, |lane| lane.flex_1()))
+            .when(center_slots || has_navigation, |row| {
+                row.child(navigation.when(center_slots, |lane| lane.flex_1()))
+            })
             .child(
                 div()
                     .min_w_0()
@@ -237,7 +245,13 @@ impl RenderOnce for AppBar {
             .child(actions.when(center_slots, |lane| lane.flex_1()));
         let primary = apply_edges(
             row,
-            self.padding.unwrap_or(LogicalEdges::symmetric(4., 0.)),
+            self.padding.unwrap_or_else(|| {
+                if has_navigation || center_slots {
+                    LogicalEdges::symmetric(4., 0.)
+                } else {
+                    LogicalEdges::new(0., 4., 0., 16.)
+                }
+            }),
             direction,
         );
         let lower = expanded_row.then(|| {

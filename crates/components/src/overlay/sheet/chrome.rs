@@ -132,7 +132,7 @@ pub(super) fn build_header(
     } else {
         Text::new(title)
             .id("sheet-heading")
-            .role(TypeRole::TitleMedium)
+            .role(TypeRole::TitleLarge)
             .wrap()
     };
     div()

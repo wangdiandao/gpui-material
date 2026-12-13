@@ -40,30 +40,6 @@ pub(crate) fn presence(
     duration_ms: u64,
     window: &mut gpui::Window,
     cx: &mut gpui::App,
-) -> gpui_base::motion::PresenceSample {
-    use std::time::Duration;
-
-    use gpui_base::motion::{
-        Easing, MotionStatus, Presence, PresencePhase, PresenceSample, Transition,
-    };
-
-    const ABSENT: PresenceSample = PresenceSample {
-        phase: PresencePhase::Absent,
-        progress: 0.,
-        status: MotionStatus::Finished,
-    };
-    let mounted =
-        window.use_keyed_state((id.clone(), "material-presence-mounted"), cx, |_, _| false);
-    let was_mounted = *mounted.read(cx);
-    if !visible && !was_mounted {
-        return ABSENT;
-    }
-    let sample = Presence::new((id.clone(), "material-presence"), visible)
-        .transition(Transition::new(Duration::from_millis(duration_ms)).easing(Easing::EaseOut))
-        .sample(window, cx);
-    let render = visible || sample.progress > 0.;
-    if was_mounted != render {
-        mounted.update(cx, |mounted, _| *mounted = render);
-    }
-    if render { sample } else { ABSENT }
+) -> gpui_material_foundation::SampledPresence {
+    gpui_material_foundation::overlay_presence(id, visible, duration_ms, window, cx)
 }

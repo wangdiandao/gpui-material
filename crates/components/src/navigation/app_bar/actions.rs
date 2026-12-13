@@ -8,8 +8,12 @@ use gpui::{
     relative, size,
 };
 use gpui_base::{Button, TestSupportExt as _};
-use gpui_material_foundation::{current_material_strings, current_material_theme};
-use gpui_material_theme::Direction;
+use gpui_material_foundation::{
+    FocusRingPlacement, color,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_strings, current_material_theme,
+};
+use gpui_material_theme::{ColorRole, CornerShape, Direction};
 
 use crate::{
     ButtonColors, IconButton, Menu, MenuItem,
@@ -430,7 +434,13 @@ impl StripLayout {
         );
     }
 
-    fn overflow_menu(&mut self, hidden: &mut [Prepared], size: Size<Pixels>) -> AnyElement {
+    fn overflow_menu(
+        &mut self,
+        hidden: &mut [Prepared],
+        size: Size<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let state = self.menu_state();
         let entries: Vec<_> = hidden
             .iter_mut()
@@ -440,6 +450,14 @@ impl StripLayout {
         let label = self.overflow_label.clone();
         let trigger_id = ElementId::from((self.strip.id.clone(), "overflow"));
         let ink = self.ink;
+        let direction = self.direction;
+        let ring = color(
+            current_material_theme(window, cx)
+                .colors
+                .color(ColorRole::Secondary),
+        );
+        let feedback = ripple_state(&trigger_id, true, window, cx);
+        let interaction = feedback.borrow().interaction(true, &trigger_focus, window);
         let glyph = self.strip.overflow_indicator.take().map_or_else(
             || {
                 let unit = px(4.).min(size.width / 4.).min(size.height / 4.);
@@ -459,26 +477,39 @@ impl StripLayout {
             entries,
             move |_, toggle| {
                 let return_focus = trigger_focus.clone();
-                Button::new(trigger_id)
+                let click_feedback = feedback.clone();
+                let button = Button::new(trigger_id)
                     .track_focus(&trigger_focus)
                     .accessibility_label(label)
                     .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                         return_focus.focus(window, cx);
                         toggle(window, cx);
                     })
+                    .on_click(move |event, window, cx| {
+                        activate_feedback(event, &click_feedback, window, cx);
+                    })
+                    .relative()
                     .w(size.width)
                     .h(size.height)
                     .p_0()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .overflow_hidden()
                     .rounded_full()
                     .text_color(ink)
-                    .hover(move |button| button.bg(ink.opacity(0.08)))
-                    .focus_visible(move |button| button.border_2().border_color(ink))
-                    .child(glyph)
-                    .into_any_element()
+                    .child(
+                        feedback_overlay(
+                            feedback.clone(),
+                            CornerShape::Full,
+                            direction,
+                            interaction,
+                            ink,
+                            ring,
+                        )
+                        .focus_ring_placement(FocusRingPlacement::Inset),
+                    )
+                    .child(glyph);
+                feedback_target(button, feedback, true, Some(trigger_focus)).into_any_element()
             },
         )
         .accessible_label(menu_label)
@@ -595,7 +626,7 @@ impl Element for StripLayout {
             let size = self
                 .axis
                 .size(TRIGGER_SIZE.min(length - offset), TRIGGER_SIZE.min(breadth));
-            let mut menu = self.overflow_menu(&mut items[shown..], size);
+            let mut menu = self.overflow_menu(&mut items[shown..], size, window, cx);
             let child = menu.layout_as_root(size.map(AvailableSpace::Definite), window, cx);
             menu.prepaint_at(
                 self.axis.origin(bounds, child, offset, self.direction),

@@ -4,10 +4,11 @@ use gpui::{
 };
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
-    Surface, animate, current_material_strings, current_material_theme, resolve_edges,
+    Surface, animate, current_material_strings, current_material_theme, motion_duration,
+    overlay_presence, resolve_edges,
 };
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, LogicalEdges, MotionKind, MotionSpeed, TypeRole,
+    ColorRole, CornerRole, CornerShape, Direction, LogicalEdges, MotionKind, MotionSpeed, TypeRole,
 };
 
 use crate::{Sheet, SheetColors, SheetEdge, SheetMode, Text};
@@ -106,8 +107,20 @@ impl RenderOnce for NavigationRail {
         let frame = self.docked(window, cx);
         let modal = self.modal.as_ref().and_then(|state| {
             let open = state.read(cx).is_open();
+            let theme = current_material_theme(window, cx);
+            let duration_ms = motion_duration(theme.motion.spec(
+                MotionKind::Spatial,
+                if open {
+                    MotionSpeed::Slow
+                } else {
+                    MotionSpeed::Default
+                },
+                cx.reduce_motion(),
+            ))
+            .as_millis() as u64;
+            drop(theme);
             let id = (self.id.clone(), "rail-modal").into();
-            let presence = crate::overlay::presence(&id, open, 240, window, cx);
+            let presence = overlay_presence(&id, open, duration_ms, window, cx);
             presence.should_render().then(|| (state.clone(), presence))
         });
         // Resolve before either placement so a destination retains its handle.
@@ -158,9 +171,12 @@ impl RenderOnce for NavigationRail {
         } else {
             colors.content
         };
+        let rtl = theme.layout.direction == Direction::Rtl;
         let padding = self.content_padding.unwrap_or_else(|| {
             if modal_visible {
                 LogicalEdges::ZERO
+            } else if expanded {
+                LogicalEdges::new(4., 20., 8., 20.)
             } else {
                 LogicalEdges::new(4., 4., 8., 4.)
             }
@@ -202,6 +218,11 @@ impl RenderOnce for NavigationRail {
                     .id((self.id.clone(), "rail-header"))
                     .test_support()
                     .flex_none()
+                    .w_full()
+                    .flex()
+                    .when_else(!expanded, Styled::justify_center, |header| {
+                        header.when(rtl, Styled::justify_end)
+                    })
                     .pt(if expanded {
                         self.expanded_header_top_padding
                     } else {
@@ -213,16 +234,25 @@ impl RenderOnce for NavigationRail {
                 div()
                     .id((self.id.clone(), "rail-fab"))
                     .flex_none()
+                    .w_full()
+                    .flex()
+                    .when_else(!expanded, Styled::justify_center, |fab| {
+                        fab.when(rtl, Styled::justify_end)
+                    })
                     .child(fab)
             }))
             .when(expanded && !modal_visible, |panel| {
                 panel.child(
-                    div().px(px(12.)).child(
-                        Text::new(title.clone())
-                            .id((self.id.clone(), "rail-title"))
-                            .role(TypeRole::TitleMedium)
-                            .wrap(),
-                    ),
+                    div()
+                        .px(px(16.))
+                        .flex()
+                        .when(rtl, Styled::justify_end)
+                        .child(
+                            Text::new(title.clone())
+                                .id((self.id.clone(), "rail-title"))
+                                .role(TypeRole::TitleMedium)
+                                .wrap(),
+                        ),
                 )
             })
             .child(destinations)
@@ -259,6 +289,7 @@ impl RenderOnce for NavigationRail {
                         .margins(options.margins)
                         .layer(options.layer)
                         .properties(options.properties)
+                        .viewport_insets(options.viewport_insets)
                         .sampled_presence(presence)
                         .colors(SheetColors {
                             container: colors.modal_container,

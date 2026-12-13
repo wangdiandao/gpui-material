@@ -7,7 +7,7 @@ use gpui::{
 };
 use gpui_base::{FocusTrapElement as _, TestSupportExt as _, actions::Cancel};
 use gpui_material_foundation::{
-    EdgeClip, Scrim, ThemeScope, color, current_material_strings, current_material_theme,
+    EdgeClip, Scrim, ThemeScope, color, current_material_strings, current_material_theme_rc,
 };
 use gpui_material_theme::{ColorRole, MotionKind, MotionSpeed};
 
@@ -170,7 +170,7 @@ fn render_modal<E: StatefulInteractiveElement + ParentElement + Styled + Element
 impl RenderOnce for Sheet {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let modal = self.mode == SheetMode::Modal;
-        let theme = current_material_theme(window, cx).clone();
+        let theme = current_material_theme_rc(window, cx);
         let raw_viewport = window.viewport_size();
         let inset_viewport = if modal {
             resolve_inset_viewport(raw_viewport, self.viewport_insets, theme.layout.direction)
@@ -342,7 +342,7 @@ impl RenderOnce for Sheet {
             handle_label,
             self.show_handle,
             self.thresholds,
-            side_color,
+            side_color.opacity(0.4),
             window,
             cx,
         );

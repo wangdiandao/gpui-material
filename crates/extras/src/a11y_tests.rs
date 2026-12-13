@@ -18,9 +18,10 @@ use jiff::civil::{Date, Time};
 
 use crate::{
     Accordion, AccordionItem, AccordionMode, ButtonGroup, ButtonGroupItem, Collapsible,
-    ColorPicker, ColorPickerPreset, ColorPickerState, CommandItem, CommandPalette,
-    CommandPaletteState, OtpInput, OtpInputState, Pagination, SearchBar, SearchEvent,
-    SearchOutcome, SearchResult, SearchState, SplitButton, Toolbar, ToolbarAction,
+    ColorPicker, ColorPickerPreset, ColorPickerState, Combobox, ComboboxOption, ComboboxState,
+    CommandItem, CommandPalette, CommandPaletteState, OtpInput, OtpInputState, Pagination,
+    SearchBar, SearchEvent, SearchOutcome, SearchResult, SearchState, SplitButton, Toolbar,
+    ToolbarAction,
     data_views::{
         DataTable, DataTableColumn, DataTableRow, SortDirection, Tree, TreeNode, TreeState,
     },
@@ -1470,5 +1471,266 @@ fn menu_bar_a11y_roles_expand_collapse_and_title_bar_mounting(cx: &mut TestAppCo
         let file_block = node_block_for_element_id(&tree, &file_id);
         assert!(file_block.contains("\"Collapse\""), "{file_block}");
         assert!(!file_block.contains("\"Expand\""), "{file_block}");
+    });
+}
+
+#[gpui::test]
+fn combobox_multi_select_filtering_keyboard_custom_tags_disabled_theme_and_a11y(
+    cx: &mut TestAppContext,
+) {
+    use gpui::Focusable as _;
+    use gpui_material_components::{Icon, TextFieldVariant};
+    use gpui_material_foundation::current_material_theme;
+
+    struct Host {
+        state: Entity<ComboboxState>,
+        changes: Rc<RefCell<Vec<Vec<SharedString>>>>,
+        scoped_appearances: Rc<RefCell<Vec<Appearance>>>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let changes = self.changes.clone();
+            let scoped_appearances = self.scoped_appearances.clone();
+            let strings = MaterialStrings::default().no_matching_options("No tags matched");
+            ThemeScope::new(
+                div().size_full().p_4().child(
+                    Combobox::outlined(
+                        "project-tags",
+                        "Project tags",
+                        &self.state,
+                        [
+                            ComboboxOption::new("rs", "Rust")
+                                .icon(Icon::new(IconName::Check))
+                                .supporting("Systems language"),
+                            ComboboxOption::new("ts", "TypeScript"),
+                            ComboboxOption::new("py", "Python").disabled(true),
+                            ComboboxOption::new("go", "Go"),
+                        ],
+                    )
+                    .placeholder("Filter or add tags")
+                    .supporting_text("Select up to 3 tags")
+                    .allow_custom_tags(true)
+                    .max_selected(3)
+                    .clearable(true)
+                    .on_change(move |values, window, cx| {
+                        changes.borrow_mut().push(values.to_vec());
+                        scoped_appearances
+                            .borrow_mut()
+                            .push(current_material_theme(window, cx).colors.appearance());
+                    }),
+                ),
+            )
+            .theme(MaterialTheme::baseline(Appearance::Dark))
+            .strings(strings)
+        }
+    }
+
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let scoped_appearances = Rc::new(RefCell::new(Vec::new()));
+    let changes_host = changes.clone();
+    let appearances_host = scoped_appearances.clone();
+
+    let (mut visual, view) = open_test_window(cx, move |window, cx| {
+        let state = cx.new(|cx| ComboboxState::new(window, cx));
+        cx.new(|cx| {
+            cx.observe(&state, |_, _, cx| cx.notify()).detach();
+            Host {
+                state,
+                changes: changes_host,
+                scoped_appearances: appearances_host,
+            }
+        })
+    });
+
+    let combo_id: ElementId = (ElementId::from("project-tags"), "combobox").into();
+    visual.update(|window, _| {
+        let combo = window.find(combo_id.clone());
+        assert_eq!(combo.role(), Some(Role::EditableComboBox));
+        assert_eq!(combo.label(), Some("Project tags"));
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let block = full_node_block_for_element_id(&tree, &combo_id);
+        assert!(block.contains("\"Expand\""), "missing Expand:\n{block}");
+        assert!(block.contains("\"Collapse\""), "missing Collapse:\n{block}");
+        assert!(
+            block.contains("Select up to 3 tags"),
+            "missing aria_description:\n{block}"
+        );
+    });
+
+    // Focus the inline editor and press ArrowDown to open the popup and highlight "Rust".
+    visual.update(|window, cx| {
+        let focus = view.read(cx).state.read(cx).focus_handle(cx);
+        focus.focus(window, cx);
+    });
+    render_frames(&mut visual, 1);
+
+    visual.simulate_keystrokes("down");
+    render_frames(&mut visual, 2);
+    assert!(visual.read_entity(&view, |host, cx| host.state.read(cx).is_open()));
+
+    // Verify popup listbox & disabled "Python" option has no Click action.
+    let list_id: ElementId = (ElementId::from("project-tags"), "combobox-options").into();
+    let py_id: ElementId = (ElementId::from("project-tags"), "option-py").into();
+    let rs_id: ElementId = (ElementId::from("project-tags"), "option-rs").into();
+    visual.update(|window, _| {
+        let listbox = window.find(list_id.clone());
+        assert_eq!(listbox.role(), Some(Role::ListBox));
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let py_block = node_block_for_element_id(&tree, &py_id);
+        assert!(
+            !py_block.contains("\"Click\""),
+            "disabled combobox option must not expose Click:\n{py_block}"
+        );
+        let rs_block = node_block_for_element_id(&tree, &rs_id);
+        assert!(
+            rs_block.contains("\"Click\""),
+            "enabled combobox option must expose Click:\n{rs_block}"
+        );
+    });
+
+    // Press Enter to select highlighted "Rust".
+    visual.simulate_keystrokes("enter");
+    render_frames(&mut visual, 2);
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host.state.read(cx).selected().to_vec()),
+        vec![SharedString::from("rs")]
+    );
+    // Verify ThemeScope::bind_arg preserved the scoped Dark theme inside on_change.
+    assert_eq!(scoped_appearances.borrow().as_slice(), &[Appearance::Dark]);
+
+    // Filter by setting query "scr" -> only TypeScript matches -> Enter selects "ts".
+    visual.update(|window, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.set_query("scr", window, cx));
+    });
+    render_frames(&mut visual, 2);
+    visual.simulate_keystrokes("enter");
+    render_frames(&mut visual, 2);
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host.state.read(cx).selected().to_vec()),
+        vec![SharedString::from("rs"), SharedString::from("ts")]
+    );
+
+    // Add a custom tag "Zig" via query + Enter.
+    visual.update(|window, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.set_query("Zig", window, cx));
+    });
+    render_frames(&mut visual, 2);
+    visual.simulate_keystrokes("enter");
+    render_frames(&mut visual, 2);
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host.state.read(cx).selected().to_vec()),
+        vec![
+            SharedString::from("rs"),
+            SharedString::from("ts"),
+            SharedString::from("Zig"),
+        ]
+    );
+
+    // max_selected(3) prevents selecting a 4th tag ("Go").
+    visual.update(|window, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.set_query("Go", window, cx));
+    });
+    render_frames(&mut visual, 2);
+    visual.simulate_keystrokes("enter");
+    render_frames(&mut visual, 2);
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host.state.read(cx).selected().len()),
+        3
+    );
+
+    // Escape closes the popup without losing typed query text or selected tags.
+    visual.simulate_keystrokes("escape");
+    render_frames(&mut visual, 2);
+    assert!(!visual.read_entity(&view, |host, cx| host.state.read(cx).is_open()));
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host.state.read(cx).query(cx)),
+        SharedString::from("Go")
+    );
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host.state.read(cx).selected().len()),
+        3
+    );
+
+    // Clearing query to empty and pressing Backspace removes the last selected tag ("Zig").
+    visual.update(|window, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |state, cx| state.set_query("", window, cx));
+    });
+    render_frames(&mut visual, 1);
+    visual.simulate_keystrokes("backspace");
+    render_frames(&mut visual, 2);
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host.state.read(cx).selected().to_vec()),
+        vec![SharedString::from("rs"), SharedString::from("ts")]
+    );
+    assert!(changes.borrow().len() >= 4);
+
+    // Verify filled variant, error, and disabled combobox states render cleanly.
+    let _ = TextFieldVariant::Filled;
+}
+
+#[gpui::test]
+fn combobox_filled_error_and_disabled_semantics(cx: &mut TestAppContext) {
+    struct Host {
+        err_state: Entity<ComboboxState>,
+        dis_state: Entity<ComboboxState>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .child(
+                    Combobox::filled(
+                        "err-tags",
+                        "Required tags",
+                        &self.err_state,
+                        [ComboboxOption::from_label("Alpha")],
+                    )
+                    .error("Select at least one tag"),
+                )
+                .child(
+                    Combobox::outlined(
+                        "dis-tags",
+                        "Locked tags",
+                        &self.dis_state,
+                        [ComboboxOption::from_label("Locked")],
+                    )
+                    .disabled(true),
+                )
+        }
+    }
+
+    let (mut visual, _) = open_test_window(cx, |window, cx| {
+        let err_state = cx.new(|cx| ComboboxState::new(window, cx));
+        let dis_state = cx.new(|cx| ComboboxState::new(window, cx).default_selected(["Locked"]));
+        cx.new(|_| Host {
+            err_state,
+            dis_state,
+        })
+    });
+
+    let err_id: ElementId = (ElementId::from("err-tags"), "combobox").into();
+    let dis_id: ElementId = (ElementId::from("dis-tags"), "combobox").into();
+    visual.update(|window, _| {
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let err_block = full_node_block_for_element_id(&tree, &err_id);
+        assert!(
+            err_block.contains("Select at least one tag"),
+            "error combobox must expose error description:\n{err_block}"
+        );
+        let dis_block = full_node_block_for_element_id(&tree, &dis_id);
+        assert!(
+            !dis_block.contains("\"Expand\""),
+            "disabled combobox must not register Expand action:\n{dis_block}"
+        );
     });
 }

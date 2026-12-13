@@ -107,6 +107,8 @@ mod list;
 #[cfg(feature = "surfaces")]
 mod settings_tiles;
 #[cfg(feature = "surfaces")]
+mod split_pane;
+#[cfg(feature = "surfaces")]
 mod swipe_to_dismiss;
 
 #[cfg(feature = "surfaces")]
@@ -126,6 +128,8 @@ pub use settings_tiles::{
 };
 #[cfg(feature = "surfaces")]
 pub use settings_tiles::{ListSection, ListSectionItem};
+#[cfg(feature = "surfaces")]
+pub use split_pane::{SplitAxis, SplitPane, SplitPaneState};
 #[cfg(feature = "surfaces")]
 pub use swipe_to_dismiss::{SwipeToDismiss, SwipeToDismissState, SwipeToDismissValue};
 

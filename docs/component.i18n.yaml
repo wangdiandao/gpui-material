@@ -111,8 +111,8 @@
   en: "4fb1f019fbf8c686"
   zh: "5151102486b684d4"
 /components/navigation-and-adaptive-layout:
-  en: "386f9e03d343996f"
-  zh: "284fb499d4fcce3d"
+  en: "91ef8212186f3374"
+  zh: "b1508714554b2edb"
 /components/navigation-and-adaptive-layout/adaptive-navigation:
   en: "5bfec344f6037300"
   zh: "6dd7c52a5068c1a3"
@@ -144,14 +144,14 @@
   en: "fff8dac50dc247b3"
   zh: "cb870fad1429341a"
 /components/navigation-and-adaptive-layout/vertical-drag-handle:
-  en: "c9ce9bd62d6df8f7"
-  zh: "69452f32921b5f85"
+  en: "d11ad35e3da57208"
+  zh: "1861e7b25e8cc74b"
 /components/navigation-and-adaptive-layout/scaffold:
   en: "a9f65f19836e4b8a"
   zh: "b34085a5fd68678f"
 /components/optional-components:
-  en: "2ad4496d025b8575"
-  zh: "ab5e3a62ebdeb325"
+  en: "a4712ffe541e190c"
+  zh: "b6aef643f446c9b4"
 /components/optional-components/window-chrome:
   en: "7ad59224ac943f1b"
   zh: "22ae6770573cdba3"
@@ -192,8 +192,8 @@
   en: "2441697b0321ad86"
   zh: "31653329fcc17f83"
 /components/optional-components/specialized-inputs:
-  en: "24c419fe1ab96388"
-  zh: "8a2b095d56a3ea94"
+  en: "70a9e26ca37b4658"
+  zh: "b717176381142c89"
 /components/optional-components/rich-text:
   en: "9ef9f7794f10baf7"
   zh: "6d70d16547a9a43c"

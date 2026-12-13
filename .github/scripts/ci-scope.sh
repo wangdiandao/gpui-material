@@ -24,6 +24,10 @@ else
   git diff --name-only --no-renames -z "$base" HEAD > "$changed_paths"
   while IFS= read -r -d '' path; do
     case "$path" in
+      website/component/catalog.mjs)
+        website=true
+        checks=true
+        ;;
       website/*|.github/workflows/website.yml|.github/workflows/website-build.yml)
         website=true
         ;;

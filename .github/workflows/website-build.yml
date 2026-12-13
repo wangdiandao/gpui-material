@@ -76,6 +76,9 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           wasm-bindgen --version
 
+      - name: Check design-symbols for WebAssembly
+        run: cargo check --locked -p gpui-material-design-symbols --target wasm32-unknown-unknown
+
       - name: Build the Rust Gallery
         run: npm run build:wasm -- --release
         working-directory: website

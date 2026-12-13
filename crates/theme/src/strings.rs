@@ -163,6 +163,24 @@ pub struct MaterialStrings {
     pub enter_time: Arc<str>,
     /// Button label to switch a time picker to scroll-wheel mode (defaults to `"Show scroll wheels"`, e.g. `TimePickerDialog`).
     pub show_scroll_wheels: Arc<str>,
+    /// Default accessible label for command palette dialogs (defaults to `"Command palette"`, e.g. `CommandPalette`).
+    pub command_palette: Arc<str>,
+    /// Ante meridiem period label for 12-hour time pickers (defaults to `"AM"`, e.g. `TimePicker`).
+    pub am: Arc<str>,
+    /// Post meridiem period label for 12-hour time pickers (defaults to `"PM"`, e.g. `TimePicker`).
+    pub pm: Arc<str>,
+    /// Label for the hour input field in time pickers (defaults to `"Hour"`, e.g. `TimePicker`).
+    pub hour: Arc<str>,
+    /// Label for the minute input field in time pickers (defaults to `"Minute"`, e.g. `TimePicker`).
+    pub minute: Arc<str>,
+    /// Separator displayed between hour and minute fields (defaults to `":"`, e.g. `TimePicker`).
+    pub time_separator: Arc<str>,
+    /// Validation message shown when typed time text cannot be parsed (defaults to `"Enter a valid time"`, e.g. `TimePicker`).
+    pub invalid_time: Arc<str>,
+    /// Accessible status label for ascending column sort order (defaults to `"Sorted ascending"`, e.g. `DataTable`).
+    pub sort_ascending: Arc<str>,
+    /// Accessible status label for descending column sort order (defaults to `"Sorted descending"`, e.g. `DataTable`).
+    pub sort_descending: Arc<str>,
 }
 
 impl MaterialStrings {
@@ -621,6 +639,60 @@ impl MaterialStrings {
         self.show_scroll_wheels = value.into();
         self
     }
+
+    /// Sets [`Self::command_palette`].
+    pub fn command_palette(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.command_palette = value.into();
+        self
+    }
+
+    /// Sets [`Self::am`].
+    pub fn am(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.am = value.into();
+        self
+    }
+
+    /// Sets [`Self::pm`].
+    pub fn pm(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.pm = value.into();
+        self
+    }
+
+    /// Sets [`Self::hour`].
+    pub fn hour(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.hour = value.into();
+        self
+    }
+
+    /// Sets [`Self::minute`].
+    pub fn minute(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.minute = value.into();
+        self
+    }
+
+    /// Sets [`Self::time_separator`].
+    pub fn time_separator(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.time_separator = value.into();
+        self
+    }
+
+    /// Sets [`Self::invalid_time`].
+    pub fn invalid_time(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.invalid_time = value.into();
+        self
+    }
+
+    /// Sets [`Self::sort_ascending`].
+    pub fn sort_ascending(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.sort_ascending = value.into();
+        self
+    }
+
+    /// Sets [`Self::sort_descending`].
+    pub fn sort_descending(mut self, value: impl Into<Arc<str>>) -> Self {
+        self.sort_descending = value.into();
+        self
+    }
 }
 
 impl Default for MaterialStrings {
@@ -702,6 +774,15 @@ impl Default for MaterialStrings {
             show_clock: Arc::from("Show clock"),
             enter_time: Arc::from("Enter time"),
             show_scroll_wheels: Arc::from("Show scroll wheels"),
+            command_palette: Arc::from("Command palette"),
+            am: Arc::from("AM"),
+            pm: Arc::from("PM"),
+            hour: Arc::from("Hour"),
+            minute: Arc::from("Minute"),
+            time_separator: Arc::from(":"),
+            invalid_time: Arc::from("Enter a valid time"),
+            sort_ascending: Arc::from("Sorted ascending"),
+            sort_descending: Arc::from("Sorted descending"),
         });
         DEFAULT.clone()
     }
@@ -789,6 +870,15 @@ impl serde::Serialize for MaterialStrings {
             show_clock: &'a str,
             enter_time: &'a str,
             show_scroll_wheels: &'a str,
+            command_palette: &'a str,
+            am: &'a str,
+            pm: &'a str,
+            hour: &'a str,
+            minute: &'a str,
+            time_separator: &'a str,
+            invalid_time: &'a str,
+            sort_ascending: &'a str,
+            sort_descending: &'a str,
         }
 
         SerializedMaterialStrings {
@@ -868,6 +958,15 @@ impl serde::Serialize for MaterialStrings {
             show_clock: self.show_clock.as_ref(),
             enter_time: self.enter_time.as_ref(),
             show_scroll_wheels: self.show_scroll_wheels.as_ref(),
+            command_palette: self.command_palette.as_ref(),
+            am: self.am.as_ref(),
+            pm: self.pm.as_ref(),
+            hour: self.hour.as_ref(),
+            minute: self.minute.as_ref(),
+            time_separator: self.time_separator.as_ref(),
+            invalid_time: self.invalid_time.as_ref(),
+            sort_ascending: self.sort_ascending.as_ref(),
+            sort_descending: self.sort_descending.as_ref(),
         }
         .serialize(serializer)
     }
@@ -955,6 +1054,15 @@ impl<'de> serde::Deserialize<'de> for MaterialStrings {
             show_clock: Option<String>,
             enter_time: Option<String>,
             show_scroll_wheels: Option<String>,
+            command_palette: Option<String>,
+            am: Option<String>,
+            pm: Option<String>,
+            hour: Option<String>,
+            minute: Option<String>,
+            time_separator: Option<String>,
+            invalid_time: Option<String>,
+            sort_ascending: Option<String>,
+            sort_descending: Option<String>,
         }
 
         let raw = SerializedMaterialStrings::deserialize(deserializer)?;
@@ -1186,6 +1294,30 @@ impl<'de> serde::Deserialize<'de> for MaterialStrings {
                 .show_scroll_wheels
                 .map(Into::into)
                 .unwrap_or(defaults.show_scroll_wheels),
+            command_palette: raw
+                .command_palette
+                .map(Into::into)
+                .unwrap_or(defaults.command_palette),
+            am: raw.am.map(Into::into).unwrap_or(defaults.am),
+            pm: raw.pm.map(Into::into).unwrap_or(defaults.pm),
+            hour: raw.hour.map(Into::into).unwrap_or(defaults.hour),
+            minute: raw.minute.map(Into::into).unwrap_or(defaults.minute),
+            time_separator: raw
+                .time_separator
+                .map(Into::into)
+                .unwrap_or(defaults.time_separator),
+            invalid_time: raw
+                .invalid_time
+                .map(Into::into)
+                .unwrap_or(defaults.invalid_time),
+            sort_ascending: raw
+                .sort_ascending
+                .map(Into::into)
+                .unwrap_or(defaults.sort_ascending),
+            sort_descending: raw
+                .sort_descending
+                .map(Into::into)
+                .unwrap_or(defaults.sort_descending),
         })
     }
 }
@@ -1239,7 +1371,16 @@ mod tests {
             .no_date_range_selected("未选择日期范围")
             .show_clock("显示表盘")
             .enter_time("输入时间")
-            .show_scroll_wheels("显示滚轮");
+            .show_scroll_wheels("显示滚轮")
+            .command_palette("命令面板")
+            .am("上午")
+            .pm("下午")
+            .hour("时")
+            .minute("分")
+            .time_separator("：")
+            .invalid_time("请输入有效时间")
+            .sort_ascending("升序排列")
+            .sort_descending("降序排列");
 
         let json = serde_json::to_string(&custom).expect("serialize MaterialStrings");
         let restored: MaterialStrings =
@@ -1259,5 +1400,14 @@ mod tests {
         assert_eq!(partial.current_page.as_ref(), "current page");
         assert_eq!(partial.step_completed.as_ref(), "completed");
         assert_eq!(partial.options.as_ref(), "options");
+        assert_eq!(partial.command_palette.as_ref(), "Command palette");
+        assert_eq!(partial.am.as_ref(), "AM");
+        assert_eq!(partial.pm.as_ref(), "PM");
+        assert_eq!(partial.hour.as_ref(), "Hour");
+        assert_eq!(partial.minute.as_ref(), "Minute");
+        assert_eq!(partial.time_separator.as_ref(), ":");
+        assert_eq!(partial.invalid_time.as_ref(), "Enter a valid time");
+        assert_eq!(partial.sort_ascending.as_ref(), "Sorted ascending");
+        assert_eq!(partial.sort_descending.as_ref(), "Sorted descending");
     }
 }

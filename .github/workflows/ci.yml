@@ -78,10 +78,12 @@ jobs:
         if: needs.scope.outputs.checks == 'true'
         run: cargo fmt --all --check
 
-      - name: Check generated tokens and dependency graphs
+      - name: Check generated tokens, snippets, API boundary, and dependency graphs
         if: needs.scope.outputs.checks == 'true'
         run: |
           cargo xtask tokens --check
+          cargo xtask snippets --check
+          cargo xtask api-boundary
           cargo xtask graph
 
       - name: Check default workspace, default-feature Gallery, and slim feature slices
@@ -90,11 +92,31 @@ jobs:
           cargo check --locked
           cargo check --locked -p gpui-material-gallery
           cargo check --locked -p gpui-material --no-default-features
-          cargo check --locked -p gpui-material --no-default-features --features display
-          cargo check --locked -p gpui-material --no-default-features --features actions,inputs
-          cargo check --locked -p gpui-material --no-default-features --features carousel
-          cargo check --locked -p gpui-material --no-default-features --features window-chrome
+          for feature in \
+            display \
+            actions,inputs \
+            selection \
+            surfaces \
+            settings-tiles \
+            feedback \
+            navigation \
+            carousel \
+            command-palette \
+            data-views \
+            disclosure \
+            dynamic-color \
+            serde \
+            expressive-groups \
+            search \
+            toolbars \
+            date-time \
+            specialized-inputs \
+            rich-text \
+            window-chrome; do
+            cargo check --locked -p gpui-material --no-default-features --features "$feature"
+          done
           cargo check --locked -p gpui-material-components --no-default-features
+          cargo check --locked -p gpui-material-design-symbols --no-default-features
 
       - name: Validate release scripts
         if: needs.scope.outputs.release_scripts == 'true'

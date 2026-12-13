@@ -324,8 +324,13 @@ impl RenderOnce for Collapsible {
                 .child(glyph)
         });
 
+        let content_label = self.title.clone();
+        let trigger_a11y_id = format!("{}-trigger", self.id);
         let mut trigger = BaseButton::new(trigger_id)
-            .accessibility_label(self.title)
+            .accessibility_id(trigger_a11y_id)
+            .when(!self.title.trim().is_empty(), |button| {
+                button.accessibility_label(self.title)
+            })
             .disabled(!enabled)
             .track_focus(&focus)
             .relative()
@@ -378,7 +383,13 @@ impl RenderOnce for Collapsible {
             if let Some(toggle) = toggle {
                 let click_toggle = toggle.clone();
                 let click_feedback = feedback.clone();
-                let a11y_toggle = toggle;
+                let a11y_click_toggle = toggle.clone();
+                let a11y_expand_toggle = toggle;
+                let expand_action = if self.open {
+                    AccessibleAction::Collapse
+                } else {
+                    AccessibleAction::Expand
+                };
                 trigger = trigger
                     .on_click(move |event, window, cx| {
                         if click_feedback.borrow().blocks_activation(event) {
@@ -389,17 +400,25 @@ impl RenderOnce for Collapsible {
                         cx.stop_propagation();
                     })
                     .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                        a11y_toggle(window, cx);
+                        a11y_click_toggle(window, cx);
+                    })
+                    .on_a11y_action(expand_action, move |_, window, cx| {
+                        a11y_expand_toggle(window, cx);
                     });
             }
         }
 
         let padding = resolve_edges(self.content_padding, direction);
+        let content_a11y_id = format!("{}-content", self.id);
         let body = self.content.map(|content| {
             div()
                 .id(content_id)
                 .test_support()
                 .role(Role::Region)
+                .accessibility_id(content_a11y_id)
+                .when(!content_label.trim().is_empty(), |el| {
+                    el.aria_label(content_label)
+                })
                 .w_full()
                 .flex()
                 .flex_col()

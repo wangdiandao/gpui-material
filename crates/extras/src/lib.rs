@@ -85,3 +85,17 @@ pub use toolbar::{
 
 #[cfg(feature = "window-chrome")]
 pub mod window_chrome;
+
+#[cfg(all(
+    test,
+    feature = "test-support",
+    feature = "command-palette",
+    feature = "data-views",
+    feature = "date-time",
+    feature = "disclosure",
+    feature = "expressive-groups",
+    feature = "search",
+    feature = "specialized-inputs",
+    feature = "toolbars",
+))]
+mod a11y_tests;

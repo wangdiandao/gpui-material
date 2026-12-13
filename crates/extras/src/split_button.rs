@@ -5,6 +5,7 @@ use gpui::{
     ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
     Window, div, prelude::FluentBuilder, px,
 };
+use gpui_base::TestSupportExt as _;
 use gpui_material_components::{
     ButtonVariant, ControlSize, Icon, IconName, Menu, MenuColor, MenuItem, MenuSurfaceStyle,
     SemanticTone,
@@ -378,6 +379,7 @@ impl RenderOnce for SplitButton {
             });
 
         let trailing_id = ElementId::from((self.id.clone(), "secondary"));
+        let trailing_menu_label = self.trailing_name.clone();
         let chevron_id = self.id.clone();
         let restore = trailing_focus.clone();
         let trailing = move |active| {
@@ -424,6 +426,7 @@ impl RenderOnce for SplitButton {
                         })
                         .into_any_element()
                 })
+                .accessible_label(trailing_menu_label)
                 .anchor(self.menu_anchor)
                 .color(self.menu_color)
                 .appearance(self.menu_appearance)
@@ -437,12 +440,17 @@ impl RenderOnce for SplitButton {
                 .on_change(move |next, window, cx| change(next, window, cx))
                 .into_any_element(),
         };
+        let group_a11y_id = self.id.to_string();
         div()
             .id(self.id)
+            .test_support()
             .role(Role::Group)
-            .when_some(self.accessible_label, |group, label| {
-                group.aria_label(label)
-            })
+            .accessibility_id(group_a11y_id)
+            .when_some(
+                self.accessible_label
+                    .filter(|label| !label.trim().is_empty()),
+                |group, label| group.aria_label(label),
+            )
             .flex()
             .items_center()
             .min_w_0()

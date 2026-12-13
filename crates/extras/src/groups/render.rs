@@ -1300,6 +1300,7 @@ impl RenderOnce for ButtonGroup {
             let overflow_label = self.overflow_label.unwrap_or_else(|| {
                 SharedString::from(current_material_strings(window, cx).more_actions.clone())
             });
+            let menu_label = overflow_label.clone();
             let menu = Menu::composed(
                 (self.id.clone(), "overflow-menu"),
                 hidden,
@@ -1339,6 +1340,7 @@ impl RenderOnce for ButtonGroup {
                     .into_any_element()
                 },
             )
+            .accessible_label(menu_label)
             .when_some(self.overflow_open, Menu::open)
             .when_some(self.on_overflow_open_change, |menu, change| {
                 menu.on_open_change(move |open, window, cx| change(open, window, cx))

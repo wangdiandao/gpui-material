@@ -1,13 +1,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, App, AppContext, Context, ElementId, Empty, Entity, EventEmitter, FocusHandle,
-    Focusable, Hsla, InteractiveElement, IntoElement, ParentElement, Render, RenderOnce, Rgba,
-    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    AccessibleAction, Anchor, App, AppContext, Context, ElementId, Empty, Entity, EventEmitter,
+    FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
+    RenderOnce, Rgba, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    div, prelude::FluentBuilder, px,
 };
 use gpui_base::{
-    Button as BaseButton, ColorPicker as BaseColorPicker, ColorPickerEvent as BaseColorPickerEvent,
+    ColorPicker as BaseColorPicker, ColorPickerEvent as BaseColorPickerEvent,
     ColorPickerState as BaseColorPickerState, ColorSwatch as BaseColorSwatch, Popover,
     TestSupportExt,
 };
@@ -775,7 +775,10 @@ impl RenderOnce for ColorPicker {
                 .id(self.id.clone())
                 .test_support()
                 .role(Role::Group)
-                .aria_label(self.label.clone())
+                .accessibility_id(self.id.to_string())
+                .when(!self.label.trim().is_empty(), |el| {
+                    el.aria_label(self.label.clone())
+                })
                 .child(render_panel(&panel_config, window, cx))
                 .into_any_element()
         } else {
@@ -809,13 +812,17 @@ impl RenderOnce for ColorPicker {
 
             let state_popover = self.state.clone();
             let state_root = self.state.clone();
+            let state_click = self.state.clone();
+            let state_expand = self.state.clone();
+            let click_focus = focus_handle.clone();
+            let expand_focus = focus_handle.clone();
             let trigger_id = (self.id.clone(), "trigger");
             let label_for_trigger = self.label.clone();
             let disabled = self.disabled;
 
-            let trigger = BaseButton::new(trigger_id)
-                .disabled(disabled)
-                .accessibility_label(label_for_trigger.clone())
+            let trigger = div()
+                .id(trigger_id)
+                .test_support()
                 .min_h(trigger_h)
                 .px_3()
                 .py_1p5()
@@ -888,15 +895,48 @@ impl RenderOnce for ColorPicker {
                 .trigger_with(move |_, _, _| trigger.into_any_element())
                 .content(move |_, window, cx| render_panel(&panel_config, window, cx));
 
+            let effective_open = open && !disabled;
+            let expand_action = if effective_open {
+                AccessibleAction::Collapse
+            } else {
+                AccessibleAction::Expand
+            };
+            let base_id = ElementId::from((self.id.clone(), "base"));
+            let trigger_a11y_id = format!("{}-trigger", self.id);
             div()
                 .id(self.id.clone())
                 .test_support()
                 .child(
-                    BaseColorPicker::new((self.id.clone(), "base"))
-                        .open(open && !disabled)
+                    BaseColorPicker::new(base_id)
+                        .open(effective_open)
                         .disabled(disabled)
                         .track_focus(&focus_handle)
-                        .accessibility_label(self.label.clone())
+                        .accessibility_id(trigger_a11y_id)
+                        .when(!self.label.trim().is_empty(), |picker| {
+                            picker.accessibility_label(self.label.clone())
+                        })
+                        .when(disabled, |picker| {
+                            picker.a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
+                        })
+                        .when(!disabled, |picker| {
+                            picker
+                                .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                                    if !effective_open {
+                                        click_focus.focus(window, cx);
+                                    }
+                                    state_click.update(cx, |state, cx| {
+                                        state.set_open(!effective_open, cx)
+                                    });
+                                })
+                                .on_a11y_action(expand_action, move |_, window, cx| {
+                                    if !effective_open {
+                                        expand_focus.focus(window, cx);
+                                    }
+                                    state_expand.update(cx, |state, cx| {
+                                        state.set_open(!effective_open, cx)
+                                    });
+                                })
+                        })
                         .on_open_change(move |next_open, _, cx| {
                             state_root.update(cx, |state, cx| state.set_open(next_open, cx));
                         })

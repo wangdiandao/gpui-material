@@ -295,10 +295,15 @@ impl RenderOnce for CommandPalette {
                     )
                     .into_any_element()
             } else {
+                let list_id = ElementId::from((palette_id.clone(), "list"));
                 let mut list = div()
-                    .id((palette_id.clone(), "list"))
+                    .id(list_id.clone())
                     .test_support()
                     .role(Role::ListBox)
+                    .accessibility_id(format!("{palette_id}-list"))
+                    .when(!accessible_label.trim().is_empty(), |el| {
+                        el.aria_label(accessible_label.clone())
+                    })
                     .w_full()
                     .p(px(8.))
                     .flex()

@@ -244,6 +244,7 @@ pub(super) fn render_overflow_menu(
     });
     let trigger_id = id.clone();
     let scroll_focus = overflow_focus.clone();
+    let menu_label = overflow_label.clone();
     let trigger = move |open, toggle: Invoke| {
         let focus = overflow_focus.clone();
         let accessibility_toggle = toggle.clone();
@@ -286,7 +287,11 @@ pub(super) fn render_overflow_menu(
     (
         div()
             .flex_none()
-            .child(Menu::composed((id.clone(), "overflow-menu"), entries, trigger).anchor(anchor))
+            .child(
+                Menu::composed((id.clone(), "overflow-menu"), entries, trigger)
+                    .accessible_label(menu_label)
+                    .anchor(anchor),
+            )
             .into_any_element(),
         scroll_focus,
     )

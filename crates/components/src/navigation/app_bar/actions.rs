@@ -4,7 +4,8 @@ use gpui::{
     AccessibleAction, AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId,
     FocusHandle, GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement,
     LayoutId, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, Size,
-    StatefulInteractiveElement, Style, Styled, Window, div, point, px, relative, size,
+    StatefulInteractiveElement, Style, Styled, Window, div, point, prelude::FluentBuilder as _, px,
+    relative, size,
 };
 use gpui_base::{Button, TestSupportExt as _};
 use gpui_material_foundation::{current_material_strings, current_material_theme};
@@ -29,6 +30,7 @@ enum ItemContent {
     Custom {
         inline: AnyElement,
         menu: MenuItemBuilder,
+        label: Option<SharedString>,
     },
 }
 
@@ -37,6 +39,25 @@ pub struct AppBarItem {
     id: ElementId,
     disabled: bool,
     content: ItemContent,
+}
+
+fn build_custom_item_wrapper(
+    scoped_id: ElementId,
+    label: Option<SharedString>,
+    focus: &FocusHandle,
+    inline: AnyElement,
+) -> gpui::Stateful<gpui::Div> {
+    let a11y_id = format!("{scoped_id}-custom");
+    div()
+        .id(scoped_id)
+        .role(Role::Group)
+        .accessibility_id(a11y_id)
+        .when_some(
+            label.filter(|label| !label.trim().is_empty()),
+            |el, label| el.aria_label(label),
+        )
+        .track_focus(focus)
+        .child(inline)
 }
 
 impl AppBarItem {
@@ -70,8 +91,19 @@ impl AppBarItem {
             content: ItemContent::Custom {
                 inline: inline.into_any_element(),
                 menu: Box::new(menu),
+                label: None,
             },
         }
+    }
+
+    /// Sets the accessible name exposed on the `Role::Group` wrapper of a [`Self::custom`] item.
+    /// Blank strings are ignored.
+    pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
+        if let ItemContent::Custom { label: slot, .. } = &mut self.content {
+            let label = label.into();
+            *slot = (!label.trim().is_empty()).then_some(label);
+        }
+        self
     }
 
     /// Disables the action in both its inline and overflow menu representations.
@@ -131,13 +163,13 @@ impl AppBarItem {
                 };
                 (inline.into_any_element(), Box::new(menu) as MenuItemBuilder)
             }
-            ItemContent::Custom { inline, menu } => (
-                div()
-                    .id(scoped_id.clone())
+            ItemContent::Custom {
+                inline,
+                menu,
+                label,
+            } => (
+                build_custom_item_wrapper(scoped_id, label, &focus, inline)
                     .test_support()
-                    .role(Role::Group)
-                    .track_focus(&focus)
-                    .child(inline)
                     .into_any_element(),
                 menu,
             ),
@@ -617,8 +649,10 @@ fn fit<I: Clone + ExactSizeIterator<Item = Pixels>>(
 
 #[cfg(test)]
 mod tests {
-    use super::fit;
-    use gpui::px;
+    use super::{build_custom_item_wrapper, fit};
+    use gpui::{
+        Element as _, ElementId, IntoElement as _, Role, TestAppContext, accesskit, div, px,
+    };
 
     #[test]
     fn fit_keeps_all_when_within_limit_and_reserves_trigger_on_overflow() {
@@ -627,5 +661,39 @@ mod tests {
         assert_eq!(fit(widths.into_iter(), 2, px(200.), px(48.)), 1);
         assert_eq!(fit(widths.into_iter(), 5, px(120.), px(48.)), 1);
         assert_eq!(fit(widths.into_iter(), 5, px(40.), px(48.)), 0);
+    }
+
+    #[gpui::test]
+    fn custom_app_bar_item_wrapper_exposes_scoped_accessibility_id_and_guards_blank_label(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|cx| {
+            let focus = cx.focus_handle();
+            let id_a: ElementId = (ElementId::from("main-bar"), "filter".to_string()).into();
+            let id_b: ElementId = (ElementId::from("main-bar"), "sort".to_string()).into();
+
+            let wrapper_a = build_custom_item_wrapper(
+                id_a.clone(),
+                Some("Filter tools".into()),
+                &focus,
+                div().into_any_element(),
+            );
+            let mut node_a = accesskit::Node::new(Role::Group);
+            wrapper_a.write_a11y_info(&mut node_a);
+            assert_eq!(node_a.author_id(), Some(format!("{id_a}-custom").as_str()));
+            assert_eq!(node_a.label(), Some("Filter tools"));
+
+            let wrapper_b = build_custom_item_wrapper(
+                id_b.clone(),
+                Some("   ".into()),
+                &focus,
+                div().into_any_element(),
+            );
+            let mut node_b = accesskit::Node::new(Role::Group);
+            wrapper_b.write_a11y_info(&mut node_b);
+            assert_eq!(node_b.author_id(), Some(format!("{id_b}-custom").as_str()));
+            assert_eq!(node_b.label(), None);
+            assert_ne!(node_a.author_id(), node_b.author_id());
+        });
     }
 }

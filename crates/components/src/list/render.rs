@@ -237,8 +237,15 @@ impl ListItem {
         let expanded =
             menu_open.or_else(|| self.expansion.as_ref().map(|expansion| expansion.expanded));
         let checked = self.checked;
-        let expanded_content =
-            render_expanded_content(self.expansion, interactive, enabled, &focus, window, cx);
+        let expanded_content = render_expanded_content(
+            &self.id,
+            self.expansion,
+            interactive,
+            enabled,
+            &focus,
+            window,
+            cx,
+        );
         let id = self.id;
         let row = if interactive {
             let interactive_row = wrap_interactive_row(

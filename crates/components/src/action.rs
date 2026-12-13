@@ -14,7 +14,7 @@ pub(crate) use gpui_material_foundation::control_feedback::{
 };
 
 pub(crate) use control::{
-    Action, ActionControl, Activate, Change, InvokeAction, sanitize_positive_pixels,
+    Action, ActionA11y, ActionControl, Activate, Change, InvokeAction, sanitize_positive_pixels,
 };
 pub(crate) use style::{
     ActionLayout, ActionStyle, DisabledStyle, SegmentShape, interpolated_corners,

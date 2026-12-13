@@ -93,6 +93,19 @@ impl Button {
         self
     }
 
+    #[cfg(feature = "feedback")]
+    pub(crate) fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        let id = id.into();
+        self.common.accessibility_id = (!id.trim().is_empty()).then_some(id);
+        self
+    }
+
+    #[cfg(feature = "feedback")]
+    pub(crate) fn aria_expanded(mut self, expanded: bool) -> Self {
+        self.common.aria_expanded = Some(expanded);
+        self
+    }
+
     /// Invoked once when the button is activated via pointer click, keyboard Enter/Space, or assistive technology.
     ///
     /// Replaces any previously registered `.on_activate(...)` or `.on_accessible_activate(...)` handler.

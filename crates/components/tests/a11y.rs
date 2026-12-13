@@ -3,13 +3,16 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyWindowHandle, AppContext, Context, ElementId, Entity, IntoElement, ParentElement, Render,
-    Role, Styled, TestAppContext, Window, WindowBounds, WindowOptions, div, px, size,
+    AnyWindowHandle, AppContext, Context, ElementId, Entity, FocusHandle, IntoElement,
+    ParentElement, Render, Role, Styled, TestAppContext, VisualTestContext, Window, WindowBounds,
+    WindowOptions, div, px, size,
 };
 use gpui_base::test_support::find;
 use gpui_material_components::{
-    AppBar, AppBarItem, AppBarRow, Badge, BreadcrumbItem, Breadcrumbs, Button, Dialog, DialogState,
-    DropdownOption, EmptyView, ExposedDropdown, ExposedDropdownState, Menu, MenuItem, Sheet,
+    AdaptivePane, AdaptivePaneLayout, AdaptivePaneState, AppBar, AppBarItem, AppBarRow, Badge,
+    BottomSheetState, BottomSheetValue, BreadcrumbItem, Breadcrumbs, Button, Card, ChoiceOption,
+    ChoiceTile, Dialog, DialogState, DropdownOption, EmptyView, ExposedDropdown,
+    ExposedDropdownState, List, ListItem, Menu, MenuItem, PaneDestination, PaneRole, Sheet,
     SheetEdge, SheetMode, Text, Tooltip, TooltipState,
 };
 use gpui_material_foundation::{
@@ -534,6 +537,612 @@ fn sheet_handle_and_app_bar_custom_item_expose_focus_roles(cx: &mut TestAppConte
         window.render_frame(cx);
         let exiting = window.find("std-exiting-sheet");
         assert_eq!(exiting.role(), Some(Role::Group));
+    })
+    .unwrap();
+}
+
+fn node_block_for_element_id<'a>(tree_json: &'a str, element_id: &ElementId) -> &'a str {
+    let escaped = format!("{element_id:?}")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    let needle = format!("\"element_id\": \"{escaped}\"");
+    let start = tree_json
+        .find(&needle)
+        .unwrap_or_else(|| panic!("missing {needle} in a11y tree:\n{tree_json}"));
+    let rest = &tree_json[start..];
+    let end = rest.find("\n    },").unwrap_or(rest.len());
+    &rest[..end]
+}
+
+#[gpui::test]
+fn list_item_expand_collapse_and_sibling_disclosure_focus_isolation(cx: &mut TestAppContext) {
+    struct ListA11yHost {
+        choice_state: Entity<DialogState>,
+        row_a_open: bool,
+        row_b_open: bool,
+        row_a_focus: FocusHandle,
+        row_b_focus: FocusHandle,
+        child_a_focus: FocusHandle,
+        child_b_focus: FocusHandle,
+    }
+
+    impl Render for ListA11yHost {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let entity = cx.entity();
+            let toggle_a = entity.clone();
+            let toggle_b = entity;
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_4()
+                .child(
+                    ChoiceTile::new(
+                        "theme-choice",
+                        "Theme",
+                        [
+                            ChoiceOption::new("light", "Light"),
+                            ChoiceOption::new("dark", "Dark"),
+                        ],
+                        "light",
+                    )
+                    .menu_state(&self.choice_state),
+                )
+                .child(
+                    List::new("expandable-list")
+                        .item(
+                            ListItem::new("row-a", "Section A")
+                                .track_focus(&self.row_a_focus)
+                                .expanded_content(
+                                    self.row_a_open,
+                                    Button::new("child-a", "Action A")
+                                        .track_focus(&self.child_a_focus),
+                                )
+                                .on_expanded_change(move |next, _, cx| {
+                                    toggle_a.update(cx, |host, cx| {
+                                        host.row_a_open = next;
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                        .item(
+                            ListItem::new("row-b", "Section B")
+                                .track_focus(&self.row_b_focus)
+                                .expanded_content(
+                                    self.row_b_open,
+                                    Button::new("child-b", "Action B")
+                                        .track_focus(&self.child_b_focus),
+                                )
+                                .on_activate(move |_, cx| {
+                                    toggle_b.update(cx, |host, cx| {
+                                        host.row_b_open = !host.row_b_open;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
+                )
+        }
+    }
+
+    let choice_state = cx.update(|cx| cx.new(DialogState::new));
+    let cs = choice_state.clone();
+    let (handle, host) = open_test_window_with_view(cx, true, move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&cs, |_, _, cx| cx.notify()).detach();
+            ListA11yHost {
+                choice_state: cs,
+                row_a_open: true,
+                row_b_open: true,
+                row_a_focus: cx.focus_handle(),
+                row_b_focus: cx.focus_handle(),
+                child_a_focus: cx.focus_handle(),
+                child_b_focus: cx.focus_handle(),
+            }
+        })
+    });
+
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    let render_twice = |visual: &mut VisualTestContext| {
+        for _ in 0..2 {
+            visual.update(|window, cx| {
+                window.activate_window();
+                window.render_frame(cx);
+            });
+            visual.run_until_parked();
+        }
+    };
+    render_twice(&mut visual);
+
+    let choice_activate = ElementId::from((ElementId::from("theme-choice"), "activate"));
+    let row_b_activate = ElementId::from((ElementId::from("row-b"), "activate"));
+
+    // ChoiceTile closed -> Expand; row-b expanded with primary only -> Collapse.
+    visual.update(|window, _| {
+        let tree = window
+            .debug_a11y_tree_json()
+            .expect("a11y tree available after activation");
+        let choice_block = node_block_for_element_id(&tree, &choice_activate);
+        assert!(
+            choice_block.contains("\"expanded\": false"),
+            "block:\n{choice_block}"
+        );
+        assert!(
+            choice_block.contains("\"Expand\""),
+            "block:\n{choice_block}"
+        );
+        assert!(
+            !choice_block.contains("\"Collapse\""),
+            "block:\n{choice_block}"
+        );
+
+        let row_b_block = node_block_for_element_id(&tree, &row_b_activate);
+        assert!(
+            row_b_block.contains("\"expanded\": true"),
+            "block:\n{row_b_block}"
+        );
+        assert!(
+            row_b_block.contains("\"Collapse\""),
+            "block:\n{row_b_block}"
+        );
+        assert!(!row_b_block.contains("\"Expand\""), "block:\n{row_b_block}");
+    });
+
+    // Opening ChoiceTile switches its ListItem::menu_trigger action to Collapse.
+    visual.update(|window, cx| {
+        choice_state.update(cx, |s, cx| s.open(window, cx));
+    });
+    render_twice(&mut visual);
+    visual.update(|window, cx| {
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let choice_block = node_block_for_element_id(&tree, &choice_activate);
+        assert!(
+            choice_block.contains("\"expanded\": true"),
+            "block:\n{choice_block}"
+        );
+        assert!(
+            choice_block.contains("\"Collapse\""),
+            "block:\n{choice_block}"
+        );
+        assert!(
+            !choice_block.contains("\"Expand\""),
+            "block:\n{choice_block}"
+        );
+        choice_state.update(cx, |s, cx| s.close(window, cx));
+    });
+    render_twice(&mut visual);
+
+    // Sibling disclosure focus handles are independent: focusing child-b and collapsing row-a
+    // keeps focus on child-b; collapsing row-b returns focus to row-b.
+    visual.update(|window, cx| {
+        host.read(cx).child_b_focus.clone().focus(window, cx);
+        window.render_frame(cx);
+        assert!(host.read(cx).child_b_focus.is_focused(window));
+
+        host.update(cx, |h, cx| {
+            h.row_a_open = false;
+            cx.notify();
+        });
+    });
+    render_twice(&mut visual);
+    visual.update(|window, cx| {
+        assert!(
+            host.read(cx).child_b_focus.is_focused(window),
+            "collapsing sibling row-a must not steal focus from row-b's disclosure content"
+        );
+        assert!(!host.read(cx).row_a_focus.is_focused(window));
+
+        host.update(cx, |h, cx| {
+            h.row_b_open = false;
+            cx.notify();
+        });
+    });
+    render_twice(&mut visual);
+    visual.update(|window, cx| {
+        assert!(
+            host.read(cx).row_b_focus.is_focused(window),
+            "collapsing row-b restores focus to row-b"
+        );
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let row_b_block = node_block_for_element_id(&tree, &row_b_activate);
+        assert!(
+            row_b_block.contains("\"expanded\": false"),
+            "block:\n{row_b_block}"
+        );
+        assert!(row_b_block.contains("\"Expand\""), "block:\n{row_b_block}");
+    });
+}
+
+#[gpui::test]
+fn bottom_handle_localized_label_and_sheet_expand_collapse_a11y(cx: &mut TestAppContext) {
+    struct SheetA11yHost {
+        retained_state: Entity<BottomSheetState>,
+        expandable_state: Entity<DialogState>,
+        expanded: bool,
+    }
+
+    impl Render for SheetA11yHost {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let owner = cx.entity();
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(
+                    Sheet::bottom(
+                        "localized-sheet",
+                        &self.retained_state,
+                        "Filters",
+                        div().child("Filter body"),
+                    )
+                    .mode(SheetMode::Standard)
+                    .show_handle(false)
+                    .handle_label("调整面板高度"),
+                )
+                .child(
+                    Sheet::new(
+                        "expandable-a11y-sheet",
+                        &self.expandable_state,
+                        "Notes",
+                        div().child("Notes body"),
+                    )
+                    .handle_label("Resize notes")
+                    .expandable(self.expanded, move |next, _, cx| {
+                        owner.update(cx, |host, cx| {
+                            host.expanded = next;
+                            cx.notify();
+                        });
+                    }),
+                )
+        }
+    }
+
+    let (retained_state, expandable_state) = cx.update(|cx| {
+        (
+            cx.new(|cx| {
+                BottomSheetState::new(BottomSheetValue::PartiallyExpanded, cx).enabled_values([
+                    BottomSheetValue::PartiallyExpanded,
+                    BottomSheetValue::Expanded,
+                ])
+            }),
+            cx.new(DialogState::new),
+        )
+    });
+    let rs = retained_state.clone();
+    let es = expandable_state.clone();
+    let (handle, host) = open_test_window_with_view(cx, true, move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&rs, |_, _, cx| cx.notify()).detach();
+            cx.observe(&es, |_, _, cx| cx.notify()).detach();
+            SheetA11yHost {
+                retained_state: rs,
+                expandable_state: es,
+                expanded: false,
+            }
+        })
+    });
+
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    let render_twice = |visual: &mut VisualTestContext| {
+        for _ in 0..2 {
+            visual.update(|window, cx| {
+                window.activate_window();
+                window.render_frame(cx);
+            });
+            visual.run_until_parked();
+        }
+    };
+    render_twice(&mut visual);
+
+    // Localized visible label when show_handle(false), plus aria_expanded + Expand on both
+    // expandable drag-handle and header expand button.
+    visual.update(|window, _| {
+        let visible_label = window.find("sheet-height-label");
+        assert_eq!(visible_label.value(), Some("调整面板高度"));
+        assert_eq!(visible_label.label(), Some("调整面板高度"));
+
+        let resize = window.find("bottom-sheet-resize");
+        assert_eq!(resize.role(), Some(Role::Button));
+        assert_eq!(resize.label(), Some("调整面板高度"));
+
+        let drag = window.find("drag-handle");
+        assert_eq!(drag.role(), Some(Role::Button));
+        assert_eq!(drag.expanded(), Some(false));
+
+        let expand_btn = window.find("expand");
+        assert_eq!(expand_btn.role(), Some(Role::Button));
+        assert_eq!(expand_btn.expanded(), Some(false));
+
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let drag_block = node_block_for_element_id(&tree, &ElementId::from("drag-handle"));
+        assert!(
+            drag_block.contains("\"expanded\": false"),
+            "block:\n{drag_block}"
+        );
+        assert!(drag_block.contains("\"Expand\""), "block:\n{drag_block}");
+        assert!(!drag_block.contains("\"Collapse\""), "block:\n{drag_block}");
+
+        let expand_block = node_block_for_element_id(&tree, &ElementId::from("expand"));
+        assert!(
+            expand_block.contains("\"expanded\": false"),
+            "block:\n{expand_block}"
+        );
+        assert!(
+            expand_block.contains("\"Expand\""),
+            "block:\n{expand_block}"
+        );
+        assert!(
+            !expand_block.contains("\"Collapse\""),
+            "block:\n{expand_block}"
+        );
+    });
+
+    // Clicking drag-handle toggles expanded -> true and updates both nodes to Collapse.
+    visual.update(|window, cx| {
+        window.click("drag-handle", cx);
+    });
+    render_twice(&mut visual);
+    visual.update(|window, cx| {
+        assert!(host.read(cx).expanded);
+        assert_eq!(window.find("drag-handle").expanded(), Some(true));
+        assert_eq!(window.find("expand").expanded(), Some(true));
+
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let drag_block = node_block_for_element_id(&tree, &ElementId::from("drag-handle"));
+        assert!(drag_block.contains("\"Collapse\""), "block:\n{drag_block}");
+        assert!(!drag_block.contains("\"Expand\""), "block:\n{drag_block}");
+
+        let expand_block = node_block_for_element_id(&tree, &ElementId::from("expand"));
+        assert!(
+            expand_block.contains("\"Collapse\""),
+            "block:\n{expand_block}"
+        );
+        assert!(
+            !expand_block.contains("\"Expand\""),
+            "block:\n{expand_block}"
+        );
+    });
+}
+
+#[gpui::test]
+fn persistent_tooltip_exposes_expand_collapse_while_transient_omits_group(cx: &mut TestAppContext) {
+    struct TooltipA11yHost {
+        persistent_state: Entity<TooltipState>,
+    }
+
+    impl Render for TooltipA11yHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .gap_6()
+                .p_6()
+                .child(Tooltip::plain(
+                    "transient-tip",
+                    Button::new("transient-btn", "Hover help"),
+                    "Plain hint",
+                ))
+                .child(
+                    Tooltip::rich(
+                        "persist-tip",
+                        Button::new("persist-btn", "More info"),
+                        "Details",
+                        "Persistent body",
+                    )
+                    .persistent(&self.persistent_state),
+                )
+        }
+    }
+
+    let persistent_state = cx.update(|cx| cx.new(|_| TooltipState::new()));
+    let ps = persistent_state.clone();
+    let (handle, _) = open_test_window_with_view(cx, true, move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&ps, |_, _, cx| cx.notify()).detach();
+            TooltipA11yHost {
+                persistent_state: ps,
+            }
+        })
+    });
+
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    let render_twice = |visual: &mut VisualTestContext| {
+        for _ in 0..2 {
+            visual.update(|window, cx| {
+                window.activate_window();
+                window.render_frame(cx);
+            });
+            visual.run_until_parked();
+        }
+    };
+    render_twice(&mut visual);
+
+    let persist_trigger_id = ElementId::from((ElementId::from("persist-tip"), "trigger"));
+    let transient_trigger_id = ElementId::from((ElementId::from("transient-tip"), "trigger"));
+
+    visual.update(|window, cx| {
+        assert!(window.try_find(transient_trigger_id).is_none());
+        let trigger = window.find(persist_trigger_id.clone());
+        assert_eq!(trigger.role(), Some(Role::Group));
+        assert_eq!(trigger.label(), Some("Details"));
+        assert_eq!(trigger.expanded(), Some(false));
+
+        let tree = window.debug_a11y_tree_json().unwrap();
+        assert!(
+            !tree.contains("\"tooltip-trigger\""),
+            "transient tooltip must not emit an outer Role::Group container"
+        );
+        let block = node_block_for_element_id(&tree, &persist_trigger_id);
+        assert!(block.contains("\"Click\""), "block:\n{block}");
+        assert!(block.contains("\"Expand\""), "block:\n{block}");
+        assert!(!block.contains("\"Collapse\""), "block:\n{block}");
+
+        persistent_state.update(cx, |s, cx| s.show(cx));
+    });
+    render_twice(&mut visual);
+
+    visual.update(|window, _| {
+        let trigger = window.find(persist_trigger_id.clone());
+        assert_eq!(trigger.expanded(), Some(true));
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let block = node_block_for_element_id(&tree, &persist_trigger_id);
+        assert!(block.contains("\"Click\""), "block:\n{block}");
+        assert!(block.contains("\"Collapse\""), "block:\n{block}");
+        assert!(!block.contains("\"Expand\""), "block:\n{block}");
+    });
+}
+
+#[gpui::test]
+fn sheet_dialog_card_multipane_and_app_bar_guard_blank_labels(cx: &mut TestAppContext) {
+    struct BlankGuardsHost {
+        blank_sheet_state: Entity<DialogState>,
+        blank_dialog_state: Entity<DialogState>,
+        pane_state: Entity<AdaptivePaneState>,
+    }
+
+    impl Render for BlankGuardsHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div().w(px(300.)).flex().child(AppBarRow::new(
+                        "guard-row",
+                        [
+                            AppBarItem::custom(
+                                "named-slot",
+                                Button::new("named-slot-btn", "Filter"),
+                                |_| MenuItem::new("m1", "Filter"),
+                            )
+                            .accessible_label("Filter tools"),
+                            AppBarItem::custom(
+                                "blank-slot",
+                                Button::new("blank-slot-btn", "Sort"),
+                                |_| MenuItem::new("m2", "Sort"),
+                            )
+                            .accessible_label("   "),
+                        ],
+                    )),
+                )
+                .child(
+                    Card::outlined("static-named")
+                        .accessible_label("Summary")
+                        .child("Body"),
+                )
+                .child(
+                    Card::outlined("static-blank")
+                        .accessible_label("   ")
+                        .child("Body"),
+                )
+                .child(
+                    Card::filled("action-blank")
+                        .accessible_label(" \t ")
+                        .on_activate(|_, _| {})
+                        .child("Action"),
+                )
+                .child(
+                    Sheet::new(
+                        "blank-title-sheet",
+                        &self.blank_sheet_state,
+                        "   ",
+                        div().child("Sheet content"),
+                    )
+                    .mode(SheetMode::Standard),
+                )
+                .child(
+                    Dialog::new("blank-title-dialog", &self.blank_dialog_state, "   ")
+                        .confirm("OK", |_, _| true),
+                )
+                .child(
+                    AdaptivePaneLayout::new("panes", size(px(1200.), px(200.)), &self.pane_state)
+                        .pane(
+                            PaneRole::Primary,
+                            AdaptivePane::new("pane-named", div().child("List"))
+                                .accessible_label("Messages"),
+                        )
+                        .pane(
+                            PaneRole::Secondary,
+                            AdaptivePane::new("pane-blank", div().child("Detail"))
+                                .accessible_label("   "),
+                        ),
+                )
+        }
+    }
+
+    let (blank_sheet_state, blank_dialog_state, pane_state) = cx.update(|cx| {
+        (
+            cx.new(DialogState::new),
+            cx.new(DialogState::new),
+            cx.new(|_| AdaptivePaneState::new(PaneDestination::new(PaneRole::Primary))),
+        )
+    });
+    let bs = blank_sheet_state.clone();
+    let bd = blank_dialog_state.clone();
+    let ps = pane_state.clone();
+    let handle = open_test_window(cx, true, move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&bd, |_, _, cx| cx.notify()).detach();
+            BlankGuardsHost {
+                blank_sheet_state: bs,
+                blank_dialog_state: bd,
+                pane_state: ps,
+            }
+        })
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.activate_window();
+        blank_dialog_state.update(cx, |s, cx| s.open(window, cx));
+        window.render_frame(cx);
+
+        let named_slot = window.find(ElementId::from((
+            ElementId::from("guard-row"),
+            "named-slot",
+        )));
+        assert_eq!(named_slot.role(), Some(Role::Group));
+        assert_eq!(named_slot.label(), Some("Filter tools"));
+
+        let blank_slot = window.find(ElementId::from((
+            ElementId::from("guard-row"),
+            "blank-slot",
+        )));
+        assert_eq!(blank_slot.role(), Some(Role::Group));
+        assert_eq!(blank_slot.label(), None);
+
+        assert_eq!(window.find("static-named").label(), Some("Summary"));
+        assert_eq!(window.find("static-blank").label(), None);
+        assert_eq!(window.find("action-blank").label(), None);
+
+        let blank_sheet = window.find("blank-title-sheet");
+        assert_eq!(blank_sheet.role(), Some(Role::Group));
+        assert_eq!(blank_sheet.label(), None);
+
+        let blank_dialog = window.find(ElementId::from((
+            ElementId::from("blank-title-dialog"),
+            "dialog-host",
+        )));
+        assert_eq!(blank_dialog.role(), Some(Role::Dialog));
+        assert_eq!(blank_dialog.label(), None);
+
+        let pane_named = window.find("pane-named");
+        assert_eq!(pane_named.role(), Some(Role::Group));
+        assert_eq!(pane_named.label(), Some("Messages"));
+
+        let pane_blank = window.find("pane-blank");
+        assert_eq!(pane_blank.role(), Some(Role::Group));
+        assert_eq!(pane_blank.label(), None);
+
+        blank_dialog_state.update(cx, |s, cx| s.close(window, cx));
+        window.render_frame(cx);
     })
     .unwrap();
 }

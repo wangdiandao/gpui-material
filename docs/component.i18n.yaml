@@ -33,14 +33,14 @@
   en: "7feb209dff6db717"
   zh: "555fa8b02f788c1b"
 /components/content-and-feedback/cards:
-  en: "4ad2efb35ef090c6"
-  zh: "32d68766f81279a6"
+  en: "5faeabc75add6244"
+  zh: "60f24ef153d57bb3"
 /components/content-and-feedback/lists:
-  en: "375485b15729903e"
-  zh: "104dea50a8fafad9"
+  en: "ed6139be9ed6ac7f"
+  zh: "a9c9471eb8d04ceb"
 /components/content-and-feedback/settings-tiles-and-list-sections:
-  en: "45f4e33a4517e8b2"
-  zh: "53c15477b4a27a86"
+  en: "7175689b473f047b"
+  zh: "ffaa0e2f6dfeedf1"
 /components/content-and-feedback/drop-target:
   en: "117723017496f78e"
   zh: "54073dff55605b3a"
@@ -90,8 +90,8 @@
   en: "d18a542262455325"
   zh: "4846aa3d15c05bc1"
 /components/input-and-overlays/tooltips:
-  en: "350b194c188df078"
-  zh: "0824f21bb0e98ae6"
+  en: "526d799cbb6dc032"
+  zh: "40dfc8daad1ef65e"
 /components/input-and-overlays/labels:
   en: "be925872bd81db8e"
   zh: "36108d0b259747c2"
@@ -99,14 +99,14 @@
   en: "20874df8c77ef23f"
   zh: "40a01b267fdd61eb"
 /components/input-and-overlays/dialogs:
-  en: "15061f1a50c3638b"
-  zh: "3a82e1ee55223dfc"
+  en: "36c1faa9befbb4f7"
+  zh: "f1b638deea12b3a2"
 /components/input-and-overlays/bottom-sheets:
-  en: "eb36db021b9a3e17"
-  zh: "5cb1a0b5cb936cf8"
+  en: "d2e4f6edb1acf2b5"
+  zh: "f475673220bb82d9"
 /components/input-and-overlays/side-sheets:
-  en: "c59d4c72626bc156"
-  zh: "1f6f8e7c467dd3bc"
+  en: "4fb1f019fbf8c686"
+  zh: "5151102486b684d4"
 /components/navigation-and-adaptive-layout:
   en: "386f9e03d343996f"
   zh: "284fb499d4fcce3d"
@@ -114,11 +114,11 @@
   en: "5bfec344f6037300"
   zh: "6dd7c52a5068c1a3"
 /components/navigation-and-adaptive-layout/adaptive-multi-pane-layouts:
-  en: "8fde2f571ed33675"
-  zh: "642fe2fa8cf761c6"
+  en: "03f010cda53e5b81"
+  zh: "a2048b672c017ac1"
 /components/navigation-and-adaptive-layout/app-bars:
-  en: "c5b25b31dd6f9b68"
-  zh: "913f2f68294c6a5d"
+  en: "de64be391bcc5c77"
+  zh: "39411696fce31a5d"
 /components/navigation-and-adaptive-layout/tabs:
   en: "a30b1b767a7fdabf"
   zh: "f093d2d1ff5e53ff"

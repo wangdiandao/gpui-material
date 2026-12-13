@@ -3,7 +3,7 @@ use gpui_material_foundation::InteractionSource;
 use gpui_material_theme::{CornerRole, MotionScheme, TypeRole};
 
 use crate::SemanticTone;
-use crate::action::{Action, ActionControl, ActionLayout, ActionStyle};
+use crate::action::{Action, ActionA11y, ActionControl, ActionLayout, ActionStyle};
 use crate::control_style::{ButtonStyle, ControlSize};
 
 #[derive(Clone, Copy)]
@@ -166,6 +166,8 @@ pub enum IconButtonWidth {
 pub(super) struct Common {
     pub(super) id: ElementId,
     pub(super) label: SharedString,
+    pub(super) accessibility_id: Option<SharedString>,
+    pub(super) aria_expanded: Option<bool>,
     pub(super) disabled: bool,
     pub(super) loading: bool,
     pub(super) loading_style: ButtonLoadingStyle,
@@ -184,6 +186,8 @@ impl Common {
         Self {
             id: id.into(),
             label: label.into(),
+            accessibility_id: None,
+            aria_expanded: None,
             disabled: false,
             loading: false,
             loading_style: ButtonLoadingStyle::default(),
@@ -227,7 +231,7 @@ impl Common {
             style,
             content,
         }
-        .render_layout(
+        .render_layout_with_a11y(
             scale,
             ActionLayout {
                 tab_stop: true,
@@ -236,6 +240,10 @@ impl Common {
                 height: self.height,
                 appearance: self.appearance,
                 ..Default::default()
+            },
+            ActionA11y {
+                accessibility_id: self.accessibility_id,
+                aria_expanded: self.aria_expanded,
             },
             self.interaction_source.as_ref(),
             window,

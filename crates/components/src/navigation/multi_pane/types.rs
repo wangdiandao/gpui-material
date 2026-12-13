@@ -19,6 +19,7 @@ pub struct AdaptivePane {
     pub(super) rule: Option<AdaptationRule>,
     pub(super) scrim: Option<AnyElement>,
     pub(super) entry_focus: Option<FocusHandle>,
+    pub(super) accessible_label: Option<SharedString>,
 }
 
 impl AdaptivePane {
@@ -32,6 +33,7 @@ impl AdaptivePane {
             rule: None,
             scrim: None,
             entry_focus: None,
+            accessible_label: None,
         }
     }
 
@@ -84,6 +86,14 @@ impl AdaptivePane {
     /// Sets the focus target focused when this pane opens as an active or levitated overlay.
     pub fn entry_focus(mut self, focus: &FocusHandle) -> Self {
         self.entry_focus = Some(focus.clone());
+        self
+    }
+
+    /// Sets the accessible name exposed on this pane's `Role::Group` container.
+    /// Blank strings are ignored.
+    pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.accessible_label = (!label.trim().is_empty()).then_some(label);
         self
     }
 

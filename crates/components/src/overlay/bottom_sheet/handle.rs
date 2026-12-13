@@ -1,7 +1,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, AppContext, Context, DragMoveEvent, ElementId, Entity, Hsla,
+    AccessibleAction, AnyElement, App, AppContext, Context, DragMoveEvent, ElementId, Entity, Hsla,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
     prelude::FluentBuilder, px,
@@ -17,6 +17,7 @@ pub(in crate::overlay) struct ExpandableGesture {
     pub(in crate::overlay) origin: Option<Pixels>,
     pub(in crate::overlay) capture: Option<DragCapture>,
     pub(in crate::overlay) offset: Pixels,
+    pub(in crate::overlay) dragged: bool,
 }
 
 #[derive(Clone)]
@@ -116,7 +117,7 @@ impl BottomHandle {
             self.decoration
                 .unwrap_or_else(|| drag_handle_mark(self.tint).into_any_element())
         } else {
-            crate::Text::new("Change sheet height")
+            crate::Text::new(self.label.clone())
                 .id("sheet-height-label")
                 .into_any_element()
         };
@@ -137,13 +138,14 @@ impl BottomHandle {
         let accessibility = driver.clone();
         let activate = driver.clone();
         grip.role(Role::Button)
+            .accessibility_id(format!("{}-resize", self.id))
             .aria_label(self.label)
             .track_focus(&focus)
             .tab_stop(true)
             .on_click(move |_, window, cx| {
                 activate.navigate(None, window, cx);
             })
-            .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
+            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                 accessibility.navigate(None, window, cx);
             })
             .on_key_down(move |event, window, cx| {
@@ -226,20 +228,34 @@ impl BottomHandle {
         let release = gesture.clone();
         let outside = gesture.clone();
         let moving = gesture.clone();
+        let click_gesture = gesture.clone();
         let cancel = gesture;
         let drag_focus = focus.clone();
         let release_change = change.clone();
+        let click_change = change.clone();
+        let key_change = change.clone();
+        let a11y_click = change.clone();
+        let a11y_expand = change.clone();
         let settle = move |gesture: &RefCell<ExpandableGesture>,
                            y: Pixels,
                            change: &Change,
                            window: &mut Window,
                            cx: &mut App| {
-            let active = std::mem::take(&mut *gesture.borrow_mut());
+            let (origin, capture) = {
+                let mut state = gesture.borrow_mut();
+                let origin = state.origin.take();
+                let capture = state.capture.take();
+                state.offset = px(0.);
+                if capture.is_some() {
+                    state.dragged = true;
+                }
+                (origin, capture)
+            };
             window.refresh();
-            if active.capture.is_none() || !f32::from(y).is_finite() {
+            if capture.is_none() || !f32::from(y).is_finite() {
                 return;
             }
-            if let Some(origin) = active.origin {
+            if let Some(origin) = origin {
                 let distance = y - origin;
                 if distance.abs() >= px(32.) && expanded == (distance > px(0.)) {
                     change(!expanded, window, cx);
@@ -250,7 +266,9 @@ impl BottomHandle {
             .id("drag-handle")
             .test_support()
             .role(Role::Button)
+            .accessibility_id(format!("{id}-drag-handle"))
             .aria_label(label)
+            .aria_expanded(expanded)
             .track_focus(&focus)
             .tab_stop(false)
             .w_full()
@@ -261,17 +279,53 @@ impl BottomHandle {
             .justify_center()
             .cursor_ns_resize()
             .child(drag_handle_mark(tint))
+            .on_click(move |_, window, cx| {
+                let dragged = std::mem::take(&mut click_gesture.borrow_mut().dragged);
+                if !dragged && !cx.has_active_drag() {
+                    cx.stop_propagation();
+                    click_change(!expanded, window, cx);
+                }
+            })
+            .on_key_down(move |event, window, cx| {
+                if !event.is_held
+                    && !event.keystroke.modifiers.modified()
+                    && matches!(event.keystroke.key.as_str(), "enter" | "space")
+                {
+                    cx.stop_propagation();
+                    key_change(!expanded, window, cx);
+                }
+            })
+            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                a11y_click(!expanded, window, cx);
+            })
+            .on_a11y_action(
+                if expanded {
+                    AccessibleAction::Collapse
+                } else {
+                    AccessibleAction::Expand
+                },
+                move |_, window, cx| {
+                    a11y_expand(!expanded, window, cx);
+                },
+            )
             .on_mouse_down(MouseButton::Left, move |event, _, _| {
+                let mut state = down.borrow_mut();
+                state.dragged = false;
                 if f32::from(event.position.y).is_finite() {
-                    down.borrow_mut().origin = Some(event.position.y);
+                    state.origin = Some(event.position.y);
                 }
             })
             .on_drag(DragPayload, move |_, _, window, cx| {
                 drag_focus.focus(window, cx);
                 let weak = Rc::downgrade(&start);
-                start.borrow_mut().capture = Some(DragCapture::watch(window, cx, move |_, _| {
+                let mut state = start.borrow_mut();
+                state.dragged = true;
+                state.capture = Some(DragCapture::watch(window, cx, move |_, _| {
                     if let Some(state) = weak.upgrade() {
-                        *state.borrow_mut() = ExpandableGesture::default();
+                        let mut state = state.borrow_mut();
+                        state.origin = None;
+                        state.capture = None;
+                        state.offset = px(0.);
                     }
                 }));
                 cx.stop_propagation();
@@ -301,12 +355,18 @@ impl BottomHandle {
                 settle(&outside, event.position.y, &change, window, cx);
             })
             .capture_key_down(move |event, window, cx| {
-                if event.keystroke.key == "escape"
-                    && let Some(capture) = std::mem::take(&mut *cancel.borrow_mut()).capture
-                {
-                    capture.cancel(window, cx);
-                    window.refresh();
-                    cx.stop_propagation();
+                if event.keystroke.key == "escape" {
+                    let capture = {
+                        let mut state = cancel.borrow_mut();
+                        state.origin = None;
+                        state.offset = px(0.);
+                        state.capture.take()
+                    };
+                    if let Some(capture) = capture {
+                        capture.cancel(window, cx);
+                        window.refresh();
+                        cx.stop_propagation();
+                    }
                 }
             })
             .into_any_element()

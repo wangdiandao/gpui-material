@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Bounds, ElementId, Entity, FocusHandle, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, Role, Size, StatefulInteractiveElement, Styled,
-    WeakFocusHandle, Window, div, prelude::FluentBuilder, px, size,
+    ParentElement, Pixels, RenderOnce, Role, SharedString, Size, StatefulInteractiveElement,
+    Styled, WeakFocusHandle, Window, div, prelude::FluentBuilder, px, size,
 };
 use gpui_base::{FocusTrapElement, TestSupportExt};
 use gpui_material_foundation::current_material_theme;
@@ -284,6 +284,42 @@ impl RenderOnce for AdaptivePaneLayout {
     }
 }
 
+fn build_pane_container(
+    pane_id: ElementId,
+    accessible_label: Option<SharedString>,
+    focus: &FocusHandle,
+    bounds: Bounds<Pixels>,
+    elevated: bool,
+    hidden_from_a11y: bool,
+    body: AnyElement,
+) -> gpui::Stateful<gpui::Div> {
+    let pane_a11y_id = pane_id.to_string();
+    div()
+        .id(pane_id)
+        .role(Role::Group)
+        .accessibility_id(pane_a11y_id)
+        .when_some(
+            accessible_label.filter(|label| !label.trim().is_empty()),
+            |node, label| node.aria_label(label),
+        )
+        .track_focus(focus)
+        .absolute()
+        .left(bounds.left())
+        .top(bounds.top())
+        .w(bounds.size.width)
+        .h(bounds.size.height)
+        .min_w_0()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .when(elevated, |node| node.occlude())
+        .when(hidden_from_a11y, |node| {
+            node.a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
+        })
+        .child(body)
+}
+
 fn render_pane(
     pane: AdaptivePane,
     bounds: Bounds<Pixels>,
@@ -304,27 +340,17 @@ fn render_pane(
     } else {
         body.into_any_element()
     };
-    div()
-        .id(pane.id)
-        .role(Role::Group)
-        .test_support()
-        .track_focus(focus)
-        .absolute()
-        .left(bounds.left())
-        .top(bounds.top())
-        .w(bounds.size.width)
-        .h(bounds.size.height)
-        .min_w_0()
-        .min_h_0()
-        .flex()
-        .flex_col()
-        .overflow_hidden()
-        .when(elevated, |node| node.occlude())
-        .when(hidden_from_a11y, |node| {
-            node.a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
-        })
-        .child(body)
-        .into_any_element()
+    build_pane_container(
+        pane.id,
+        pane.accessible_label,
+        focus,
+        bounds,
+        elevated,
+        hidden_from_a11y,
+        body,
+    )
+    .test_support()
+    .into_any_element()
 }
 
 fn render_separator(
@@ -410,4 +436,50 @@ fn render_separator(
                     }
                 }),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Element as _, Point, TestAppContext, accesskit};
+
+    use super::*;
+
+    #[gpui::test]
+    fn adaptive_pane_container_exposes_distinct_accessibility_ids_and_guards_blank_labels(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|cx| {
+            let focus = cx.focus_handle();
+            let bounds = Bounds::new(Point::default(), size(px(300.), px(400.)));
+
+            let named = build_pane_container(
+                "primary-pane".into(),
+                Some("Inbox list".into()),
+                &focus,
+                bounds,
+                false,
+                false,
+                div().into_any_element(),
+            );
+            let mut named_node = accesskit::Node::new(Role::Group);
+            named.write_a11y_info(&mut named_node);
+            assert_eq!(named_node.author_id(), Some("primary-pane"));
+            assert_eq!(named_node.label(), Some("Inbox list"));
+
+            let blank = build_pane_container(
+                "detail-pane".into(),
+                Some("   \t ".into()),
+                &focus,
+                bounds,
+                false,
+                false,
+                div().into_any_element(),
+            );
+            let mut blank_node = accesskit::Node::new(Role::Group);
+            blank.write_a11y_info(&mut blank_node);
+            assert_eq!(blank_node.author_id(), Some("detail-pane"));
+            assert_eq!(blank_node.label(), None);
+            assert_ne!(named_node.author_id(), blank_node.author_id());
+        });
+    }
 }

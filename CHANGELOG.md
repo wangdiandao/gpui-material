@@ -4,16 +4,21 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-13
+
+Changes since [v0.5.3](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.3).
+
+### Breaking API and migration
+
+- **Breaking (`gpui-material`)**: Replace wildcard `pub use gpui_material_components::*` in `gpui-material` with explicit feature-gated re-exports excluding internal `button_composition` and `init_components`, and synchronize implied component feature flags across all `gpui-material` feature slices (including `search`, `toolbars`, `date-time`, and `full`).
+  - Migration: call `gpui_material::init(theme, cx)` once at startup instead of `MaterialRoot::init` + `gpui_material::init_components`.
+
 ### Theme, foundation, and design symbols
 
 - Align M3/M3E typography tracking tokens and light `On*Container` baseline roles (Tone 30) in `gpui-material-theme`, default `ThemePreset::Expressive` to `SpecVersion::Spec2025`, add `ContrastLevel` (`Standard`, `Medium`, `High`) with `ColorScheme::baseline_with_contrast`, widen `Typography::with_text_scale` clamping to `0.5–2.0`, export semantic opacity constants (`DISABLED_CONTENT_OPACITY`, `DISABLED_CONTAINER_OPACITY`, `DISABLED_FILLED_CONTAINER_OPACITY`, `SELECTION_HIGHLIGHT_OPACITY`) and Material easing constants, and extend `MaterialStrings` with `command_palette`, time-picker defaults (`am`, `pm`, `hour`, `minute`, `time_separator`, `invalid_time`), and table sort-state descriptions (`sort_ascending`, `sort_descending`).
 - Promote shared overlay (`ZLayer`, `overlay_presence`), interaction (`feedback_overlay`, `keyed_focus`, `is_activation_key`, `is_dismiss_key`), shape/color (`apply_corner_shape`, `apply_scaled_corner_shape`, `mix_color`, `hsla_to_argb`, dimension sanitizers), and `ThemeScope` (`current_material_theme_rc`, `Surface` callback binding) primitives in `gpui-material-foundation`, animate `Surface` hover/focus state-layer opacity, and use `DISABLED_CONTENT_OPACITY` in projected scrollbar themes.
 - Add OS high-contrast detection and preference sync in `gpui-material-foundation` (re-exported at `gpui_material` root): `ContrastPreference::{System, Standard, Medium, High}`, `system_contrast()` (querying `SPI_GETHIGHCONTRAST` on Windows with `ContrastLevel::Standard` fallback elsewhere), `contrast_preference`, `current_contrast`, `set_contrast_preference`, and `sync_system_contrast`.
 - Switch `SymbolFont`'s SVG cache in `gpui-material-design-symbols` from FIFO to LRU and release the cache mutex while parsing TrueType glyph outlines.
-
-### Facade
-
-- Replace wildcard `pub use gpui_material_components::*` in `gpui-material` with explicit feature-gated re-exports excluding internal `button_composition` and `init_components`, and synchronize implied component feature flags across all `gpui-material` feature slices (including `search`, `toolbars`, `date-time`, and `full`).
 
 ### Foundation, components, and extras
 
@@ -45,7 +50,13 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ### Gallery
 
-- Replace per-frame `MaterialTheme::clone()` in Gallery navigation chrome with `ThemeScope::density(Density::Compact)`, add an RAII `TraceGuard` and atomic re-entrancy guard in `frame_profile::capture`, expand catalog search to match descriptions and component keywords/aliases, showcase `MaterialShapeView`, `AppBarColumn`, `FabColor::Surface`, upgraded `DataTable`, `ColorPicker` 2D HSV canvas, and a Gallery High Contrast chrome toggle, and export `set_reduce_motion(bool)` and `set_contrast(bool)` (wired to `(prefers-contrast: more)` in `website/src/pages/demo.astro`) from `gpui-material-gallery-web`.
+- Replace per-frame `MaterialTheme::clone()` in Gallery navigation chrome with `ThemeScope::density(Density::Compact)`, add an RAII `TraceGuard` and atomic re-entrancy guard in `frame_profile::capture`, expand catalog search to match descriptions and component keywords/aliases, showcase `MaterialShapeView`, `AppBarColumn`, `FabColor::Surface`, `Popover`, `MenuBar`, `SplitPane`, `Combobox`, upgraded `DataTable`, `ColorPicker` 2D HSV canvas, and a Gallery High Contrast chrome toggle, and export `set_reduce_motion(bool)` and `set_contrast(bool)` from `gpui-material-gallery-web`.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.5.3...v0.6.0`](https://github.com/wangdiandao/gpui-material/compare/v0.5.3...v0.6.0)
 
 ## 0.5.3 - 2026-12-11
 

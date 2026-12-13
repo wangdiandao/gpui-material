@@ -38,7 +38,7 @@ Import controls and window setup from `gpui_material`, and use `gpui` and `gpui_
 ### Core integration contracts
 
 - Verify constructors, callbacks, and feature gates against the [public facade](../../crates/material/src/lib.rs) before writing usage examples.
-- Match the pinned `gpui-pre`, `gpui-pre-platform`, and (if imported directly) `gpui-base` versions exactly. Initialize `MaterialRoot::init` and `gpui_material::init_components` before opening the first window through `MaterialRoot::open_window`.
+- Match the pinned `gpui-pre`, `gpui-pre-platform`, and (if imported directly) `gpui-base` versions exactly. Call `gpui_material::init` before opening the first window through `MaterialRoot::open_window`.
 - Keep controlled values in the application. Create retained component entities (`Entity<*State>`) once in their owner, pass them by reference when rendering, and use semantic stable IDs for repeated controls and items.
 - Optimize rendering and layout dependencies in `[profile.dev.package]` and always measure frame rate or smoothness in `--release` builds. See [Development practices](references/practices.md#rendering-performance-and-frame-pacing).
 
@@ -68,8 +68,7 @@ fn main() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx| {
-            MaterialRoot::init(MaterialTheme::default(), cx);
-            gpui_material::init_components(cx);
+            gpui_material::init(MaterialTheme::default(), cx);
             MaterialRoot::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Demo))
                 .detach_and_log_err(cx);
         });

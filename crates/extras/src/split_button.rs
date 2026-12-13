@@ -9,12 +9,23 @@ use gpui_base::TestSupportExt as _;
 use gpui_material_components::{
     ButtonVariant, ControlSize, Icon, IconName, Menu, MenuColor, MenuItem, MenuSurfaceStyle,
     SemanticTone,
-    button_composition::{ButtonPart, Segment, label_width, split_trailing_size},
+    button_composition::{ButtonPart, Segment, group_label_width, split_trailing_size},
 };
 use gpui_material_foundation::{InteractionSource, animate, current_material_theme};
-use gpui_material_theme::{Direction, MotionKind, MotionSpeed};
+use gpui_material_theme::{Direction, LogicalEdges, MotionKind, MotionSpeed};
 
 use crate::ButtonSegmentStyle;
+
+fn split_leading_padding(size: ControlSize) -> LogicalEdges {
+    let (start, end) = match size {
+        ControlSize::ExtraSmall => (12., 10.),
+        ControlSize::Small => (16., 12.),
+        ControlSize::Medium => (24., 24.),
+        ControlSize::Large => (48., 48.),
+        ControlSize::ExtraLarge => (64., 64.),
+    };
+    LogicalEdges::new(0., end, 0., start)
+}
 
 type Command = Rc<dyn Fn(&mut Window, &mut App)>;
 type Change = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -349,10 +360,20 @@ impl RenderOnce for SplitButton {
                 .clone()
         });
         let primary_id = ElementId::from((self.id.clone(), "primary"));
+        let mut leading_style = self.leading_style;
         let primary = if matches!(self.leading_content, Leading::Label)
-            && self.leading_style.style.padding.is_none()
+            && leading_style.style.padding.is_none()
         {
-            let width = label_width(self.size, self.leading_name.clone(), window, cx);
+            let padding = split_leading_padding(self.size);
+            let width = group_label_width(
+                self.size,
+                self.leading_name.clone(),
+                Some(padding),
+                false,
+                window,
+                cx,
+            );
+            leading_style.style.padding = Some(padding);
             ButtonPart::new(primary_id, self.leading_name, width)
         } else {
             ButtonPart::intrinsic(primary_id, self.leading_name)
@@ -364,8 +385,7 @@ impl RenderOnce for SplitButton {
             Leading::Content(content) => primary.content(content),
         };
         let custom_height = self.height;
-        let primary = self
-            .leading_style
+        let primary = leading_style
             .apply(primary)
             .size(self.size)
             .when_some(custom_height, ButtonPart::height)

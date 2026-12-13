@@ -2,12 +2,16 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ContentMask, Element, ElementId, Entity,
-    GlobalElementId, Hsla, InspectorElementId, InteractiveElement, IntoElement, LayoutId,
-    ObjectFit, ParentElement, Pixels, StatefulInteractiveElement, Style, Styled, StyledImage,
-    Window, div, img, point, prelude::FluentBuilder, px, relative, size,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, ObjectFit, ParentElement,
+    Pixels, StatefulInteractiveElement, Style, Styled, StyledImage, Window, img, point,
+    prelude::FluentBuilder, px, relative, size,
 };
 use gpui_base::Button;
-use gpui_material_theme::{CornerRole, Direction};
+use gpui_material_foundation::{
+    FocusRingPlacement, ThemeScope,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+};
+use gpui_material_theme::{CornerRole, CornerShape, Direction};
 
 use super::{
     Activate, CarouselItem, CarouselState, CarouselVariant, Content,
@@ -139,16 +143,18 @@ impl Element for Viewport {
                         point(px(geometry.start), inset),
                     )
                 };
-                let radius = if vertical {
-                    0.
+                let corner_shape = if vertical {
+                    CornerShape::Radii([0.; 4])
                 } else {
-                    CornerRole::ExtraLarge.shape().radii(
-                        f32::from(size.width),
-                        f32::from(size.height),
-                        self.direction,
-                    )[0]
+                    CornerRole::ExtraLarge.shape()
                 };
+                let radius = corner_shape.radii(
+                    f32::from(size.width),
+                    f32::from(size.height),
+                    self.direction,
+                )[0];
                 let id = item.id;
+                let item_id = ElementId::from((self.id.clone(), id.clone()));
                 let activate_id = id.clone();
                 let accessible_id = id.clone();
                 let activate = self.activate.clone();
@@ -165,8 +171,48 @@ impl Element for Viewport {
                         .rounded(px(radius))
                         .into_any_element(),
                 };
-                let focused = self.focused == Some(index) && window.last_input_was_keyboard();
-                let mut child = Button::new((self.id.clone(), id))
+                let feedback = ripple_state(&item_id, !item.disabled, window, cx);
+                let interaction =
+                    feedback
+                        .borrow()
+                        .interaction(!item.disabled, &self.focus[index].focus, window);
+                let on_click_action = (!item.disabled).then(|| {
+                    ThemeScope::bind_action(
+                        move |window, cx| {
+                            if user_scroll_enabled {
+                                state.update(cx, |state, cx| {
+                                    state.animate_scroll_to_item(index, cx)
+                                });
+                            }
+                            window.refresh();
+                            if let Some(activate) = &activate {
+                                activate(&activate_id, window, cx);
+                            }
+                        },
+                        window,
+                        cx,
+                    )
+                });
+                let on_a11y_action = (!item.disabled).then(|| {
+                    ThemeScope::bind_action(
+                        move |window, cx| {
+                            if user_scroll_enabled {
+                                accessible_state.update(cx, |state, cx| {
+                                    state.animate_scroll_to_item(index, cx)
+                                });
+                            }
+                            accessible_focus.focus(window, cx);
+                            window.refresh();
+                            if let Some(activate) = &activate_accessible {
+                                activate(&accessible_id, window, cx);
+                            }
+                        },
+                        window,
+                        cx,
+                    )
+                });
+                let click_feedback = feedback.clone();
+                let button = Button::new(item_id)
                     .accessibility_label(item.label)
                     .aria_position_in_set(index + 1)
                     .aria_size_of_set(count)
@@ -179,52 +225,43 @@ impl Element for Viewport {
                     .rounded(px(radius))
                     .overflow_hidden()
                     .relative()
-                    .group("carousel-item")
-                    .when(!item.disabled, |button| {
-                        button
-                            .on_click(move |_, window, cx| {
-                                if user_scroll_enabled {
-                                    state.update(cx, |state, cx| {
-                                        state.animate_scroll_to_item(index, cx)
-                                    });
-                                }
-                                window.refresh();
-                                if let Some(activate) = &activate {
-                                    activate(&activate_id, window, cx);
-                                }
-                            })
-                            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                                if user_scroll_enabled {
-                                    accessible_state.update(cx, |state, cx| {
-                                        state.animate_scroll_to_item(index, cx)
-                                    });
-                                }
-                                accessible_focus.focus(window, cx);
-                                window.refresh();
-                                if let Some(activate) = &activate_accessible {
-                                    activate(&accessible_id, window, cx);
-                                }
-                            })
+                    .when_some(on_click_action, |button, on_click| {
+                        button.on_click(move |event, window, cx| {
+                            if click_feedback.borrow().blocks_activation(event) {
+                                return;
+                            }
+                            activate_feedback(event, &click_feedback, window, cx);
+                            on_click(window, cx);
+                        })
+                    })
+                    .when_some(on_a11y_action, |button, on_a11y| {
+                        button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                            on_a11y(window, cx);
+                        })
                     })
                     .child(content)
                     .child(
-                        div()
-                            .id("state-layer")
-                            .absolute()
-                            .inset_0()
-                            .rounded(px(radius))
-                            .when(!item.disabled, |state| {
-                                state
-                                    .group_hover("carousel-item", |style| {
-                                        style.bg(self.hover.opacity(0.08))
-                                    })
-                                    .group_active("carousel-item", |style| {
-                                        style.bg(self.hover.opacity(0.1))
-                                    })
-                                    .when(focused, |state| state.border_2().border_color(self.ring))
-                            }),
+                        feedback_overlay(
+                            feedback.clone(),
+                            corner_shape,
+                            self.direction,
+                            interaction,
+                            self.hover,
+                            self.ring,
+                        )
+                        .focus_ring_placement(FocusRingPlacement::Inset),
+                    );
+                let mut child = if item.disabled {
+                    button.into_any_element()
+                } else {
+                    feedback_target(
+                        button,
+                        feedback,
+                        true,
+                        Some(self.focus[index].focus.clone()),
                     )
-                    .into_any_element();
+                    .into_any_element()
+                };
                 child.prepaint_as_root(bounds.origin + offset, size.map(Into::into), window, cx);
                 children.push(child);
             }

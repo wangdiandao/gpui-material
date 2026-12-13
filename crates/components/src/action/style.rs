@@ -1,10 +1,13 @@
 use gpui::{App, Bounds, ElementId, Hsla, Pixels, Window};
-use gpui_material_foundation::{InteractionState, animate, color, current_material_theme};
+use gpui_material_foundation::{
+    InteractionState, animate, color, current_material_theme, sanitize_non_negative_px,
+};
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, Direction, Elevation, MotionKind, MotionSpec, MotionSpeed,
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, Elevation, MotionKind,
+    MotionSpec, MotionSpeed,
 };
 
-use crate::control_style::{ButtonStyle, ControlShapes, finite_length};
+use crate::control_style::{ButtonStyle, ControlShapes};
 
 #[derive(Clone, Copy)]
 pub(crate) struct ActionStyle {
@@ -37,11 +40,19 @@ impl ActionStyle {
     pub(crate) fn foreground(self, disabled: bool, window: &Window, cx: &App) -> Hsla {
         let colors = &current_material_theme(window, cx).colors;
         if disabled {
-            color(colors.color(self.disabled.foreground)).opacity(0.38)
+            color(colors.color(self.disabled.foreground)).opacity(DISABLED_CONTENT_OPACITY)
         } else {
             color(colors.color(self.foreground))
         }
     }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) enum ActionAlign {
+    #[default]
+    Center,
+    Start,
+    End,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -56,6 +67,7 @@ pub(crate) struct ActionLayout {
     pub(crate) appearance: ButtonStyle,
     pub(crate) presentation_selected: Option<bool>,
     pub(crate) dragged: bool,
+    pub(crate) content_align: ActionAlign,
 }
 
 #[derive(Clone, Copy)]
@@ -194,7 +206,7 @@ pub(super) fn animate_visuals(
     let outline_width = animate(
         (id.clone(), "outline-width"),
         layout.appearance.border.map_or(style.outline, |border| {
-            f32::from(finite_length(border.width))
+            f32::from(sanitize_non_negative_px(border.width))
         }),
         effects,
         window,

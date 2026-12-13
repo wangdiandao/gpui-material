@@ -9,7 +9,10 @@ use gpui_base::motion::Easing;
 use gpui_material_theme::{CubicBezier, MotionSpec, Spring};
 use web_time::Instant;
 
-pub use overlay::{OverlayMotion, ScaledOverlay, sanitize_overlay_scale};
+pub use overlay::{
+    OverlayMotion, PresencePhase, SampledPresence, ScaledOverlay, overlay_presence,
+    sanitize_overlay_scale,
+};
 
 const SPRING_EPSILON: f32 = 0.001;
 const TARGET_EPSILON: f32 = 1e-5;

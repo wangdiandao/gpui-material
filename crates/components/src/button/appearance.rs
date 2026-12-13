@@ -1,4 +1,7 @@
-use gpui_material_theme::{ColorRole, CornerRole, Elevation, MotionKind, MotionSpeed};
+use gpui_material_theme::{
+    ColorRole, CornerRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Elevation,
+    MotionKind, MotionSpeed,
+};
 
 use crate::action::{ActionStyle, DisabledStyle};
 
@@ -166,7 +169,7 @@ pub(super) fn button_appearance(
             background: match (variant, selected) {
                 (ButtonVariant::Outlined, Some(_)) => Some((OutlineVariant, 0.10)),
                 (ButtonVariant::Outlined | ButtonVariant::Text, _) => None,
-                (ButtonVariant::FilledTonal, None) => Some((OnSurface, 0.12)),
+                (ButtonVariant::FilledTonal, None) => Some((OnSurface, DISABLED_CONTAINER_OPACITY)),
                 _ => Some((OnSurface, 0.10)),
             },
             outline: (OutlineVariant, 0.10),
@@ -196,6 +199,29 @@ pub(super) fn icon_appearance(
             ColorRole::OnSurfaceVariant
         };
     }
+    if variant == IconButtonVariant::FilledTonal
+        && let Some(is_selected) = selected
+    {
+        let (bg, fg) = if let Some((role, _, container, on_container)) = tone.roles() {
+            if is_selected {
+                (Some(container), on_container)
+            } else {
+                (Some(ColorRole::SurfaceContainerHighest), role)
+            }
+        } else if is_selected {
+            (
+                Some(ColorRole::SecondaryContainer),
+                ColorRole::OnSecondaryContainer,
+            )
+        } else {
+            (
+                Some(ColorRole::SurfaceContainerHighest),
+                ColorRole::OnSurfaceVariant,
+            )
+        };
+        appearance.background = bg;
+        appearance.foreground = fg;
+    }
     appearance.disabled = DisabledStyle {
         foreground: ColorRole::OnSurface,
         // Compose icon toggle disabled colors do not depend on selection.
@@ -205,7 +231,7 @@ pub(super) fn icon_appearance(
             }
             IconButtonVariant::Standard | IconButtonVariant::Outlined => None,
         },
-        outline: (ColorRole::OutlineVariant, 0.38),
+        outline: (ColorRole::OutlineVariant, DISABLED_CONTENT_OPACITY),
     };
     appearance.hover_elevation = Elevation::Level0;
     appearance
@@ -397,5 +423,30 @@ mod tests {
             assert_eq!(icon_outlined.outline_role, role);
             assert_eq!(icon_outlined.disabled.outline, (OutlineVariant, 0.38));
         }
+    }
+
+    #[test]
+    fn filled_tonal_icon_toggle_uses_distinct_unselected_and_selected_roles() {
+        use ColorRole::*;
+        let unselected = icon_appearance(
+            IconButtonVariant::FilledTonal,
+            Some(false),
+            SemanticTone::Default,
+        );
+        assert_eq!(unselected.background, Some(SurfaceContainerHighest));
+        assert_eq!(unselected.foreground, OnSurfaceVariant);
+
+        let selected = icon_appearance(
+            IconButtonVariant::FilledTonal,
+            Some(true),
+            SemanticTone::Default,
+        );
+        assert_eq!(selected.background, Some(SecondaryContainer));
+        assert_eq!(selected.foreground, OnSecondaryContainer);
+
+        let non_toggle =
+            icon_appearance(IconButtonVariant::FilledTonal, None, SemanticTone::Default);
+        assert_eq!(non_toggle.background, Some(SecondaryContainer));
+        assert_eq!(non_toggle.foreground, OnSecondaryContainer);
     }
 }

@@ -10,10 +10,13 @@ use gpui::{
 };
 use gpui_base::{Popup, TestSupportExt};
 use gpui_material_foundation::{
-    OverlayMotion, animate, color, current_material_strings, current_material_theme,
-    suppress_ancestor_tooltips,
+    FocusRingPlacement, OverlayMotion, ThemeScope, ZLayer, animate, color,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_strings, current_material_theme_rc, suppress_ancestor_tooltips,
 };
-use gpui_material_theme::{ColorRole, MotionKind, MotionSpeed};
+use gpui_material_theme::{
+    ColorRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, MotionKind, MotionSpeed,
+};
 
 use super::{
     super::{TextField, TextFieldVariant},
@@ -34,36 +37,69 @@ fn build_secondary_trigger(
     editable: bool,
     primary: Opening,
     arrow: f32,
-    ink: Hsla,
+    arrow_ink: Hsla,
+    ring: Hsla,
+    direction: Direction,
     interaction: Interaction,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
     let (secondary_label, secondary_content) = secondary.map_or_else(
-        || (default_label, dropdown_arrow(arrow, ink).into_any_element()),
+        || {
+            (
+                default_label,
+                dropdown_arrow(arrow, arrow_ink).into_any_element(),
+            )
+        },
         |(label, content)| (label, content(open)),
     );
     if secondary_enabled {
-        let pointer = interaction.clone();
-        let a11y = interaction.clone();
-        let expansion = interaction;
+        let trigger_id: ElementId = (id.clone(), "toggle-options").into();
+        let feedback = ripple_state(&trigger_id, true, window, cx);
+        let feedback_interaction = feedback.borrow().interaction(true, secondary_focus, window);
+        let click_feedback = feedback.clone();
+        let pointer = ThemeScope::bind_action(
+            {
+                let interaction = interaction.clone();
+                move |window, cx| interaction.request(None, primary, window, cx)
+            },
+            window,
+            cx,
+        );
         let accessible_opening = if editable {
             Opening::PopupFromSecondary
         } else {
             primary
         };
-        gpui_base::Button::new((id.clone(), "toggle-options"))
+        let a11y = ThemeScope::bind_action(
+            {
+                let interaction = interaction.clone();
+                move |window, cx| interaction.request(None, accessible_opening, window, cx)
+            },
+            window,
+            cx,
+        );
+        let expansion = ThemeScope::bind_action(
+            move |window, cx| interaction.request(Some(!open), accessible_opening, window, cx),
+            window,
+            cx,
+        );
+        let button = gpui_base::Button::new(trigger_id)
             .track_focus(secondary_focus)
             .accessibility_label(secondary_label)
             .aria_expanded(open)
-            .min_w(px(36.))
-            .min_h(px(36.))
+            .relative()
+            .min_w(px(48.))
+            .min_h(px(48.))
+            .rounded_full()
             .cursor_pointer()
-            .focus_visible(move |style| style.border_1().border_color(ink))
-            .on_click(move |_, window, cx| {
+            .on_click(move |event, window, cx| {
                 cx.stop_propagation();
-                pointer.request(None, primary, window, cx);
+                activate_feedback(event, &click_feedback, window, cx);
+                pointer(window, cx);
             })
             .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                a11y.request(None, accessible_opening, window, cx);
+                a11y(window, cx);
             })
             .on_a11y_action(
                 if open {
@@ -72,22 +108,33 @@ fn build_secondary_trigger(
                     AccessibleAction::Expand
                 },
                 move |_, window, cx| {
-                    expansion.request(Some(!open), accessible_opening, window, cx);
+                    expansion(window, cx);
                 },
             )
-            .child(secondary_content)
-            .into_any_element()
+            .child(
+                feedback_overlay(
+                    feedback.clone(),
+                    CornerShape::Full,
+                    direction,
+                    feedback_interaction,
+                    arrow_ink,
+                    ring,
+                )
+                .focus_ring_placement(FocusRingPlacement::Inset),
+            )
+            .child(secondary_content);
+        feedback_target(button, feedback, true, Some(secondary_focus.clone())).into_any_element()
     } else {
         div()
             .id((id.clone(), "toggle-options-disabled"))
             .role(Role::Group)
             .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
-            .min_w(px(36.))
-            .min_h(px(36.))
+            .min_w(px(48.))
+            .min_h(px(48.))
             .flex()
             .items_center()
             .justify_center()
-            .opacity(0.38)
+            .opacity(DISABLED_CONTENT_OPACITY)
             .child(secondary_content)
             .into_any_element()
     }
@@ -187,8 +234,11 @@ impl RenderOnce for ExposedDropdown {
             visible.1.clone_from(&active);
             visible.2.clone_from(&selected_option);
         }
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
+        let direction = theme.layout.direction;
         let ink = color(theme.colors.color(ColorRole::OnSurface));
+        let muted_ink = color(theme.colors.color(ColorRole::OnSurfaceVariant));
+        let ring = color(theme.colors.color(ColorRole::Secondary));
         let selected_bg = color(theme.colors.color(ColorRole::SecondaryContainer));
         let selected_ink = color(theme.colors.color(ColorRole::OnSecondaryContainer));
         let arrow = animate(
@@ -202,10 +252,22 @@ impl RenderOnce for ExposedDropdown {
         )
         .clamp(0., 1.);
         let parent = window.current_view();
+        let on_select = self.on_select.map(|callback| {
+            let bound = ThemeScope::bind_arg(
+                move |option: DropdownOption, window, cx| callback(&option, window, cx),
+                window,
+                cx,
+            );
+            Rc::new(
+                move |option: &DropdownOption, window: &mut Window, cx: &mut App| {
+                    bound(option.clone(), window, cx);
+                },
+            ) as super::Select
+        });
         let interaction = Interaction {
             state: self.state.clone(),
             _visibility: visibility,
-            select: self.on_select.clone(),
+            select: on_select.clone(),
             primary,
             primary_enabled,
             editable,
@@ -215,11 +277,25 @@ impl RenderOnce for ExposedDropdown {
         let popup_keys = interaction.clone();
         let outside = interaction.clone();
         let keys = interaction.clone();
-        let primary_click = interaction.clone();
+        let primary_click = ThemeScope::bind_action(
+            {
+                let interaction = interaction.clone();
+                move |window, cx| interaction.request(None, primary, window, cx)
+            },
+            window,
+            cx,
+        );
         let request: Option<OpenChange> = primary_enabled.then(|| {
-            let interaction = interaction.clone();
+            let bound = ThemeScope::bind_arg(
+                {
+                    let interaction = interaction.clone();
+                    move |open, window, cx| interaction.request(Some(open), primary, window, cx)
+                },
+                window,
+                cx,
+            );
             Rc::new(move |open, window: &mut Window, cx: &mut App| {
-                interaction.request(Some(open), primary, window, cx);
+                bound(open, window, cx);
             }) as OpenChange
         });
         let (default_secondary_label, options_suffix) = {
@@ -243,8 +319,12 @@ impl RenderOnce for ExposedDropdown {
             editable,
             primary,
             arrow,
-            ink,
+            muted_ink,
+            ring,
+            direction,
             interaction,
+            window,
+            cx,
         );
         let options_label = format!("{} {options_suffix}", self.label);
         let field = TextField::new((self.id.clone(), "value"), self.label, &input)
@@ -279,7 +359,7 @@ impl RenderOnce for ExposedDropdown {
                 primary_enabled && (!editable || self.primary.is_some()),
                 |trigger| {
                     trigger.on_click(move |_, window, cx| {
-                        primary_click.request(None, primary, window, cx);
+                        primary_click(window, cx);
                     })
                 },
             )
@@ -345,11 +425,12 @@ impl RenderOnce for ExposedDropdown {
                     height: geometry.height,
                     appearance: self.appearance,
                     container_color: self.container_color,
-                    on_select: self.on_select,
+                    on_select,
                     option_content: self.option_content,
                     parent,
-                    theme: (*theme).clone(),
+                    theme: theme.clone(),
                     ink,
+                    muted_ink,
                     selected_bg,
                     selected_ink,
                 },
@@ -368,7 +449,7 @@ impl RenderOnce for ExposedDropdown {
                     gpui_base::Positioner::corner(Anchor::TopLeft, last_bounds.origin)
                         .child(content),
                 )
-                .with_priority(100)
+                .with_priority(ZLayer::MENU_BASE)
             });
         div().child(popup).children(exit)
     }

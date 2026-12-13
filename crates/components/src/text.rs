@@ -582,6 +582,7 @@ struct SingleLineOptions {
     family_override: Option<SharedString>,
 }
 
+#[cfg(any(feature = "actions", test))]
 pub(crate) fn shape_single_line(
     value: SharedString,
     style: TypeStyle,
@@ -668,6 +669,7 @@ pub(crate) fn single_line(
     )
 }
 
+#[cfg(feature = "actions")]
 pub(crate) fn single_line_with_shaped(
     shaped: (SharedString, ShapedText),
     style: TypeStyle,
@@ -1637,6 +1639,7 @@ mod tests {
         .unwrap();
     }
 
+    #[cfg(feature = "test-support")]
     #[gpui::test]
     fn anonymous_text_assigns_stable_unique_a11y_ids_for_single_line_and_wrapped(
         cx: &mut gpui::TestAppContext,

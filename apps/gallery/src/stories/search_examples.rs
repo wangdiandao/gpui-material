@@ -336,6 +336,10 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     .unwrap();
     frame(cx);
     frame(cx);
+    // First Tab lands on the header's clear button (present when query is non-empty);
+    // second Tab enters the virtualized results list.
+    cx.simulate_keystrokes(handle.into(), "tab");
+    frame(cx);
     cx.simulate_keystrokes(handle.into(), "tab");
     frame(cx);
     cx.update_window(handle.into(), |_, window, _| {

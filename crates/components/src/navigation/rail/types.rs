@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, Hsla, Pixels, Window};
-use gpui_material_theme::{CornerShape, LogicalEdges};
+use gpui_material_theme::{CornerShape, LogicalEdges, non_negative_f32};
 
 use crate::{DialogCloseReason, DialogProperties, SheetPlacement};
 
@@ -76,6 +76,24 @@ pub struct RailModalOptions {
     pub margins: LogicalEdges,
     /// When `true`, hides the docked rail (zero width) while collapsed if a modal state is bound.
     pub hide_on_collapse: bool,
+    /// Logical viewport insets excluded from modal presentation (such as a custom title bar).
+    pub viewport_insets: LogicalEdges,
+}
+
+impl RailModalOptions {
+    /// Restricts the modal rail's scrim, focus-trapped host, and surface placement to
+    /// the viewport region inset by `insets`.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset while preserving any other edges configured via
+    /// [`Self::viewport_insets`].
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
+        self
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]

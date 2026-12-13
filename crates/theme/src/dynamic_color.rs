@@ -12,7 +12,8 @@ use material_color_utils::{
 };
 
 use crate::{
-    Appearance, Argb, ColorPair, ColorRole, ColorScheme, MaterialTheme, generated::dynamic_colors,
+    Appearance, Argb, ColorPair, ColorRole, ColorScheme, ContrastLevel, MaterialTheme,
+    generated::dynamic_colors,
 };
 
 /// Resolved Material 3 four-role custom color group for one appearance.
@@ -88,6 +89,19 @@ pub enum SpecVersion {
 }
 
 impl ColorScheme {
+    /// Returns the baseline Material 3 color scheme adjusted for the requested [`ContrastLevel`].
+    ///
+    /// [`ContrastLevel::Standard`] returns [`ColorScheme::baseline`]. [`ContrastLevel::Medium`]
+    /// and [`ContrastLevel::High`] derive tonal-spot baseline palettes at `0.5` and `1.0` contrast.
+    pub fn baseline_with_contrast(appearance: Appearance, contrast: ContrastLevel) -> Self {
+        match contrast {
+            ContrastLevel::Standard => Self::baseline(appearance),
+            ContrastLevel::Medium | ContrastLevel::High => {
+                Self::from_seed(Argb::from_u32(BASELINE_SEED), appearance, contrast.value())
+            }
+        }
+    }
+
     /// Generates a scheme for an opaque sRGB seed. Contrast clamps to −1–1,
     /// with NaN using 0. Fidelity, Content, and Monochrome resolve with Spec2021.
     pub fn from_seed_with(
@@ -325,6 +339,8 @@ pub enum ThemePreset {
     TealCaramel,
 }
 
+const BASELINE_SEED: u32 = 0xff67_50a4;
+
 impl ThemePreset {
     /// All bundled presets in display order.
     pub const ALL: [Self; 18] = [
@@ -348,13 +364,56 @@ impl ThemePreset {
         Self::TealCaramel,
     ];
 
+    /// Resolves a medium-contrast (`0.5`) Tonal Spot scheme derived from the baseline seed.
+    pub fn medium_contrast(appearance: Appearance) -> ColorScheme {
+        ColorScheme::baseline_with_contrast(appearance, ContrastLevel::Medium)
+    }
+
     /// Resolves the preset for the requested appearance.
+    ///
+    /// [`Self::Expressive`] uses [`SpecVersion::Spec2025`]; other dynamic presets use
+    /// [`SpecVersion::Spec2021`].
     pub fn colors(self, appearance: Appearance) -> ColorScheme {
+        if self == Self::Baseline {
+            return ColorScheme::baseline(appearance);
+        }
+        let contrast = if self == Self::HighContrast {
+            ContrastLevel::High.value()
+        } else {
+            ContrastLevel::Standard.value()
+        };
+        let spec_version = match self {
+            Self::Expressive => SpecVersion::Spec2025,
+            _ => SpecVersion::Spec2021,
+        };
+        self.colors_with_spec(appearance, contrast, spec_version)
+    }
+
+    /// Resolves the preset for the requested appearance and explicit contrast scalar (`-1.0..=1.0`).
+    pub fn colors_with_contrast(self, appearance: Appearance, contrast: f64) -> ColorScheme {
+        if self == Self::Baseline && (contrast.is_nan() || contrast == 0.0) {
+            return ColorScheme::baseline(appearance);
+        }
+        let spec_version = match self {
+            Self::Expressive => SpecVersion::Spec2025,
+            _ => SpecVersion::Spec2021,
+        };
+        self.colors_with_spec(appearance, contrast, spec_version)
+    }
+
+    /// Resolves the preset for the requested appearance, contrast scalar (`-1.0..=1.0`),
+    /// and [`SpecVersion`].
+    pub fn colors_with_spec(
+        self,
+        appearance: Appearance,
+        contrast: f64,
+        spec_version: SpecVersion,
+    ) -> ColorScheme {
         use DynamicVariant as Variant;
-        const BASELINE_SEED: u32 = 0xff67_50a4;
         let (seed, variant) = match self {
-            Self::Baseline => return ColorScheme::baseline(appearance),
-            Self::TonalSpot | Self::HighContrast => (BASELINE_SEED, Variant::TonalSpot),
+            Self::Baseline | Self::TonalSpot | Self::HighContrast => {
+                (BASELINE_SEED, Variant::TonalSpot)
+            }
             Self::Vibrant => (BASELINE_SEED, Variant::Vibrant),
             Self::Expressive => (BASELINE_SEED, Variant::Expressive),
             Self::Fidelity => (BASELINE_SEED, Variant::Fidelity),
@@ -374,9 +433,9 @@ impl ThemePreset {
         ColorScheme::from_seed_with(
             Argb::from_u32(seed),
             appearance,
-            f64::from(self == Self::HighContrast),
+            contrast,
             variant,
-            SpecVersion::Spec2021,
+            spec_version,
         )
     }
 
@@ -384,6 +443,14 @@ impl ThemePreset {
     pub fn theme(self, appearance: Appearance) -> MaterialTheme {
         MaterialTheme {
             colors: self.colors(appearance),
+            ..MaterialTheme::default()
+        }
+    }
+
+    /// Builds a complete [`MaterialTheme`] using this preset's colors at the requested contrast scalar.
+    pub fn theme_with_contrast(self, appearance: Appearance, contrast: f64) -> MaterialTheme {
+        MaterialTheme {
+            colors: self.colors_with_contrast(appearance, contrast),
             ..MaterialTheme::default()
         }
     }

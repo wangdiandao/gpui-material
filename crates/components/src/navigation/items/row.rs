@@ -7,11 +7,11 @@ use gpui::{
 };
 use gpui_base::{Button, TestSupportExt};
 use gpui_material_foundation::{
-    InteractionSource, color,
+    InteractionSource, ThemeScope, color,
     control_feedback::{activate_feedback, feedback_target, ripple_state},
     current_material_theme,
 };
-use gpui_material_theme::{ColorRole, Direction};
+use gpui_material_theme::{ColorRole, DISABLED_CONTENT_OPACITY, Direction};
 
 use crate::Badge;
 
@@ -68,7 +68,11 @@ fn build_tab_decoration(
             scroll: scrollable.then(|| scroll.clone()),
             style,
             content: tabs.indicator_content.take(),
-            color: tint.opacity(if item.disabled { 0.38 } else { 1. }),
+            color: tint.opacity(if item.disabled {
+                DISABLED_CONTENT_OPACITY
+            } else {
+                1.
+            }),
             has_default_divider: !has_custom_divider,
         },
     ))
@@ -192,21 +196,34 @@ fn build_destination_element(
                 .focus_visible(move |style| style.border_color(ring))
                 .when_some(ctx.on_select.cloned(), |button, activate| {
                     let id = item.id.clone();
-                    let on_accessibility_action = activate.clone();
+                    let click_id = item.id.clone();
+                    let click_activate = ThemeScope::bind_action(
+                        {
+                            let activate = activate.clone();
+                            move |window, cx| activate(&click_id, window, cx)
+                        },
+                        window,
+                        cx,
+                    );
+                    let a11y_activate = ThemeScope::bind_action(
+                        move |window, cx| activate(&id, window, cx),
+                        window,
+                        cx,
+                    );
                     button
                         .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                            on_accessibility_action(&id, window, cx);
+                            a11y_activate(window, cx);
                         })
                         .on_click(move |event, window, cx| {
                             cx.stop_propagation();
                             activate_feedback(event, &click_feedback, window, cx);
-                            activate(&item.id, window, cx);
+                            click_activate(window, cx);
                         })
                 });
             feedback_target(button, feedback, true, Some(handle.clone()))
         })
         .opacity(if item.disabled && !styled_item {
-            0.38
+            DISABLED_CONTENT_OPACITY
         } else {
             1.
         })
@@ -262,7 +279,7 @@ impl NavigationItems {
         let tab_colors = tabs.as_ref().map(|tabs| tabs.colors).unwrap_or_default();
         let divider = tab_colors
             .divider
-            .unwrap_or_else(|| tone(ColorRole::SurfaceVariant));
+            .unwrap_or_else(|| tone(ColorRole::OutlineVariant));
         let bar_colors = presentation.bar_colors();
         let background = bar_colors
             .and_then(|colors| colors.container)
@@ -279,7 +296,7 @@ impl NavigationItems {
         let tab = presentation.is_tab();
         let scrollable = presentation.is_scrollable();
         let has_icons = self.items.iter().any(|item| {
-            item.icon.is_some()
+            (item.icon.is_some() || item.selected_icon.is_some())
                 && (!tab || item.icon_position != Some(NavigationItemIconPosition::Start))
         });
         let height = px(density.interactive_size(presentation.minimum_height(has_icons)));

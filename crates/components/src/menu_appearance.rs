@@ -2,7 +2,9 @@ use gpui::Pixels;
 #[cfg(any(feature = "inputs", feature = "feedback"))]
 use gpui::{Bounds, Div, Hsla, Point, Styled, div, point, px};
 #[cfg(any(feature = "inputs", feature = "feedback"))]
-use gpui_material_foundation::{OverlayMotion, color, elevation_shadows, resolve_edges};
+use gpui_material_foundation::{
+    OverlayMotion, apply_scaled_corner_shape, color, elevation_shadows, resolve_edges,
+};
 use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Elevation, LogicalEdges};
 #[cfg(any(feature = "inputs", feature = "feedback"))]
 use gpui_material_theme::{Direction, MaterialTheme};
@@ -213,15 +215,7 @@ impl Paint<'_> {
     }
 
     pub(crate) fn shape<E: Styled>(self, element: E, shape: CornerShape) -> E {
-        if shape == CornerShape::Full {
-            return element.rounded_full();
-        }
-        let [tl, tr, br, bl] = shape.radii(f32::MAX, f32::MAX, self.direction);
-        element
-            .rounded_tl(self.motion.px(tl))
-            .rounded_tr(self.motion.px(tr))
-            .rounded_br(self.motion.px(br))
-            .rounded_bl(self.motion.px(bl))
+        apply_scaled_corner_shape(element, shape, self.motion.safe_scale(), self.direction)
     }
 
     pub(crate) fn row_gap(self, style: MenuSurfaceStyle, group: bool) -> Pixels {

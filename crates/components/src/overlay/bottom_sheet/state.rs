@@ -1,8 +1,10 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui::{App, AppContext, Context, Entity, Pixels, Size, Subscription, Window, px};
-use gpui_material_foundation::{DragCapture, RetargetTransition};
-use gpui_material_theme::CubicBezier;
+use gpui_material_foundation::{
+    DragCapture, RetargetTransition, current_material_theme, motion_duration,
+};
+use gpui_material_theme::{CubicBezier, MotionKind, MotionSpeed};
 use web_time::Instant;
 
 use super::super::{DialogState, SheetMode};
@@ -77,7 +79,6 @@ impl BottomSheetLayout {
     }
 }
 
-const SETTLE: Duration = Duration::from_millis(240);
 const VELOCITY_AGE: Duration = Duration::from_millis(120);
 
 struct SheetDrag {
@@ -269,7 +270,7 @@ impl BottomSheetState {
                 });
             }
         }
-        self.move_to_target(animate, cx);
+        self.move_to_target(animate, window, cx);
         let changed = had_drag
             || dialog_changed
             || prev_target != self.target
@@ -284,7 +285,7 @@ impl BottomSheetState {
         true
     }
 
-    pub(super) fn move_to_target(&mut self, animate: bool, cx: &App) {
+    pub(super) fn move_to_target(&mut self, animate: bool, window: &Window, cx: &App) {
         let target = self
             .layout
             .map_or(px(0.), |layout| layout.height(self.target));
@@ -294,8 +295,13 @@ impl BottomSheetState {
             self.current = self.target;
             self.motion.snap_to(f32::from(target));
         } else {
+            let settle = motion_duration(current_material_theme(window, cx).motion.spec(
+                MotionKind::Spatial,
+                MotionSpeed::Default,
+                false,
+            ));
             self.motion
-                .animate_to(f32::from(target), SETTLE, CubicBezier::EASE_OUT, now, false);
+                .animate_to(f32::from(target), settle, CubicBezier::EASE_OUT, now, false);
             self.height = px(self.motion.value());
             if !self.motion.is_animating() {
                 self.current = self.target;
@@ -330,7 +336,7 @@ impl BottomSheetState {
                 layout.height(self.current)
             };
             self.motion.snap_to(f32::from(self.height));
-            self.move_to_target(moving, cx);
+            self.move_to_target(moving, window, cx);
             if old.is_none_or(|old| old.mode != layout.mode) {
                 let dialog = self.dialog.downgrade();
                 let want_open =
@@ -388,7 +394,7 @@ impl BottomSheetState {
     fn cancel_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.release_drag(window, cx) {
             self.target = self.current;
-            self.move_to_target(true, cx);
+            self.move_to_target(true, window, cx);
             cx.notify();
             window.refresh();
             true

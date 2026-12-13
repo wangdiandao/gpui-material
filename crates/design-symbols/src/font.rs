@@ -26,13 +26,25 @@ struct SvgCache {
 }
 
 impl SvgCache {
-    fn get(&self, key: &CacheKey) -> Option<Arc<[u8]>> {
-        self.entries.get(key).cloned()
+    fn touch(&mut self, key: &CacheKey) {
+        if self.order.back() != Some(key)
+            && let Some(pos) = self.order.iter().position(|entry| entry == key)
+        {
+            self.order.remove(pos);
+            self.order.push_back(*key);
+        }
+    }
+
+    fn get(&mut self, key: &CacheKey) -> Option<Arc<[u8]>> {
+        let data = self.entries.get(key).cloned()?;
+        self.touch(key);
+        Some(data)
     }
 
     fn insert(&mut self, key: CacheKey, data: Arc<[u8]>) {
         if let std::collections::hash_map::Entry::Occupied(mut entry) = self.entries.entry(key) {
             entry.insert(data);
+            self.touch(&key);
             return;
         }
         while self.entries.len() >= SVG_CACHE_CAPACITY {
@@ -175,12 +187,14 @@ impl SymbolFont {
     pub fn svg_data(&self, symbol: Symbol, axes: SymbolAxes) -> Result<Arc<[u8]>, SymbolError> {
         let codepoint = symbol.codepoint();
         let key = (codepoint, axes);
-        let mut cache = self
-            .cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(svg) = cache.get(&key) {
-            return Ok(svg);
+        {
+            let mut cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(svg) = cache.get(&key) {
+                return Ok(svg);
+            }
         }
 
         let mut face = Face::parse(&self.bytes, 0).map_err(|_| SymbolError::InvalidFont)?;
@@ -209,6 +223,13 @@ impl SymbolFont {
             .ok_or(SymbolError::InvalidOutline(symbol))?;
         svg.0.push_str(r#""/></svg>"#);
         let data: Arc<[u8]> = Arc::from(svg.0.into_bytes());
+        let mut cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(existing) = cache.get(&key) {
+            return Ok(existing);
+        }
         cache.insert(key, data.clone());
         Ok(data)
     }
@@ -328,18 +349,27 @@ mod tests {
     }
 
     #[test]
-    fn svg_cache_hits_and_evicts_fifo_at_capacity() {
+    fn svg_cache_hits_and_evicts_lru_at_capacity() {
         let mut cache = SvgCache::default();
         let axes = SymbolAxes::default();
         let first: Arc<[u8]> = Arc::from(b"first".as_slice());
         cache.insert((0, axes), first.clone());
         assert!(Arc::ptr_eq(&cache.get(&(0, axes)).unwrap(), &first));
 
-        for i in 1..=(SVG_CACHE_CAPACITY as u32) {
+        for i in 1..(SVG_CACHE_CAPACITY as u32) {
             cache.insert((i, axes), Arc::from(format!("v{i}").into_bytes()));
         }
-        assert!(cache.get(&(0, axes)).is_none());
-        assert!(cache.get(&(1, axes)).is_some());
+        // Touch key 0 so key 1 becomes the least recently used entry.
+        assert!(Arc::ptr_eq(&cache.get(&(0, axes)).unwrap(), &first));
+
+        // Inserting one more item beyond capacity must evict key 1, not key 0.
+        cache.insert(
+            (SVG_CACHE_CAPACITY as u32, axes),
+            Arc::from(b"overflow".as_slice()),
+        );
+        assert!(cache.get(&(0, axes)).is_some());
+        assert!(cache.get(&(1, axes)).is_none());
+        assert!(cache.get(&(2, axes)).is_some());
         assert!(cache.get(&(SVG_CACHE_CAPACITY as u32, axes)).is_some());
     }
 

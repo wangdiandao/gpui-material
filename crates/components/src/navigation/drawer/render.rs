@@ -5,12 +5,13 @@ use gpui::{
 };
 use gpui_base::{Button as BaseButton, TestSupportExt};
 use gpui_material_foundation::{
-    InteractionSource, Surface, animate, color,
+    InteractionSource, Surface, ThemeScope, animate, color,
     control_feedback::{activate_feedback, feedback_target, ripple_state},
-    current_material_theme, move_roving_focus,
+    current_material_theme, motion_duration, move_roving_focus, overlay_presence,
 };
 use gpui_material_theme::{
-    ColorRole, CornerShape, Direction, MotionKind, MotionSpec, MotionSpeed, TypeRole,
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, MotionKind,
+    MotionSpec, MotionSpeed, TypeRole,
 };
 
 use crate::{
@@ -62,7 +63,7 @@ impl NavigationDrawerColors {
                 .inactive_content
                 .or(self.content)
                 .unwrap_or_else(|| role(OnSurfaceVariant)),
-            disabled_content: role(OnSurface).opacity(0.38),
+            disabled_content: role(OnSurface).opacity(DISABLED_CONTENT_OPACITY),
             state_layer: role(OnSurface),
             ring: role(Secondary),
         }
@@ -143,7 +144,11 @@ fn render_destination(
         .colors
         .selected_indicator
         .unwrap_or(colors.active_indicator)
-        .opacity(if disabled { 0.38 } else { 1. });
+        .opacity(if disabled {
+            DISABLED_CONTENT_OPACITY
+        } else {
+            1.
+        });
     let icon_color = if disabled {
         item.colors.disabled_icon.unwrap_or(colors.disabled_content)
     } else {
@@ -197,7 +202,12 @@ fn render_destination(
             .into_any_element()
     });
 
-    let icon_elem = item.icon.map(|icon| {
+    let icon = if selected {
+        item.selected_icon.or(item.icon)
+    } else {
+        item.icon
+    };
+    let icon_elem = icon.map(|icon| {
         div()
             .flex_none()
             .text_size(px(24.))
@@ -248,23 +258,32 @@ fn render_destination(
         .border_2()
         .border_color(gpui::transparent_black())
         .when(!disabled, |button| {
-            let activate = on_select.clone();
-            let click_id = item_id.clone();
             let click_feedback = feedback.clone();
-            let a11y_activate = on_select;
-            let a11y_id = item_id;
+            let click_handler = on_select.as_ref().map(|handler| {
+                let handler = handler.clone();
+                let click_id = item_id.clone();
+                ThemeScope::bind_action(
+                    move |window, cx| handler(&click_id, window, cx),
+                    window,
+                    cx,
+                )
+            });
+            let a11y_handler = on_select.map(|handler| {
+                let a11y_id = item_id;
+                ThemeScope::bind_action(move |window, cx| handler(&a11y_id, window, cx), window, cx)
+            });
             let button = button
                 .focus_visible(move |style| style.border_color(ring))
-                .when_some(activate, |button, handler| {
+                .when_some(click_handler, |button, handler| {
                     button.on_click(move |event, window, cx| {
                         cx.stop_propagation();
                         activate_feedback(event, &click_feedback, window, cx);
-                        handler(&click_id, window, cx);
+                        handler(window, cx);
                     })
                 })
-                .when_some(a11y_activate, |button, handler| {
+                .when_some(a11y_handler, |button, handler| {
                     button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                        handler(&a11y_id, window, cx);
+                        handler(window, cx);
                     })
                 });
             feedback_target(button, feedback, true, Some(focus.clone()))
@@ -579,8 +598,18 @@ impl RenderOnce for NavigationDrawer {
                 return div().id(self.id).into_any_element();
             };
             let open = state.read(cx).is_open();
+            let duration_ms = motion_duration(theme.motion.spec(
+                MotionKind::Spatial,
+                if open {
+                    MotionSpeed::Slow
+                } else {
+                    MotionSpeed::Default
+                },
+                cx.reduce_motion(),
+            ))
+            .as_millis() as u64;
             let presence_id = (self.id.clone(), "drawer-modal").into();
-            let presence = crate::overlay::presence(&presence_id, open, 240, window, cx);
+            let presence = overlay_presence(&presence_id, open, duration_ms, window, cx);
             if !presence.should_render() {
                 return div().id(self.id).into_any_element();
             }
@@ -589,6 +618,7 @@ impl RenderOnce for NavigationDrawer {
                 .edge(SheetEdge::Start)
                 .extent(resolved_width)
                 .properties(self.modal_properties)
+                .viewport_insets(self.viewport_insets)
                 .sampled_presence(presence)
                 .colors(SheetColors {
                     container: self.colors.container,
@@ -608,7 +638,7 @@ impl RenderOnce for NavigationDrawer {
                 .into_any_element();
         }
 
-        let default_shape = self.shape.unwrap_or(CornerShape::Radii([0., 16., 16., 0.]));
+        let default_shape = self.shape.unwrap_or_else(|| CornerRole::None.shape());
         let surface_width = resolved_width.max(animated_width);
         let surface = Surface::new(ColorRole::SurfaceContainerLow)
             .shape(default_shape)

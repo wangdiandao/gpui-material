@@ -150,7 +150,7 @@ pub struct Sheet {
     shadow_elevation: Option<Elevation>,
     scrim_opacity: f32,
     viewport_insets: LogicalEdges,
-    presence: Option<gpui_base::motion::PresenceSample>,
+    presence: Option<gpui_material_foundation::SampledPresence>,
     layout_size: Option<Size<Pixels>>,
     peek_height: Option<Pixels>,
     max_width: Option<Pixels>,
@@ -531,7 +531,10 @@ impl Sheet {
 
     /// Reuses the enclosing component's sampled presence.
     #[cfg_attr(not(feature = "navigation"), allow(dead_code))]
-    pub(crate) fn sampled_presence(mut self, presence: gpui_base::motion::PresenceSample) -> Self {
+    pub(crate) fn sampled_presence(
+        mut self,
+        presence: gpui_material_foundation::SampledPresence,
+    ) -> Self {
         self.presence = Some(presence);
         self
     }
@@ -571,7 +574,7 @@ impl Sheet {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests {
     use gpui::AppContext as _;
 

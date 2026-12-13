@@ -12,12 +12,12 @@ use gpui::{
 use gpui_base::TestSupportExt;
 use gpui_material_components::Text;
 use gpui_material_foundation::{
-    InteractionFeedback, InteractionSource, InteractionState, InteractionTracker, Shape, animate,
-    color, current_material_theme,
+    InteractionFeedback, InteractionSource, InteractionState, InteractionTracker, Shape,
+    ThemeScope, animate, apply_corner_shape, color, current_material_theme,
 };
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, MaterialTheme, MotionKind, MotionSpec, MotionSpeed,
-    TypeRole,
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, MaterialTheme, MotionKind,
+    MotionSpec, MotionSpeed, TypeRole,
 };
 
 use super::state::{HEIGHT, ROW_HEIGHT, ScrollFieldState, ScrollOrigin, wrap};
@@ -53,11 +53,11 @@ impl ScrollFieldColors {
         } else {
             (
                 self.disabled_container
-                    .unwrap_or_else(|| container.opacity(0.38)),
+                    .unwrap_or_else(|| container.opacity(DISABLED_CONTENT_OPACITY)),
                 self.disabled_content
-                    .unwrap_or_else(|| selected.opacity(0.38)),
+                    .unwrap_or_else(|| selected.opacity(DISABLED_CONTENT_OPACITY)),
                 self.disabled_selected_content
-                    .unwrap_or_else(|| selected.opacity(0.38)),
+                    .unwrap_or_else(|| selected.opacity(DISABLED_CONTENT_OPACITY)),
             )
         }
     }
@@ -159,7 +159,6 @@ impl RenderOnce for ScrollField {
             .time_field_shape
             .unwrap_or_else(|| CornerRole::Large.shape());
         let direction = theme.layout.direction;
-        let [tl, tr, br, bl] = corner.radii(HEIGHT, HEIGHT, direction).map(px);
         let ring = color(theme.colors.color(ColorRole::Secondary));
         let motion_spec =
             theme
@@ -231,6 +230,16 @@ impl RenderOnce for ScrollField {
                     |item| item(index, selected, enabled),
                 );
                 let input = input.state.clone();
+                let on_row_click = ThemeScope::bind_action(
+                    move |window, cx| {
+                        input.update(cx, |state, cx| {
+                            state.focus.focus(window, cx);
+                            state.select_row(row, cx);
+                        });
+                    },
+                    window,
+                    cx,
+                );
                 div()
                     .absolute()
                     .top(px((1. + row as f32 - position.fraction) * ROW_HEIGHT))
@@ -244,62 +253,58 @@ impl RenderOnce for ScrollField {
                     .role(Role::Group)
                     .a11y_synthetic_children(|tree| tree.parent_node().set_hidden())
                     .when(enabled, |row_element| {
-                        row_element.on_click(move |_, window, cx| {
-                            input.update(cx, |state, cx| {
-                                state.focus.focus(window, cx);
-                                state.select_row(row, cx);
-                            });
-                        })
+                        row_element.on_click(move |_, window, cx| on_row_click(window, cx))
                     })
                     .child(visual)
                     .test_support()
-            });
-        let field = div()
-            .id(self.id)
-            .relative()
-            .w_full()
-            .min_w_0()
-            .h(px(HEIGHT))
-            .flex_none()
-            .overflow_hidden()
-            .rounded_tl(tl)
-            .rounded_tr(tr)
-            .rounded_br(br)
-            .rounded_bl(bl)
-            .bg(container)
-            .role(Role::Slider)
-            .aria_label(self.name)
-            .aria_orientation(Orientation::Vertical)
-            .when_some(label, |field, label| {
-                field
-                    .aria_value(label)
-                    .aria_numeric_value(target as f64 + self.numeric_offset as f64)
-                    .aria_min_numeric_value(self.numeric_offset as f64)
-                    .aria_max_numeric_value((count - 1) as f64 + self.numeric_offset as f64)
-                    .aria_numeric_value_step(1.)
             })
-            .when(!enabled, |field| {
-                field.a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
-            })
-            .children(rows)
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, cx| {
-                        if let Some(shape) = Shape::rounded(bounds, corner, direction) {
-                            feedback.paint(
-                                &shape,
-                                None,
-                                cx.background_executor().now(),
-                                cx.reduce_motion(),
-                                window,
-                            );
-                        }
-                    },
-                )
-                .absolute()
-                .inset_0(),
-            );
+            .collect::<Vec<_>>();
+        let field = apply_corner_shape(
+            div()
+                .id(self.id)
+                .relative()
+                .w_full()
+                .min_w_0()
+                .h(px(HEIGHT))
+                .flex_none()
+                .overflow_hidden(),
+            corner,
+            direction,
+        )
+        .bg(container)
+        .role(Role::Slider)
+        .aria_label(self.name)
+        .aria_orientation(Orientation::Vertical)
+        .when_some(label, |field, label| {
+            field
+                .aria_value(label)
+                .aria_numeric_value(target as f64 + self.numeric_offset as f64)
+                .aria_min_numeric_value(self.numeric_offset as f64)
+                .aria_max_numeric_value((count - 1) as f64 + self.numeric_offset as f64)
+                .aria_numeric_value_step(1.)
+        })
+        .when(!enabled, |field| {
+            field.a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
+        })
+        .children(rows)
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, cx| {
+                    if let Some(shape) = Shape::rounded(bounds, corner, direction) {
+                        feedback.paint(
+                            &shape,
+                            None,
+                            cx.background_executor().now(),
+                            cx.reduce_motion(),
+                            window,
+                        );
+                    }
+                },
+            )
+            .absolute()
+            .inset_0(),
+        );
         field
             .when(enabled, |field| input.bind(field))
             .test_support()

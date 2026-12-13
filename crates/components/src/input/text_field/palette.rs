@@ -1,7 +1,11 @@
 use gpui::{App, ElementId, Hsla, Window};
 use gpui_base::input::{DiagnosticColors, InputEditorStyle};
 use gpui_material_foundation::{animate, color};
-use gpui_material_theme::{ColorRole, MaterialTheme, MotionKind, MotionSpeed};
+use gpui_material_theme::{
+    ColorRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY,
+    DISABLED_FILLED_CONTAINER_OPACITY, MaterialTheme, MotionKind, MotionSpeed,
+    SELECTION_HIGHLIGHT_OPACITY, StateLayer,
+};
 
 use crate::control_style::mix_color;
 
@@ -98,7 +102,7 @@ pub(super) fn resolve_palette(
         _ => colors.unfocused,
     };
     let secondary = if disabled {
-        tone(OnSurface).opacity(0.38)
+        tone(OnSurface).opacity(DISABLED_CONTENT_OPACITY)
     } else {
         tone(OnSurfaceVariant)
     };
@@ -107,22 +111,28 @@ pub(super) fn resolve_palette(
             .text
             .unwrap_or(if disabled { secondary } else { tone(OnSurface) });
     let placeholder_color = state_colors.placeholder.unwrap_or(secondary);
-    let background = state_colors
+    let mut background = state_colors
         .container
         .unwrap_or_else(|| match (filled, disabled) {
             (false, _) => gpui::transparent_black(),
-            (true, true) => tone(OnSurface).opacity(0.04),
+            (true, true) => tone(OnSurface).opacity(DISABLED_FILLED_CONTAINER_OPACITY),
             (true, false) => tone(SurfaceContainerHighest),
         });
+    if filled && hovered && !disabled {
+        background = background.blend(tone(OnSurface).opacity(StateLayer::Hover.opacity()));
+    }
     let animated_color = |idle, active, invalid| {
         let focused_tint = mix_color(idle, active, animation.focus_amount);
         mix_color(focused_tint, invalid, animation.error_amount)
     };
     let indicator = if disabled {
-        colors
-            .disabled
-            .indicator
-            .unwrap_or(tone(OnSurface).opacity(0.12))
+        colors.disabled.indicator.unwrap_or_else(|| {
+            tone(OnSurface).opacity(if filled {
+                DISABLED_CONTENT_OPACITY
+            } else {
+                DISABLED_CONTAINER_OPACITY
+            })
+        })
     } else {
         animated_color(
             colors.unfocused.indicator.unwrap_or(tone(if filled {
@@ -205,7 +215,7 @@ pub(super) fn build_editor_style(
             palette
                 .state_colors
                 .selection
-                .unwrap_or(tone(Primary).opacity(0.3)),
+                .unwrap_or(tone(Primary).opacity(SELECTION_HIGHLIGHT_OPACITY)),
         ),
         diagnostics: DiagnosticColors {
             error: editor_ink(tone(Error)),

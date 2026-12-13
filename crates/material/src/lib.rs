@@ -7,8 +7,83 @@
 #![warn(missing_docs)]
 #![deny(rustdoc::broken_intra_doc_links)]
 
+#[cfg(any(feature = "feedback", feature = "inputs"))]
+pub use gpui_material_components::MenuSurfaceStyle;
+#[cfg(feature = "navigation")]
+pub use gpui_material_components::{
+    AdaptiveNavigation, AdaptiveNavigationInfo, AdaptiveNavigationState, AdaptiveNavigationType,
+    AdaptiveNavigationVisibility, AdaptivePane, AdaptivePaneLayout, AdaptivePaneState, AppBar,
+    AppBarAlignment, AppBarColors, AppBarColumn, AppBarItem, AppBarMenuState, AppBarRow,
+    AppBarScrollBehavior, AppBarScrollState, AppBarVariant, BottomAppBar, BottomAppBarColors,
+    BreadcrumbItem, Breadcrumbs, BreadcrumbsColors, BreadcrumbsWidth, Feed, ListDetail,
+    ListDetailPane, NavigationBar, NavigationBarArrangement, NavigationBarColors,
+    NavigationBarLayout, NavigationDrawer, NavigationDrawerColors, NavigationDrawerEntry,
+    NavigationDrawerMode, NavigationDrawerSection, NavigationItem, NavigationItemColors,
+    NavigationItemIconPosition, NavigationItems, NavigationRail, NavigationRailArrangement,
+    NavigationRailColors, NavigationRailShapes, NavigationRailState, PaneAdaptStrategy,
+    PaneBackBehavior, PaneDestination, PaneExpansionAnchor, PaneLayoutDirective, PaneLayoutValue,
+    PaneOverlayAlignment, PanePlacement, PaneRole, PaneSeparator, RailModalOptions, RailMode,
+    Scaffold, ScaffoldContentLayout, ScaffoldFabPosition, StepItem, StepStatus, Stepper,
+    StepperColors, StepperOrientation, SupportingPane, TabIndicatorLayout, TabIndicatorStyle,
+    TabIndicatorWidth, TabVariant, Tabs, TabsColors, TabsWidth,
+};
 #[cfg(feature = "display")]
-pub use gpui_material_components::*;
+pub use gpui_material_components::{
+    Avatar, AvatarColors, AvatarGroup, AvatarShape, AvatarSize, Badge, ControlSize,
+    DisplayScrollbar, DisplayScrollbarFade, DisplayScrollbarStyle, Divider, EmptyView, Icon,
+    IconName, MaterialElementExt, MaterialShapeView, Scrollbar, ScrollbarAxis, ScrollbarColors,
+    ScrollbarHandle, ScrollbarMode, ScrollbarPlacement, ScrollbarStyle, SemanticTone, Skeleton,
+    SkeletonColors, Text,
+};
+#[cfg(feature = "feedback")]
+pub use gpui_material_components::{
+    Banner, BannerColors, BottomSheetState, BottomSheetThresholds, BottomSheetValue,
+    CircularProgress, Dialog, DialogAction, DialogCloseReason, DialogColors, DialogProperties,
+    DialogState, DialogVariant, Label, LinearProgress, LoadingIndicator, LoadingIndicatorShape,
+    LoadingIndicatorShapes, Menu, MenuColor, MenuItem, MenuItemStyle, ProgressCap, ProgressShape,
+    ProgressStop, ProgressStroke, PullToRefresh, PullToRefreshProgress, PullToRefreshState, Sheet,
+    SheetClose, SheetColors, SheetEdge, SheetMode, SheetPlacement, Snackbar, SnackbarColors,
+    SnackbarHost, SnackbarId, SnackbarParts, SnackbarResult, Tooltip, TooltipCaret, TooltipColors,
+    TooltipPlacement, TooltipPositioner, TooltipState,
+};
+#[cfg(feature = "actions")]
+pub use gpui_material_components::{
+    Button, ButtonColors, ButtonLoadingStyle, ButtonShape, ButtonVariant, ExtendedFab, Fab,
+    FabAlignment, FabColor, FabSize, FabVisibilityAnimation, FloatingAction, IconButton,
+    IconButtonVariant, IconButtonWidth, IconToggleButton, ToggleButton, ToggleButtonVariant,
+};
+#[cfg(feature = "surfaces")]
+pub use gpui_material_components::{
+    Card, CardColors, CardVariant, DropTarget, DropTargetColors, List, ListItem, ListItemAlignment,
+    ListItemColors, ListItemShapes, ListItemStateColors, ListSection, ListSectionItem, ListVariant,
+    SwipeToDismiss, SwipeToDismissState, SwipeToDismissValue,
+};
+#[cfg(feature = "selection")]
+#[allow(deprecated)]
+pub use gpui_material_components::{
+    Checkbox, CheckboxColors, CheckboxState, CheckboxStateColors, Chip, ChipColors, ChipGroup,
+    ChipGroupItem, ChipGroupSelection, ChipGroupWidth, ChipStateColors, ChipVariant, Radio,
+    RadioColors, RadioGroup, RangeThumb, Slider, SliderColors, SliderEvent, SliderKind,
+    SliderMarker, SliderScale, SliderState, SliderThumbStyle, SliderTrackStyle, SliderValue,
+    Switch, SwitchColors, SwitchStateColors,
+};
+#[cfg(feature = "settings-tiles")]
+pub use gpui_material_components::{
+    CheckboxTile, ChoiceOption, ChoiceTile, RadioTile, SliderTile, SwitchTile,
+};
+#[cfg(any(feature = "actions", feature = "selection", feature = "surfaces"))]
+pub use gpui_material_components::{ControlBorder, ControlElevations, ControlShapes};
+#[cfg(any(feature = "surfaces", feature = "navigation"))]
+pub use gpui_material_components::{
+    DragHandleColors, DragHandleShapes, DragHandleSizes, VerticalDragHandle,
+};
+#[cfg(feature = "inputs")]
+pub use gpui_material_components::{
+    DropdownAnchor, DropdownOption, ExposedDropdown, ExposedDropdownState, TextAreaState,
+    TextField, TextFieldColorOverrides, TextFieldColors, TextFieldEvent, TextFieldLabelAlignment,
+    TextFieldLabelPosition, TextFieldLayout, TextFieldMaskPattern, TextFieldObfuscationMode,
+    TextFieldState, TextFieldVariant,
+};
 #[cfg(any(feature = "expressive-groups", feature = "toolbars"))]
 pub use gpui_material_extras::ContentArrangement;
 #[cfg(feature = "data-views")]
@@ -76,9 +151,9 @@ pub use gpui_material_foundation::{
     set_window_material_theme, sync_system_reduce_motion, system_appearance, window_material_theme,
 };
 pub use gpui_material_theme as theme;
-#[cfg(not(feature = "display"))]
-pub use gpui_material_theme::LogicalEdges;
-pub use gpui_material_theme::{AppearanceMode, MaterialShape, MaterialStrings, MaterialTheme};
+pub use gpui_material_theme::{
+    AppearanceMode, LogicalEdges, MaterialShape, MaterialStrings, MaterialTheme,
+};
 
 /// Installs the application [`MaterialTheme`], initializes [`MaterialRoot`], and
 /// registers component keybindings when component features are enabled.

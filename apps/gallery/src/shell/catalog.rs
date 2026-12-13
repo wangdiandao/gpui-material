@@ -177,6 +177,48 @@ impl GalleryPage {
         }
     }
 
+    pub fn keywords(self) -> &'static str {
+        match self {
+            Self::Story(story) => match story {
+                Story::Introduction => "overview gallery getting started window chrome title bar",
+                Story::Accordion => "accordion disclosure expansion panel collapse",
+                Story::AdaptiveLayout => {
+                    "adaptive layout multi-pane list detail supporting pane feed scrim window chrome title bar"
+                }
+                Story::AppBar => "top app bar header app bar row app bar column overflow",
+                Story::ButtonGroup => "segmented button connected button group toggle group",
+                Story::Collapsible => "collapsible disclosure accordion expansion panel",
+                Story::ColorPicker => "color picker swatch hex hsla argb popover",
+                Story::DataViews => {
+                    "data table table sortable columns rows tree treeview hierarchical virtual list virtualized scrollbar"
+                }
+                Story::Dialog => "dialog modal alert confirm scrim overlay",
+                Story::ExposedDropdown => "dropdown select combobox menu options",
+                Story::Fab => "floating action button surface primary secondary tertiary",
+                Story::List => {
+                    "list item segmented list settings tiles switch tile checkbox tile radio tile slider tile choice tile list section swipe to dismiss scrollbar"
+                }
+                Story::LoadingIndicator => "loading indicator morph pull to refresh refresh",
+                Story::Menu => "menu context menu submenu cascade dropdown popover radio",
+                Story::Sheets => "bottom sheet side sheet modal standard scrim drawer",
+                Story::Snackbar => "snackbar toast notification message alert undo",
+                Story::Surface => {
+                    "surface shape view material shape view polygon morph scrim elevation"
+                }
+                Story::Tooltip => "tooltip plain rich label popover hint",
+                _ => "",
+            },
+            Self::Style(style) => match style {
+                StylePage::Color => "color palette scheme seed dynamic contrast preset",
+                StylePage::Typography => "typography font type scale baseline emphasized",
+                StylePage::Shape => {
+                    "shape view material shape view corner radius polygon expressive"
+                }
+                StylePage::Motion => "motion spring physics spatial effects reduced motion",
+            },
+        }
+    }
+
     pub fn is_overview(self) -> bool {
         matches!(self, Self::Story(Story::Introduction))
     }
@@ -216,12 +258,16 @@ pub struct CatalogEntry {
 
 impl CatalogEntry {
     pub fn matches(self, query: &str) -> bool {
+        let query = query.trim();
         if query.is_empty() {
             return true;
         }
+        let query = query.to_ascii_lowercase();
         let name = self.page.name().to_ascii_lowercase();
         let id = self.page.id();
         let group = self.group.title().to_ascii_lowercase();
+        let description = self.page.description().to_ascii_lowercase();
+        let keywords = self.page.keywords();
         let legacy_name = self
             .page
             .story()
@@ -230,6 +276,8 @@ impl CatalogEntry {
             name.contains(word)
                 || id.contains(word)
                 || group.contains(word)
+                || description.contains(word)
+                || keywords.contains(word)
                 || legacy_name
                     .as_deref()
                     .is_some_and(|legacy| legacy.contains(word))
@@ -467,15 +515,10 @@ mod tests {
     #[test]
     fn search_matches_names_ids_and_groups_and_emits_headers_only_for_nonempty_groups() {
         let rows = filter_catalog_rows("slider");
-        assert_eq!(rows.len(), 2);
-        assert_eq!(
-            rows[0],
-            CatalogRow::GroupHeader(CatalogGroup::SelectionInput)
-        );
-        assert_eq!(
-            rows[1],
-            CatalogRow::Entry(entry_index(GalleryPage::Story(Story::Slider)).unwrap())
-        );
+        assert!(rows.contains(&CatalogRow::GroupHeader(CatalogGroup::SelectionInput)));
+        assert!(rows.contains(&CatalogRow::Entry(
+            entry_index(GalleryPage::Story(Story::Slider)).unwrap()
+        )));
 
         let style_rows = filter_catalog_rows("styles");
         assert!(matches!(
@@ -485,6 +528,53 @@ mod tests {
         assert_eq!(style_rows.len(), 1 + StylePage::ALL.len());
 
         assert!(filter_catalog_rows("no matching page").is_empty());
+    }
+
+    #[test]
+    fn search_matches_descriptions_and_component_keywords() {
+        let has_page = |query: &str, page: GalleryPage| {
+            let expected = CatalogRow::Entry(entry_index(page).unwrap());
+            filter_catalog_rows(query).contains(&expected)
+        };
+
+        assert!(has_page("table", GalleryPage::Story(Story::DataViews)));
+        assert!(has_page("tree", GalleryPage::Story(Story::DataViews)));
+        assert!(has_page("virtual", GalleryPage::Story(Story::DataViews)));
+        assert!(has_page("scrollbar", GalleryPage::Story(Story::DataViews)));
+        assert!(has_page("scrollbar", GalleryPage::Story(Story::List)));
+        assert!(has_page(
+            "pull",
+            GalleryPage::Story(Story::LoadingIndicator)
+        ));
+        assert!(has_page(
+            "refresh",
+            GalleryPage::Story(Story::LoadingIndicator)
+        ));
+        assert!(has_page("swipe", GalleryPage::Story(Story::List)));
+        assert!(has_page("settings", GalleryPage::Story(Story::List)));
+        assert!(has_page("tile", GalleryPage::Story(Story::List)));
+        assert!(has_page(
+            "title bar",
+            GalleryPage::Story(Story::AdaptiveLayout)
+        ));
+        assert!(has_page(
+            "chrome",
+            GalleryPage::Story(Story::AdaptiveLayout)
+        ));
+        assert!(has_page("scrim", GalleryPage::Story(Story::Dialog)));
+        assert!(has_page("shape view", GalleryPage::Style(StylePage::Shape)));
+        assert!(has_page("shape view", GalleryPage::Story(Story::Surface)));
+        assert!(has_page(
+            "segmented",
+            GalleryPage::Story(Story::ButtonGroup)
+        ));
+        assert!(has_page(
+            "dropdown",
+            GalleryPage::Story(Story::ExposedDropdown)
+        ));
+        assert!(has_page("toast", GalleryPage::Story(Story::Snackbar)));
+        assert!(has_page("popover", GalleryPage::Story(Story::Menu)));
+        assert!(has_page("accordion", GalleryPage::Story(Story::Accordion)));
     }
 
     #[test]

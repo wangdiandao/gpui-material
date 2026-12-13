@@ -9,14 +9,21 @@ use gpui_base::{
     AxisExt, TestSupportExt,
     slider::{SliderState, SliderValue},
 };
-use gpui_material_foundation::{RangeThumb, current_material_theme, range_semantics, shape_text};
-use gpui_material_theme::{TypeRole, TypographyEmphasis};
+use gpui_material_foundation::{
+    FocusRingPlacement, RangeThumb, ZLayer, control_feedback::focus_ring_overlay,
+    current_material_theme, range_semantics, shape_text,
+};
+use gpui_material_theme::{CornerRole, TypeRole, TypographyEmphasis};
 
 use super::geometry::{Geometry, value_label_origin};
 use super::gesture::Gesture;
 use super::layout::TrackLayout;
 use super::palette::SliderPalette;
 use super::{FormatValue, SliderThumbStyle, thumb_id, thumb_index};
+
+pub(super) fn value_label_corner_radius(size: gpui::Size<gpui::Pixels>) -> gpui::Pixels {
+    size.height / 2.
+}
 
 #[allow(clippy::too_many_arguments)]
 fn render_value_label(
@@ -59,49 +66,52 @@ fn render_value_label(
             .absolute()
             .inset_0()
             .size_full()
-            .child(gpui::deferred(
-                canvas(
-                    |_, _, _| (),
-                    move |thumb, _, window, cx| {
-                        let size = gpui::size(
-                            (line.line().width.ceil() + px(16.)).max(px(48.)),
-                            line.line_height().max(px(44.)),
-                        );
-                        let visible = window.content_mask().bounds;
-                        if !visible.contains(&thumb.center()) {
-                            return;
-                        }
-                        let origin = value_label_origin(
-                            thumb,
-                            size,
-                            visible,
-                            horizontal,
-                            geometry.direction,
-                        );
-                        let bounds = Bounds::new(origin, size);
-                        window.paint_quad(gpui::quad(
-                            bounds,
-                            px(6.),
-                            background,
-                            px(0.),
-                            background,
-                            gpui::BorderStyle::Solid,
-                        ));
-                        let _ = line.paint(
-                            origin
-                                + point(
-                                    (size.width - line.line().width) / 2.,
-                                    (size.height - line.line_height()) / 2.,
-                                ),
-                            gpui::TextAlign::Left,
-                            None,
-                            window,
-                            cx,
-                        );
-                    },
+            .child(
+                gpui::deferred(
+                    canvas(
+                        |_, _, _| (),
+                        move |thumb, _, window, cx| {
+                            let size = gpui::size(
+                                (line.line().width.ceil() + px(16.)).max(px(48.)),
+                                line.line_height().max(px(44.)),
+                            );
+                            let visible = window.content_mask().bounds;
+                            if !visible.contains(&thumb.center()) {
+                                return;
+                            }
+                            let origin = value_label_origin(
+                                thumb,
+                                size,
+                                visible,
+                                horizontal,
+                                geometry.direction,
+                            );
+                            let bounds = Bounds::new(origin, size);
+                            window.paint_quad(gpui::quad(
+                                bounds,
+                                value_label_corner_radius(size),
+                                background,
+                                px(0.),
+                                background,
+                                gpui::BorderStyle::Solid,
+                            ));
+                            let _ = line.paint(
+                                origin
+                                    + point(
+                                        (size.width - line.line().width) / 2.,
+                                        (size.height - line.line_height()) / 2.,
+                                    ),
+                                gpui::TextAlign::Left,
+                                None,
+                                window,
+                                cx,
+                            );
+                        },
+                    )
+                    .size_full(),
                 )
-                .size_full(),
-            ))
+                .with_priority(ZLayer::VALUE_INDICATOR.priority()),
+            )
             .into_any_element(),
     )
 }
@@ -197,17 +207,17 @@ pub(super) fn render_thumb(
             |thumb| {
                 thumb
                     .text_color(tint)
-                    .when(keyboard_focused, |thumb| {
-                        thumb.border_1().border_color(focus_color)
-                    })
                     .children(content.map(|art| div().size_full().child(art)))
             },
-            |thumb| {
-                thumb
-                    .rounded_full()
-                    .bg(if keyboard_focused { focus_color } else { tint })
-            },
+            |thumb| thumb.rounded_full().bg(tint),
         )
+        .child(focus_ring_overlay(
+            keyboard_focused,
+            CornerRole::Full.shape(),
+            geometry.direction,
+            focus_color,
+            FocusRingPlacement::Outer,
+        ))
         .when(!disabled, |thumb| {
             let hover = gesture.clone();
             thumb.on_hover(move |hovered, window, cx| {

@@ -4,7 +4,8 @@ use gpui::{
 };
 use gpui_material_foundation::{InteractionSource, OverlayMotion, animate, current_material_theme};
 use gpui_material_theme::{
-    ColorRole, CornerRole, Direction, Elevation, MotionKind, MotionSpec, MotionSpeed, TypeRole,
+    ColorRole, CornerRole, DISABLED_CONTAINER_OPACITY, Direction, Elevation, MotionKind,
+    MotionSpec, MotionSpeed, TypeRole,
 };
 
 use crate::action::{
@@ -65,6 +66,38 @@ pub enum FabColor {
     SecondaryStrong,
     /// High-contrast `Tertiary` / `OnTertiary`.
     TertiaryStrong,
+    /// `SurfaceContainerHigh` / `Primary`.
+    Surface,
+}
+
+impl FabColor {
+    /// Returns the `(container, content)` Material color roles for this FAB preset.
+    pub const fn roles(self) -> (ColorRole, ColorRole) {
+        match self {
+            Self::Primary => (ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer),
+            Self::Secondary => (
+                ColorRole::SecondaryContainer,
+                ColorRole::OnSecondaryContainer,
+            ),
+            Self::Tertiary => (ColorRole::TertiaryContainer, ColorRole::OnTertiaryContainer),
+            Self::PrimaryStrong => (ColorRole::Primary, ColorRole::OnPrimary),
+            Self::SecondaryStrong => (ColorRole::Secondary, ColorRole::OnSecondary),
+            Self::TertiaryStrong => (ColorRole::Tertiary, ColorRole::OnTertiary),
+            Self::Surface => (ColorRole::SurfaceContainerHigh, ColorRole::Primary),
+        }
+    }
+
+    /// Returns the paired contrast counterpart preset (e.g. for expanded FAB menu close triggers).
+    pub const fn counterpart(self) -> Self {
+        match self {
+            Self::Primary | Self::Surface => Self::PrimaryStrong,
+            Self::Secondary => Self::SecondaryStrong,
+            Self::Tertiary => Self::TertiaryStrong,
+            Self::PrimaryStrong => Self::Primary,
+            Self::SecondaryStrong => Self::Secondary,
+            Self::TertiaryStrong => Self::Tertiary,
+        }
+    }
 }
 
 /// Logical pivot for the FAB's visibility transition.
@@ -226,17 +259,7 @@ impl FabContent {
 
     pub(super) fn style(&self) -> ActionStyle {
         let (height, _, corner, _, _, _) = self.size.metrics();
-        let (background, foreground) = match self.color {
-            FabColor::Primary => (ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer),
-            FabColor::Secondary => (
-                ColorRole::SecondaryContainer,
-                ColorRole::OnSecondaryContainer,
-            ),
-            FabColor::Tertiary => (ColorRole::TertiaryContainer, ColorRole::OnTertiaryContainer),
-            FabColor::PrimaryStrong => (ColorRole::Primary, ColorRole::OnPrimary),
-            FabColor::SecondaryStrong => (ColorRole::Secondary, ColorRole::OnSecondary),
-            FabColor::TertiaryStrong => (ColorRole::Tertiary, ColorRole::OnTertiary),
-        };
+        let (background, foreground) = self.color.roles();
         ActionStyle {
             background: Some(background),
             background_color: None,
@@ -245,8 +268,8 @@ impl FabContent {
             // Material disabled-container treatment for this extension.
             disabled: DisabledStyle {
                 foreground: ColorRole::OnSurface,
-                background: Some((ColorRole::OnSurface, 0.12)),
-                outline: (ColorRole::OnSurface, 0.12),
+                background: Some((ColorRole::OnSurface, DISABLED_CONTAINER_OPACITY)),
+                outline: (ColorRole::OnSurface, DISABLED_CONTAINER_OPACITY),
             },
             height,
             min_width: height,
@@ -333,5 +356,35 @@ impl FabAppearance {
             window,
             cx,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fab_color_roles_match_material_container_and_content_pairs() {
+        use ColorRole::*;
+        assert_eq!(
+            FabColor::Primary.roles(),
+            (PrimaryContainer, OnPrimaryContainer)
+        );
+        assert_eq!(
+            FabColor::Secondary.roles(),
+            (SecondaryContainer, OnSecondaryContainer)
+        );
+        assert_eq!(
+            FabColor::Tertiary.roles(),
+            (TertiaryContainer, OnTertiaryContainer)
+        );
+        assert_eq!(FabColor::PrimaryStrong.roles(), (Primary, OnPrimary));
+        assert_eq!(FabColor::SecondaryStrong.roles(), (Secondary, OnSecondary));
+        assert_eq!(FabColor::TertiaryStrong.roles(), (Tertiary, OnTertiary));
+        assert_eq!(FabColor::Surface.roles(), (SurfaceContainerHigh, Primary));
+        assert_eq!(
+            FabColor::Surface.counterpart().roles(),
+            (Primary, OnPrimary)
+        );
     }
 }

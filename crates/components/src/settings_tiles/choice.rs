@@ -5,7 +5,9 @@ use gpui::{
     RenderOnce, SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_material_foundation::{InteractionSource, color, current_material_theme};
-use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Direction, TypeRole};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, TypeRole,
+};
 
 use crate::{
     DialogState, Icon, IconName, ListItemColors, ListItemShapes, ListVariant, Menu, MenuItem, Text,
@@ -178,7 +180,7 @@ impl ChoiceTile {
         let theme = current_material_theme(window, cx);
         let rtl = theme.layout.direction == Direction::Rtl;
         let value_color = if self.fields.disabled {
-            color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38)
+            color(theme.colors.color(ColorRole::OnSurface)).opacity(DISABLED_CONTENT_OPACITY)
         } else {
             color(theme.colors.color(ColorRole::OnSurfaceVariant))
         };

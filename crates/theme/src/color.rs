@@ -57,6 +57,49 @@ impl Argb {
     pub const fn blue(self) -> u8 {
         self.channels()[3]
     }
+
+    /// Formats this color as `#RRGGBB` when opaque, or `#RRGGBBAA` when translucent.
+    pub fn format_hex(self) -> String {
+        self.format_hex_with_alpha(true)
+    }
+
+    /// Formats this color as `#RRGGBB`, or `#RRGGBBAA` when `include_alpha` is `true`
+    /// and the color is translucent (`alpha < 255`).
+    pub fn format_hex_with_alpha(self, include_alpha: bool) -> String {
+        let [a, r, g, b] = self.channels();
+        if include_alpha && a < 255 {
+            format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
+        } else {
+            format!("#{r:02X}{g:02X}{b:02X}")
+        }
+    }
+
+    /// Parses `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` (with or without leading `#`)
+    /// into a packed [`Argb`].
+    pub fn parse_hex(input: &str) -> Option<Self> {
+        let trimmed = input.trim();
+        let raw = trimmed.strip_prefix('#').unwrap_or(trimmed);
+        if !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let (width, has_alpha) = match raw.len() {
+            3 => (1, false),
+            4 => (1, true),
+            6 => (2, false),
+            8 => (2, true),
+            _ => return None,
+        };
+        let read = |ix: usize| -> Option<u8> {
+            let slice = &raw[ix * width..(ix + 1) * width];
+            let val = u8::from_str_radix(slice, 16).ok()?;
+            Some(if width == 1 { val * 0x11 } else { val })
+        };
+        let r = read(0)?;
+        let g = read(1)?;
+        let b = read(2)?;
+        let a = if has_alpha { read(3)? } else { 255 };
+        Some(Self::from_rgba(r, g, b, a))
+    }
 }
 
 impl ColorRole {
@@ -390,6 +433,42 @@ impl Elevation {
         }
     }
 }
+
+/// Material 3 contrast level preset (`Standard`, `Medium`, or `High`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum ContrastLevel {
+    /// Standard Material 3 contrast (`0.0`, default).
+    #[default]
+    Standard,
+    /// Medium accessibility contrast (`0.5`).
+    Medium,
+    /// High accessibility contrast (`1.0`).
+    High,
+}
+
+impl ContrastLevel {
+    /// Returns the Material Color Utilities contrast scalar (`0.0`, `0.5`, or `1.0`).
+    pub const fn value(self) -> f64 {
+        match self {
+            Self::Standard => 0.0,
+            Self::Medium => 0.5,
+            Self::High => 1.0,
+        }
+    }
+}
+
+/// Standard Material opacity for disabled foreground content (text, icons, thumbs).
+pub const DISABLED_CONTENT_OPACITY: f32 = 0.38;
+
+/// Standard Material opacity for disabled containers, outlines, and tracks.
+pub const DISABLED_CONTAINER_OPACITY: f32 = 0.12;
+
+/// Standard Material opacity for disabled filled input containers.
+pub const DISABLED_FILLED_CONTAINER_OPACITY: f32 = 0.04;
+
+/// Standard Material opacity for text selection highlights.
+pub const SELECTION_HIGHLIGHT_OPACITY: f32 = 0.30;
 
 /// Material state layer opacities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

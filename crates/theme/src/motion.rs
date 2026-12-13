@@ -62,6 +62,27 @@ impl CubicBezier {
         x2: 0.58,
         y2: 1.0,
     };
+
+    /// Material 3 standard easing curve (`(0.2, 0.0, 0.0, 1.0)`).
+    pub const STANDARD: Self = MD_SYS_MOTION_EASING_STANDARD;
+
+    /// Material 3 standard accelerate easing curve (`(0.3, 0.0, 1.0, 1.0)`).
+    pub const STANDARD_ACCELERATE: Self = MD_SYS_MOTION_EASING_STANDARD_ACCELERATE;
+
+    /// Material 3 standard decelerate easing curve (`(0.0, 0.0, 0.0, 1.0)`).
+    pub const STANDARD_DECELERATE: Self = MD_SYS_MOTION_EASING_STANDARD_DECELERATE;
+
+    /// Material 3 emphasized easing curve (`(0.2, 0.0, 0.0, 1.0)`).
+    pub const EMPHASIZED: Self = MD_SYS_MOTION_EASING_EMPHASIZED;
+
+    /// Material 3 emphasized accelerate easing curve (`(0.3, 0.0, 0.8, 0.15)`).
+    pub const EMPHASIZED_ACCELERATE: Self = MD_SYS_MOTION_EASING_EMPHASIZED_ACCELERATE;
+
+    /// Material 3 emphasized decelerate easing curve (`(0.05, 0.7, 0.1, 1.0)`).
+    pub const EMPHASIZED_DECELERATE: Self = MD_SYS_MOTION_EASING_EMPHASIZED_DECELERATE;
+
+    /// Material 3 legacy easing curve (`(0.4, 0.0, 0.2, 1.0)`).
+    pub const LEGACY: Self = MD_SYS_MOTION_EASING_LEGACY;
 }
 
 /// Resolved animation timing specification for a state transition.

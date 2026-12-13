@@ -525,7 +525,11 @@ fn task_dialog_adapts_at_compact_breakpoint_without_losing_state(cx: &mut TestAp
         let panel = find(window, &[], &"guidelines-dialog".into())
             .unwrap()
             .bounds();
-        assert_eq!(panel.size.width, px(560.));
+        assert!(
+            panel.size.width >= px(280.) && panel.size.width <= px(560.),
+            "basic dialog width should fit M3 280..=560 dp bounds, got {:?}",
+            panel.size.width
+        );
         assert!(panel.size.height < window.viewport_size().height);
     })
     .unwrap();

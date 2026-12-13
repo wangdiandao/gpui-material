@@ -7,9 +7,14 @@ use gpui::{
 };
 use gpui_base::{Button as BaseButton, TestSupportExt};
 use gpui_material_foundation::{
-    color, current_material_strings, current_material_theme, move_roving_focus, text_style,
+    FocusRingPlacement, ThemeScope, apply_corner_shape, color,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_strings, current_material_theme, move_roving_focus, text_style,
 };
-use gpui_material_theme::{ColorRole, Direction, StateLayer, TypeRole, TypographyEmphasis};
+use gpui_material_theme::{
+    ColorRole, CornerRole, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Direction,
+    TypeRole, TypographyEmphasis,
+};
 
 use crate::{Icon, IconName, Text};
 
@@ -64,8 +69,8 @@ impl StepperColors {
                 .unwrap_or_else(|| role(OnSurfaceVariant)),
             error_container: self.error_container.unwrap_or_else(|| role(Error)),
             error_content: self.error_content.unwrap_or_else(|| role(OnError)),
-            disabled_container: on_surface.opacity(0.12),
-            disabled_content: on_surface.opacity(0.38),
+            disabled_container: on_surface.opacity(DISABLED_CONTAINER_OPACITY),
+            disabled_content: on_surface.opacity(DISABLED_CONTENT_OPACITY),
             connector: self.connector.unwrap_or_else(|| role(OutlineVariant)),
             active_connector: self.active_connector.unwrap_or_else(|| role(Primary)),
             label: self.label.unwrap_or(on_surface),
@@ -152,10 +157,12 @@ fn render_step_header(
     is_tab_stop: bool,
     on_select: Option<StepSelect>,
     colors: &ResolvedColors,
-    rtl: bool,
-    window: &Window,
-    cx: &App,
+    direction: Direction,
+    window: &mut Window,
+    cx: &mut App,
 ) -> AnyElement {
+    let rtl = direction == Direction::Rtl;
+    let corners = CornerRole::Medium.shape();
     let badge = render_badge(index, status, custom_icon, colors, window, cx);
     let title_color = label_color(status, colors);
     let supporting_color = if status == StepStatus::Disabled {
@@ -194,52 +201,73 @@ fn render_step_header(
             )
         }));
 
-    let row = div()
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .px(px(6.))
-        .py(px(6.))
-        .rounded(px(12.))
-        .when(rtl, Styled::flex_row_reverse)
-        .child(badge)
-        .child(labels);
+    let row = apply_corner_shape(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(6.))
+            .py(px(6.))
+            .when(rtl, Styled::flex_row_reverse)
+            .child(badge)
+            .child(labels),
+        corners,
+        direction,
+    );
 
     let strings = current_material_strings(window, cx);
     let aria_name: SharedString = format!("{label}, {}", status.accessible_label(&strings)).into();
+    drop(strings);
 
     if interactive {
-        let state_layer = colors.state_layer;
-        let ring = colors.ring;
-        let click_select = on_select.clone();
-        let a11y_select = on_select;
-        BaseButton::new(step_elem_id)
-            .role(Role::Button)
-            .accessibility_label(aria_name)
-            .aria_selected(status == StepStatus::Active)
-            .aria_position_in_set(index + 1)
-            .aria_size_of_set(count)
-            .track_focus(&focus)
-            .tab_stop(is_tab_stop)
-            .rounded(px(12.))
-            .border_2()
-            .border_color(gpui::transparent_black())
-            .hover(move |style| style.bg(state_layer.opacity(StateLayer::Hover.opacity())))
-            .active(move |style| style.bg(state_layer.opacity(StateLayer::Pressed.opacity())))
-            .focus_visible(move |style| style.border_color(ring))
-            .when_some(click_select, |button, handler| {
-                button.on_click(move |_, window, cx| {
-                    cx.stop_propagation();
-                    handler(index, window, cx);
+        let feedback = ripple_state(&step_elem_id, true, window, cx);
+        let interaction = feedback.borrow().interaction(true, &focus, window);
+        let click_feedback = feedback.clone();
+        let click_select = on_select.as_ref().map(|handler| {
+            let handler = handler.clone();
+            ThemeScope::bind_action(move |window, cx| handler(index, window, cx), window, cx)
+        });
+        let a11y_select = on_select.map(|handler| {
+            ThemeScope::bind_action(move |window, cx| handler(index, window, cx), window, cx)
+        });
+        let button = apply_corner_shape(
+            BaseButton::new(step_elem_id)
+                .role(Role::Button)
+                .accessibility_label(aria_name)
+                .aria_selected(status == StepStatus::Active)
+                .aria_position_in_set(index + 1)
+                .aria_size_of_set(count)
+                .track_focus(&focus)
+                .tab_stop(is_tab_stop)
+                .relative()
+                .when_some(click_select, |button, handler| {
+                    button.on_click(move |event, window, cx| {
+                        cx.stop_propagation();
+                        activate_feedback(event, &click_feedback, window, cx);
+                        handler(window, cx);
+                    })
                 })
-            })
-            .when_some(a11y_select, |button, handler| {
-                button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                    handler(index, window, cx);
+                .when_some(a11y_select, |button, handler| {
+                    button.on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                        handler(window, cx);
+                    })
                 })
-            })
-            .child(row)
-            .into_any_element()
+                .child(
+                    feedback_overlay(
+                        feedback.clone(),
+                        corners,
+                        direction,
+                        interaction,
+                        colors.state_layer,
+                        colors.ring,
+                    )
+                    .focus_ring_placement(FocusRingPlacement::Inset),
+                )
+                .child(row),
+            corners,
+            direction,
+        );
+        feedback_target(button, feedback, true, Some(focus)).into_any_element()
     } else {
         div()
             .id(step_elem_id)
@@ -368,7 +396,7 @@ impl RenderOnce for Stepper {
                         tab_stop == Some(index),
                         self.on_select.clone(),
                         &colors,
-                        rtl,
+                        direction,
                         window,
                         cx,
                     );
@@ -427,7 +455,7 @@ impl RenderOnce for Stepper {
                         tab_stop == Some(index),
                         self.on_select.clone(),
                         &colors,
-                        rtl,
+                        direction,
                         window,
                         cx,
                     );

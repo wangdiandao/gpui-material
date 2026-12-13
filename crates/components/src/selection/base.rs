@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_material_foundation::{
     InteractionSource, ThemeScope,
-    control_feedback::{FeedbackState, feedback_target, ripple_state},
+    control_feedback::{FeedbackState, feedback_target, keyed_focus, ripple_state},
 };
 use gpui_material_theme::Direction;
 
@@ -69,7 +69,7 @@ impl SelectionControlBase {
         self.interaction_source = Some(source.clone());
     }
 
-    #[cfg(feature = "surfaces")]
+    #[cfg(feature = "settings-tiles")]
     pub(super) fn decorative(&mut self, decorative: bool) {
         self.decorative = decorative;
     }
@@ -85,14 +85,12 @@ impl SelectionControlBase {
         cx: &mut App,
     ) -> SelectionInteraction {
         let ripple = ripple_state(&self.id, !self.disabled, window, cx);
-        let focus = override_focus
-            .or_else(|| self.focus.take())
-            .unwrap_or_else(|| {
-                window
-                    .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
-                    .read(cx)
-                    .clone()
-            });
+        let focus = keyed_focus(
+            self.id.clone(),
+            override_focus.or_else(|| self.focus.take()),
+            window,
+            cx,
+        );
         let tracker = self
             .interaction_source
             .as_ref()

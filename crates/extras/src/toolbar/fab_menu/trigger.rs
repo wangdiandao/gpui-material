@@ -1,19 +1,21 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Rgba,
-    Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Role,
+    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_base::{Button, Popup};
 use gpui_material_components::{FabSize, Icon, IconName};
 use gpui_material_foundation::{
-    ThemeScope, current_material_strings, elevation_shadows, suppress_ancestor_tooltips,
+    ThemeScope, apply_scaled_corner_shape, control_feedback::activate_feedback,
+    current_material_strings, elevation_shadows, is_activation_key, mix_color,
+    suppress_ancestor_tooltips,
 };
 use gpui_material_theme::{CornerShape, Direction, Elevation};
 
 use super::{
-    Expand, FabMenu, FabMenuTriggerAppearance, MenuFocus, MenuState, MenuStyle, activate_key,
+    Expand, FabMenu, FabMenuTriggerAppearance, Invoke, MenuFocus, MenuState, MenuStyle,
     style_button,
 };
 
@@ -71,29 +73,12 @@ impl TriggerVisual {
 
     fn interpolate(self, end: Self, fraction: f32) -> Self {
         let mix = |a, b| a + (b - a) * fraction;
-        let color = |a, b| {
-            if fraction == 0. {
-                return a;
-            }
-            if fraction == 1. {
-                return b;
-            }
-            let a = Rgba::from(a);
-            let b = Rgba::from(b);
-            Rgba {
-                r: mix(a.r, b.r),
-                g: mix(a.g, b.g),
-                b: mix(a.b, b.b),
-                a: mix(a.a, b.a),
-            }
-            .into()
-        };
         Self {
             size: mix(self.size, end.size),
             corners: std::array::from_fn(|index| mix(self.corners[index], end.corners[index])),
             icon: mix(self.icon, end.icon),
-            fill: color(self.fill, end.fill),
-            ink: color(self.ink, end.ink),
+            fill: mix_color(self.fill, end.fill, fraction),
+            ink: mix_color(self.ink, end.ink, fraction),
             elevation: mix(self.elevation, end.elevation),
         }
     }
@@ -105,19 +90,19 @@ impl TriggerVisual {
         shadow: Hsla,
         content: AnyElement,
     ) -> E {
-        let [tl, tr, br, bl] = self.corners.map(|radius| px(radius * scale));
-        element
-            .size(px(self.size * scale))
-            .flex_none()
-            .flex()
-            .justify_center()
-            .items_center()
-            .rounded_tl(tl)
-            .rounded_tr(tr)
-            .rounded_br(br)
-            .rounded_bl(bl)
-            .shadow(elevation_shadows(self.elevation * scale, scale, shadow))
-            .child(content)
+        apply_scaled_corner_shape(
+            element
+                .size(px(self.size * scale))
+                .flex_none()
+                .flex()
+                .justify_center()
+                .items_center(),
+            CornerShape::Radii(self.corners),
+            scale,
+            Direction::Ltr,
+        )
+        .shadow(elevation_shadows(self.elevation * scale, scale, shadow))
+        .child(content)
     }
 }
 
@@ -213,16 +198,21 @@ impl FabMenu {
                 .opacity(ctx.visibility_alpha)
                 .into_any_element();
         }
-        let activate = {
+        let activate: Invoke = {
             let state = ctx.state.clone();
             let request = ctx.request.clone();
-            move |window: &mut Window, cx: &mut App| request(!state.open.get(), window, cx)
+            Rc::new(ThemeScope::bind_action(
+                move |window: &mut Window, cx: &mut App| request(!state.open.get(), window, cx),
+                window,
+                cx,
+            ))
         };
         let accessibility = activate.clone();
         let request_accessibility = ctx.request.clone();
         let keyboard = activate.clone();
         let open = ctx.open;
-        let trigger = Button::new((ctx.id.clone(), "trigger"))
+        let trigger_id = ElementId::from((ctx.id.clone(), "trigger"));
+        let trigger = Button::new(trigger_id.clone())
             .track_focus(&ctx.focus.trigger)
             .accessibility_label(if open {
                 self.close_label.clone().unwrap_or_else(|| {
@@ -232,39 +222,52 @@ impl FabMenu {
                 self.open_label.clone()
             })
             .aria_expanded(open)
-            .disabled(!ctx.has_items)
-            .when(ctx.has_items, |trigger| {
-                trigger
-                    .on_click(move |_, window, cx| activate(window, cx))
-                    .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
-                        accessibility(window, cx)
-                    })
-                    .on_a11y_action(
-                        if open {
-                            gpui::AccessibleAction::Collapse
-                        } else {
-                            gpui::AccessibleAction::Expand
-                        },
-                        move |_, window, cx| request_accessibility(!open, window, cx),
-                    )
-                    .capture_key_down(move |event, window, cx| {
-                        activate_key(event, window, cx, &keyboard)
-                    })
-            });
+            .disabled(!ctx.has_items);
+        let scaled_corners =
+            CornerShape::Radii(ctx.visual.corners.map(|radius| radius * ctx.scale));
+        let (trigger, feedback) = style_button(
+            trigger,
+            &trigger_id,
+            &ctx.focus.trigger,
+            scaled_corners,
+            Direction::Ltr,
+            ctx.visual.fill,
+            ctx.visual.ink,
+            ctx.style.ring,
+            ctx.has_items,
+            window,
+            cx,
+        );
+        let trigger = trigger.when(ctx.has_items, |trigger| {
+            trigger
+                .on_click(move |event, window, cx| {
+                    if feedback.borrow().blocks_activation(event) {
+                        return;
+                    }
+                    activate_feedback(event, &feedback, window, cx);
+                    activate(window, cx);
+                })
+                .on_a11y_action(gpui::AccessibleAction::Click, move |_, window, cx| {
+                    accessibility(window, cx)
+                })
+                .on_a11y_action(
+                    if open {
+                        gpui::AccessibleAction::Collapse
+                    } else {
+                        gpui::AccessibleAction::Expand
+                    },
+                    move |_, window, cx| request_accessibility(!open, window, cx),
+                )
+                .capture_key_down(move |event, window, cx| {
+                    if is_activation_key(event) {
+                        keyboard(window, cx);
+                        cx.stop_propagation();
+                    }
+                })
+        });
         let trigger = ctx
             .visual
-            .decorate(
-                style_button(
-                    trigger,
-                    ctx.visual.fill,
-                    ctx.visual.ink,
-                    ctx.style.ring,
-                    ctx.has_items,
-                ),
-                ctx.scale,
-                ctx.shadow,
-                content,
-            )
+            .decorate(trigger, ctx.scale, ctx.shadow, content)
             .opacity(ctx.visibility_alpha);
         let measure_trigger = ctx.state.clone();
         let trigger = div().relative().child(trigger).child(
@@ -301,6 +304,7 @@ impl FabMenu {
                     ctx.request,
                     ctx.style,
                     window,
+                    cx,
                 ));
             popup = popup
                 .on_position(move |position, _| record_bounds.bounds.set(position.bounds))

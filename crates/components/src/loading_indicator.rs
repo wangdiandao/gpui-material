@@ -7,7 +7,8 @@ use gpui::{
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
 };
 use gpui_material_foundation::{
-    ShapeMorphSequence, ShapePolygon, color, current_material_theme, is_bounds_visible,
+    ShapeMorphSequence, ShapePolygon, apply_corner_shape, color, current_material_theme,
+    is_bounds_visible, sanitize_positive_px,
 };
 use gpui_material_theme::{ColorRole, CornerShape, Direction, MaterialShape};
 
@@ -115,8 +116,8 @@ impl LoadingIndicator {
     /// Defaults to `48px`. Unless [`Self::active_size`] is explicitly set, the active polygon
     /// extent scales proportionally (`38 / 48` of the container size).
     pub fn size(mut self, size: Pixels) -> Self {
-        if let Some(value) = sanitize_positive_pixels(size) {
-            self.size = Some(value);
+        if let Some(value) = sanitize_positive_px(size) {
+            self.size = Some(f32::from(value));
         }
         self
     }
@@ -127,8 +128,8 @@ impl LoadingIndicator {
     /// Defaults to `38px` at the default `48px` container size, or proportionally scaled when
     /// [`Self::size`] is set.
     pub fn active_size(mut self, size: Pixels) -> Self {
-        if let Some(value) = sanitize_positive_pixels(size) {
-            self.active_size = Some(value);
+        if let Some(value) = sanitize_positive_px(size) {
+            self.active_size = Some(f32::from(value));
         }
         self
     }
@@ -228,7 +229,8 @@ impl RenderOnce for LoadingIndicator {
         let background = self
             .container_color
             .unwrap_or_else(|| color(theme.colors.color(ColorRole::PrimaryContainer)));
-        let (_, radii, active_size) = self.resolved_contained_geometry(theme.layout.direction);
+        let direction = theme.layout.direction;
+        let (_, _, active_size) = self.resolved_contained_geometry(direction);
         let reduced = cx.reduce_motion();
         let running =
             self.value.is_none() && !reduced && window.is_window_active() && window.is_visible();
@@ -292,21 +294,10 @@ impl RenderOnce for LoadingIndicator {
             .flex_none()
             .child(icon);
         if self.contained {
-            let [tl, tr, br, bl] = radii.map(px);
-            control = control
-                .rounded_tl(tl)
-                .rounded_tr(tr)
-                .rounded_br(br)
-                .rounded_bl(bl)
-                .bg(background);
+            control = apply_corner_shape(control, self.container_shape, direction).bg(background);
         }
         control.into_any_element()
     }
-}
-
-fn sanitize_positive_pixels(size: Pixels) -> Option<f32> {
-    let value = f32::from(size);
-    (value.is_finite() && value > 0.).then_some(value)
 }
 
 fn progress_node(id: ElementId, label: SharedString, value: Option<f32>) -> gpui_base::Progress {

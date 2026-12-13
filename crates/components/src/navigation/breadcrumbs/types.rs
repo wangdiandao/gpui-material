@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{AnyElement, App, Hsla, IntoElement, SharedString, Window};
 use gpui_material_foundation::{color, current_material_theme};
-use gpui_material_theme::ColorRole;
+use gpui_material_theme::{ColorRole, DISABLED_CONTENT_OPACITY};
 
 pub(super) type BreadcrumbSelect = Rc<dyn Fn(SharedString, &mut Window, &mut App)>;
 pub(super) type IconFactory = Rc<dyn Fn() -> AnyElement>;
@@ -48,7 +48,7 @@ pub(super) struct ResolvedColors {
     pub(super) current: Hsla,
     pub(super) separator: Hsla,
     pub(super) disabled: Hsla,
-    pub(super) hover: Hsla,
+    pub(super) state_layer: Hsla,
     pub(super) focus_ring: Hsla,
 }
 
@@ -62,8 +62,10 @@ impl BreadcrumbsColors {
             ancestor: self.ancestor.unwrap_or(on_surface_variant),
             current: self.current.unwrap_or(on_surface),
             separator: self.separator.unwrap_or(on_surface_variant),
-            disabled: self.disabled.unwrap_or_else(|| on_surface.opacity(0.38)),
-            hover: on_surface.opacity(0.08),
+            disabled: self
+                .disabled
+                .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTENT_OPACITY)),
+            state_layer: on_surface,
             focus_ring: role(ColorRole::Secondary),
         }
     }

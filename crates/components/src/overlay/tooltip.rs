@@ -186,6 +186,9 @@ pub struct Tooltip {
     pub(super) hide_delay: Duration,
 }
 
+pub(super) const DEFAULT_SHOW_DELAY: Duration = Duration::from_millis(500);
+pub(super) const DEFAULT_HIDE_DELAY: Duration = Duration::from_millis(200);
+
 impl Tooltip {
     /// Creates a plain tooltip anchored to `trigger` with the given descriptive text.
     pub fn plain(
@@ -216,8 +219,8 @@ impl Tooltip {
             offset: px(4.),
             positioner: None,
             appearance: Appearance::default(),
-            show_delay: Duration::from_millis(500),
-            hide_delay: Duration::from_millis(200),
+            show_delay: DEFAULT_SHOW_DELAY,
+            hide_delay: DEFAULT_HIDE_DELAY,
         }
     }
 

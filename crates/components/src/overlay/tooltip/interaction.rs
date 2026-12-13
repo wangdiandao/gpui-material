@@ -98,8 +98,8 @@ impl Interaction {
             presented: false,
             previous_focus: None,
             pressed: false,
-            show_delay: Duration::from_millis(500),
-            hide_delay: Duration::from_millis(200),
+            show_delay: super::DEFAULT_SHOW_DELAY,
+            hide_delay: super::DEFAULT_HIDE_DELAY,
         }
     }
 

@@ -1,10 +1,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, ElementId, Empty, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, ClickEvent, Context, ElementId, Empty, Entity, EventEmitter,
+    FocusHandle, Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
+    RenderOnce, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{
     Button as BaseButton, NumberInput as BaseNumberInput, StepAction as BaseStepAction,
@@ -14,8 +13,12 @@ use gpui_material_components::{
     Icon, IconName, Text, TextField, TextFieldColors, TextFieldEvent, TextFieldState,
     TextFieldVariant,
 };
-use gpui_material_foundation::{color, current_material_strings, current_material_theme};
-use gpui_material_theme::{ColorRole, Density, Direction};
+use gpui_material_foundation::{
+    FocusRingPlacement, ThemeScope, color,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_strings, current_material_theme_rc,
+};
+use gpui_material_theme::{ColorRole, CornerRole, DISABLED_CONTENT_OPACITY, Density, Direction};
 
 /// Direction of a discrete step on [`NumberInput`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -541,14 +544,16 @@ impl NumberInput {
 
 impl RenderOnce for NumberInput {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx);
-        let rtl = theme.layout.direction == Direction::Rtl;
+        let theme = current_material_theme_rc(window, cx);
+        let direction = theme.layout.direction;
+        let rtl = direction == Direction::Rtl;
         let button_side = match theme.layout.density {
             Density::Compact => px(32.),
             Density::Standard => px(36.),
             Density::Comfortable => px(40.),
         };
         let editor = self.state.read(cx).editor().clone();
+        let editor_focus = self.state.read(cx).focus_handle(cx);
         let state_disabled = self.state.read(cx).is_disabled(cx);
         let state_readonly = self.state.read(cx).is_readonly(cx);
         let disabled = self.disabled || state_disabled;
@@ -556,13 +561,18 @@ impl RenderOnce for NumberInput {
         let can_inc = !disabled && !state_readonly && self.state.read(cx).can_increment(cx);
 
         let icon_enabled = color(theme.colors.color(ColorRole::OnSurfaceVariant));
-        let icon_disabled = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38);
-        let hover_bg = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.08);
-        let active_bg = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.12);
+        let icon_disabled =
+            color(theme.colors.color(ColorRole::OnSurface)).opacity(DISABLED_CONTENT_OPACITY);
+        let state_ink = color(theme.colors.color(ColorRole::OnSurface));
+        let focus_ring = color(theme.colors.color(ColorRole::Secondary));
 
         let state_for_step = self.state.clone();
-        let on_step_cb = self.on_step.clone();
-        let on_change_cb = self.on_change.clone();
+        let on_step_cb = self.on_step.map(|cb| {
+            ThemeScope::bind_arg(move |action, window, cx| cb(action, window, cx), window, cx)
+        });
+        let on_change_cb = self.on_change.map(|cb| {
+            ThemeScope::bind_arg(move |value, window, cx| cb(value, window, cx), window, cx)
+        });
         let perform_step: StepCallback = Rc::new(move |action, window, cx| {
             let changed = state_for_step.update(cx, |state, cx| {
                 state.focus(window, cx);
@@ -584,12 +594,22 @@ impl RenderOnce for NumberInput {
                                  icon: IconName,
                                  enabled: bool,
                                  action: NumberStepAction,
-                                 perform: StepCallback| {
+                                 perform: StepCallback,
+                                 window: &mut Window,
+                                 cx: &mut App| {
             let tint = if enabled { icon_enabled } else { icon_disabled };
-            BaseButton::new((self.id.clone(), suffix))
+            let btn_id = ElementId::from((self.id.clone(), suffix));
+            let feedback = ripple_state(&btn_id, enabled, window, cx);
+            let mut interaction = feedback
+                .borrow()
+                .interaction(enabled, &editor_focus, window);
+            interaction.focus_visible = false;
+            let button = BaseButton::new(btn_id)
                 .focusable(false)
                 .disabled(!enabled)
                 .accessibility_label(label)
+                .relative()
+                .overflow_hidden()
                 .w(button_side)
                 .h(button_side)
                 .rounded_full()
@@ -597,20 +617,43 @@ impl RenderOnce for NumberInput {
                 .items_center()
                 .justify_center()
                 .text_color(tint)
-                .when(enabled, |this| {
-                    this.cursor_pointer()
-                        .hover(move |style| style.bg(hover_bg))
-                        .active(move |style| style.bg(active_bg))
+                .child(
+                    feedback_overlay(
+                        feedback.clone(),
+                        CornerRole::Full.shape(),
+                        direction,
+                        interaction,
+                        state_ink,
+                        focus_ring,
+                    )
+                    .focus_ring_placement(FocusRingPlacement::Inset),
+                )
+                .child(Icon::new(icon).size(px(18.)).inherit_color());
+
+            if enabled {
+                let click_feedback = feedback.clone();
+                feedback_target(
+                    button
+                        .cursor_pointer()
                         .on_mouse_down(MouseButton::Left, |_, window, cx| {
                             window.prevent_default();
                             cx.stop_propagation();
                         })
-                        .on_click(move |_, window, cx| {
+                        .on_click(move |event: &ClickEvent, window, cx| {
+                            if click_feedback.borrow().blocks_activation(event) {
+                                return;
+                            }
+                            activate_feedback(event, &click_feedback, window, cx);
                             cx.stop_propagation();
                             perform(action, window, cx);
-                        })
-                })
-                .child(Icon::new(icon).size(px(18.)).inherit_color())
+                        }),
+                    feedback,
+                    true,
+                    None,
+                )
+            } else {
+                button
+            }
         };
 
         let mut field = TextField::new((self.id.clone(), "field"), self.label.clone(), &editor)
@@ -643,6 +686,7 @@ impl RenderOnce for NumberInput {
         let increment_label = self
             .increment_label
             .unwrap_or_else(|| SharedString::from(strings.increase.clone()));
+        drop(strings);
 
         match self.stepper {
             NumberInputStepper::Split => {
@@ -653,6 +697,8 @@ impl RenderOnce for NumberInput {
                     can_dec,
                     NumberStepAction::Decrement,
                     perform_step.clone(),
+                    window,
+                    cx,
                 );
                 let inc = build_step_button(
                     "increment",
@@ -661,6 +707,8 @@ impl RenderOnce for NumberInput {
                     can_inc,
                     NumberStepAction::Increment,
                     perform_step.clone(),
+                    window,
+                    cx,
                 );
                 field = field.leading(dec).trailing(inc);
             }
@@ -672,6 +720,8 @@ impl RenderOnce for NumberInput {
                     can_dec,
                     NumberStepAction::Decrement,
                     perform_step.clone(),
+                    window,
+                    cx,
                 );
                 let inc = build_step_button(
                     "increment",
@@ -680,6 +730,8 @@ impl RenderOnce for NumberInput {
                     can_inc,
                     NumberStepAction::Increment,
                     perform_step.clone(),
+                    window,
+                    cx,
                 );
                 let group = div()
                     .flex()

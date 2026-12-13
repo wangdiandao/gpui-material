@@ -12,14 +12,16 @@ use gpui_material_components::{
     AdaptivePane, AdaptivePaneLayout, AdaptivePaneState, AppBar, AppBarItem, AppBarRow, Badge,
     BottomSheetState, BottomSheetValue, BreadcrumbItem, Breadcrumbs, Button, Card, ChoiceOption,
     ChoiceTile, Dialog, DialogState, DropdownOption, EmptyView, ExposedDropdown,
-    ExposedDropdownState, List, ListItem, Menu, MenuItem, PaneDestination, PaneRole, Sheet,
-    SheetEdge, SheetMode, Text, Tooltip, TooltipState,
+    ExposedDropdownState, Icon, IconName, List, ListItem, Menu, MenuItem, NavigationDrawer,
+    NavigationDrawerMode, NavigationItem, NavigationItems, PaneDestination, PaneRole, SemanticTone,
+    Sheet, SheetEdge, SheetMode, Snackbar, SnackbarHost, TabVariant, Tabs, Text, TextField,
+    TextFieldState, Tooltip, TooltipState,
 };
 use gpui_material_foundation::{
     MaterialRoot,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
-use gpui_material_theme::MaterialTheme;
+use gpui_material_theme::{LogicalEdges, MaterialTheme};
 
 fn open_test_window<V: Render + 'static>(
     cx: &mut TestAppContext,
@@ -1145,4 +1147,457 @@ fn sheet_dialog_card_multipane_and_app_bar_guard_blank_labels(cx: &mut TestAppCo
         window.render_frame(cx);
     })
     .unwrap();
+}
+
+#[gpui::test]
+fn modal_navigation_drawer_honors_reduced_motion_and_viewport_insets(cx: &mut TestAppContext) {
+    struct DrawerHost {
+        state: Entity<DialogState>,
+    }
+
+    impl Render for DrawerHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let items = NavigationItems::new(
+                "drawer-items",
+                "Sections",
+                [
+                    NavigationItem::new("inbox", "Inbox")
+                        .icon(Icon::new(IconName::Inbox))
+                        .selected_icon(Icon::new(IconName::Inbox).filled(true)),
+                    NavigationItem::new("archive", "Archive").icon(Icon::new(IconName::Archive)),
+                ],
+            )
+            .selected("inbox");
+            div().size_full().child(
+                NavigationDrawer::new("modal-drawer", items)
+                    .mode(NavigationDrawerMode::Modal)
+                    .modal_state(&self.state)
+                    .headline("Workspace")
+                    .viewport_insets(LogicalEdges {
+                        top: 48.,
+                        bottom: 16.,
+                        start: 20.,
+                        end: 0.,
+                    }),
+            )
+        }
+    }
+
+    let state = cx.update(|cx| cx.new(DialogState::new));
+    let drawer_state = state.clone();
+    let handle = open_test_window(cx, true, move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&drawer_state, |_, _, cx| cx.notify()).detach();
+            DrawerHost {
+                state: drawer_state,
+            }
+        })
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.activate_window();
+        state.update(cx, |s, cx| s.open(window, cx));
+        window.render_frame(cx);
+
+        // With reduced motion enabled, the modal drawer opens immediately at full inset viewport.
+        let host = window.find("sheet-host");
+        assert_eq!(host.bounds().origin.x, px(20.));
+        assert_eq!(host.bounds().origin.y, px(48.));
+        assert_eq!(host.bounds().size.height, px(600. - 48. - 16.));
+
+        // Closing under reduced motion removes the modal host on the very next frame (no 240ms exit).
+        state.update(cx, |s, cx| s.close(window, cx));
+        window.render_frame(cx);
+        assert!(
+            window.try_find("sheet-host").is_none(),
+            "reduced-motion modal NavigationDrawer must unmount immediately on close"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn snackbar_danger_tone_exposes_alert_role_and_assertive_live_region(cx: &mut TestAppContext) {
+    struct SnackbarView {
+        host: Entity<SnackbarHost>,
+    }
+
+    impl Render for SnackbarView {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(self.host.clone())
+        }
+    }
+
+    let host = cx.update(|cx| cx.new(|_| SnackbarHost::default()));
+    let view_host = host.clone();
+    let handle = open_test_window(cx, true, move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&view_host, |_, _, cx| cx.notify()).detach();
+            SnackbarView { host: view_host }
+        })
+    });
+
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    visual.update(|window, cx| {
+        host.update(cx, |host, cx| {
+            host.enqueue(
+                Snackbar::new("Deletion failed").tone(SemanticTone::Danger),
+                window,
+                cx,
+            );
+        });
+        window.activate_window();
+        window.render_frame(cx);
+    });
+    visual.run_until_parked();
+
+    visual.update(|window, _| {
+        let msg_id = ElementId::from(("snackbar-message", 1usize));
+        let msg = window.find(msg_id.clone());
+        assert_eq!(msg.role(), Some(Role::Alert));
+        assert_eq!(msg.label(), Some("Deletion failed"));
+    });
+
+    visual.update(|window, cx| {
+        host.update(cx, |host, cx| {
+            host.replace(Snackbar::new("Saved changes"), window, cx);
+        });
+        window.render_frame(cx);
+    });
+    visual.run_until_parked();
+
+    visual.update(|window, _| {
+        let msg_id = ElementId::from(("snackbar-message", 2usize));
+        let msg = window.find(msg_id.clone());
+        assert_eq!(msg.role(), Some(Role::Status));
+        assert_eq!(msg.label(), Some("Saved changes"));
+    });
+}
+
+#[gpui::test]
+fn menu_item_radio_exposes_menu_item_radio_role_and_toggled_state(cx: &mut TestAppContext) {
+    struct RadioMenuHost;
+
+    impl Render for RadioMenuHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(
+                Menu::new(
+                    "sort-menu",
+                    Button::new("sort-trigger", "Sort"),
+                    [
+                        MenuItem::new("sort-name", "Name").radio(true),
+                        MenuItem::new("sort-date", "Date").radio(false),
+                    ],
+                )
+                .open(true),
+            )
+        }
+    }
+
+    let handle = open_test_window(cx, true, |_, cx| cx.new(|_| RadioMenuHost));
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    visual.update(|window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+    });
+    visual.run_until_parked();
+
+    visual.update(|window, _| {
+        let selected = window.find("sort-name");
+        let unselected = window.find("sort-date");
+        assert_eq!(selected.role(), Some(Role::MenuItemRadio));
+        assert_eq!(unselected.role(), Some(Role::MenuItemRadio));
+
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let selected_block = node_block_for_element_id(&tree, &"sort-name".into());
+        let unselected_block = node_block_for_element_id(&tree, &"sort-date".into());
+        assert!(
+            selected_block.contains("\"toggled\": \"True\""),
+            "selected radio menu item must be toggled True:\n{selected_block}"
+        );
+        assert!(
+            unselected_block.contains("\"toggled\": \"False\""),
+            "unselected radio menu item must be toggled False:\n{unselected_block}"
+        );
+    });
+}
+
+#[gpui::test]
+fn structured_dialog_sizes_naturally_within_280_to_560_dp_and_respects_explicit_width(
+    cx: &mut TestAppContext,
+) {
+    struct DialogSizingHost {
+        natural: Entity<DialogState>,
+        explicit: Entity<DialogState>,
+    }
+
+    impl Render for DialogSizingHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .child(
+                    Dialog::new("natural-dialog", &self.natural, "Confirm")
+                        .description("Save?")
+                        .confirm("OK", |_, _| true),
+                )
+                .child(
+                    Dialog::new("explicit-dialog", &self.explicit, "Date")
+                        .width(px(360.))
+                        .confirm("OK", |_, _| true),
+                )
+        }
+    }
+
+    let (natural, explicit) = cx.update(|cx| (cx.new(DialogState::new), cx.new(DialogState::new)));
+    let n = natural.clone();
+    let e = explicit.clone();
+    let handle = open_test_window(cx, true, move |_, cx| {
+        cx.new(|cx| {
+            cx.observe(&n, |_, _, cx| cx.notify()).detach();
+            cx.observe(&e, |_, _, cx| cx.notify()).detach();
+            DialogSizingHost {
+                natural: n,
+                explicit: e,
+            }
+        })
+    });
+
+    cx.update_window(handle, |_, window, cx| {
+        window.activate_window();
+        natural.update(cx, |s, cx| s.open(window, cx));
+        window.render_frame(cx);
+
+        let natural_bounds = window.find("natural-dialog").bounds();
+        assert!(
+            natural_bounds.size.width >= px(280.) && natural_bounds.size.width < px(560.),
+            "short structured dialog should size naturally in 280..560dp, got {:?}",
+            natural_bounds.size.width
+        );
+
+        natural.update(cx, |s, cx| s.close(window, cx));
+        explicit.update(cx, |s, cx| s.open(window, cx));
+        window.render_frame(cx);
+
+        let explicit_bounds = window.find("explicit-dialog").bounds();
+        assert!(
+            (explicit_bounds.size.width - px(360.)).abs() <= px(1.),
+            "explicit .width(360) must be respected, got {:?}",
+            explicit_bounds.size.width
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn tabs_primary_and_secondary_with_icons_apply_64_and_48_dp_heights(cx: &mut TestAppContext) {
+    struct TabsHost;
+
+    impl Render for TabsHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let primary_items = NavigationItems::new(
+                "primary-tabs",
+                "Primary sections",
+                [
+                    NavigationItem::new("home", "Home").icon(Icon::new(IconName::Inbox)),
+                    NavigationItem::new("saved", "Saved").icon(Icon::new(IconName::Favorite)),
+                ],
+            )
+            .selected("home");
+            let secondary_items = NavigationItems::new(
+                "secondary-tabs",
+                "Secondary sections",
+                [
+                    NavigationItem::new("all", "All").icon(Icon::new(IconName::Inbox)),
+                    NavigationItem::new("recent", "Recent").icon(Icon::new(IconName::Archive)),
+                ],
+            )
+            .selected("all");
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(Tabs::new(primary_items).variant(TabVariant::Primary))
+                .child(Tabs::new(secondary_items).variant(TabVariant::Secondary))
+        }
+    }
+
+    let handle = open_test_window(cx, true, |_, cx| cx.new(|_| TabsHost));
+    cx.update_window(handle, |_, window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+
+        let primary_height = window.find("primary-tabs").bounds().size.height;
+        let secondary_height = window.find("secondary-tabs").bounds().size.height;
+        assert!(
+            primary_height >= px(64.),
+            "Primary tabs with icons must be >= 64dp tall, got {primary_height:?}"
+        );
+        assert!(
+            (secondary_height - px(48.)).abs() <= px(2.),
+            "Secondary tabs with icons must remain 48dp inline height, got {secondary_height:?}"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn text_field_placeholder_and_read_only_builders_wire_accessibility(cx: &mut TestAppContext) {
+    struct TextFieldHost {
+        ro_state: Entity<TextFieldState>,
+        rw_state: Entity<TextFieldState>,
+    }
+
+    impl Render for TextFieldHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .child(
+                    TextField::outlined("ro-field", "API Key", &self.ro_state)
+                        .placeholder("sk-live-...")
+                        .read_only(true),
+                )
+                .child(
+                    TextField::outlined("rw-field", "Name", &self.rw_state)
+                        .placeholder("Enter name"),
+                )
+        }
+    }
+
+    let (handle, view) = open_test_window_with_view(cx, true, |window, cx| {
+        let ro_state = cx.new(|cx| TextFieldState::new(window, cx));
+        let rw_state = cx.new(|cx| TextFieldState::new(window, cx));
+        cx.new(|_| TextFieldHost { ro_state, rw_state })
+    });
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    visual.update(|window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+
+        let ro_state = view.read(cx).ro_state.clone();
+        let rw_state = view.read(cx).rw_state.clone();
+        assert!(ro_state.read(cx).presentation().is_readonly());
+        assert!(!rw_state.read(cx).presentation().is_readonly());
+
+        let field = window.find("ro-field");
+        assert_eq!(field.role(), Some(Role::TextInput));
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let ro_block = node_block_for_element_id(&tree, &"ro-field".into());
+        assert!(
+            ro_block.contains("\"placeholder\": \"sk-live-...\""),
+            "placeholder builder must populate aria_placeholder:\n{ro_block}"
+        );
+        assert!(
+            !ro_block.contains("\"SetValue\""),
+            "read_only(true) field must suppress SetValue accessibility action:\n{ro_block}"
+        );
+        let rw_block = node_block_for_element_id(&tree, &"rw-field".into());
+        assert!(
+            rw_block.contains("\"placeholder\": \"Enter name\""),
+            "placeholder builder must populate aria_placeholder:\n{rw_block}"
+        );
+        assert!(
+            rw_block.contains("\"SetValue\""),
+            "editable field must expose SetValue accessibility action:\n{rw_block}"
+        );
+    });
+}
+
+#[gpui::test]
+fn dropdown_option_disabled_skips_selection_and_exposes_disabled_state(cx: &mut TestAppContext) {
+    struct DropdownHost {
+        state: Entity<ExposedDropdownState>,
+        selected: std::rc::Rc<std::cell::RefCell<Option<ElementId>>>,
+    }
+
+    impl Render for DropdownHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let selected = self.selected.clone();
+            div().size_full().p_4().child(
+                ExposedDropdown::new(
+                    "tier-dropdown",
+                    "Plan",
+                    &self.state,
+                    [
+                        DropdownOption::new("free", "Free")
+                            .disabled(true)
+                            .supporting("Unavailable"),
+                        DropdownOption::new("pro", "Pro")
+                            .icon(Icon::new(IconName::Check))
+                            .supporting("Recommended"),
+                    ],
+                )
+                .open(true)
+                .on_select(move |option, _, _| {
+                    *selected.borrow_mut() = Some(option.id.clone());
+                }),
+            )
+        }
+    }
+
+    let selected = std::rc::Rc::new(std::cell::RefCell::new(None::<ElementId>));
+    let selected_host = selected.clone();
+    let (handle, view) = open_test_window_with_view(cx, true, move |window, cx| {
+        let state = cx.new(|cx| ExposedDropdownState::new("", false, window, cx));
+        cx.new(|_| DropdownHost {
+            state,
+            selected: selected_host,
+        })
+    });
+    let mut visual = VisualTestContext::from_window(handle, cx);
+    visual.simulate_accessibility_activation();
+
+    visual.update(|window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+
+        let tree = window.debug_a11y_tree_json().unwrap();
+        let free_block = node_block_for_element_id(&tree, &"free".into());
+        assert!(
+            !free_block.contains("\"Click\""),
+            "disabled DropdownOption must not register Click action:\n{free_block}"
+        );
+        let pro_block = node_block_for_element_id(&tree, &"pro".into());
+        assert!(
+            pro_block.contains("\"Click\""),
+            "enabled DropdownOption must register Click action:\n{pro_block}"
+        );
+    });
+
+    // Clicking the disabled option must not select it; clicking the enabled option selects "pro".
+    let free_center = visual.update(|window, _| window.find("free").bounds().center());
+    visual.simulate_click(free_center, gpui::Modifiers::none());
+    visual.run_until_parked();
+    assert_eq!(*selected.borrow(), None);
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host
+            .state
+            .read(cx)
+            .selected_option_id()
+            .cloned()),
+        None
+    );
+
+    let pro_center = visual.update(|window, _| window.find("pro").bounds().center());
+    visual.simulate_click(pro_center, gpui::Modifiers::none());
+    visual.run_until_parked();
+    assert_eq!(*selected.borrow(), Some(ElementId::from("pro")));
+    assert_eq!(
+        visual.read_entity(&view, |host, cx| host
+            .state
+            .read(cx)
+            .selected_option_id()
+            .cloned()),
+        Some(ElementId::from("pro"))
+    );
 }

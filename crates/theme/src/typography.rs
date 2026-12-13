@@ -225,13 +225,13 @@ impl Default for Typography {
 }
 
 impl Typography {
-    /// Sets the theme's text scale. The range is 1.0–2.0, with NaN using 1.0.
+    /// Sets the theme's text scale. The range is 0.5–2.0, with NaN using 1.0.
     pub fn with_text_scale(mut self, scale: f32) -> Self {
         self.text_scale = normalize_text_scale(scale);
         self
     }
 
-    /// Returns the active text scale multiplier in `1.0..=2.0`.
+    /// Returns the active text scale multiplier in `0.5..=2.0`.
     pub fn text_scale(&self) -> f32 {
         self.text_scale
     }
@@ -263,7 +263,7 @@ fn normalize_text_scale(scale: f32) -> f32 {
     if scale.is_nan() {
         default_text_scale()
     } else {
-        scale.clamp(1.0, 2.0)
+        scale.clamp(0.5, 2.0)
     }
 }
 

@@ -7,7 +7,7 @@ use gpui::{
 use gpui_base::TestSupportExt;
 use gpui_material_foundation::{
     LoopClock, PaintLayers, Shape, ShapeFit, ShapePolygon, Surface, SurfaceBorder, color,
-    current_material_theme, is_bounds_visible,
+    current_material_theme, is_bounds_visible, sanitize_non_negative_px as sanitize_extent,
 };
 use gpui_material_theme::{ColorRole, Elevation};
 use web_time::Instant;
@@ -58,7 +58,7 @@ pub struct MaterialShapeView {
     breathing: Option<BreathingSpec>,
     clip_backdrop: Option<Hsla>,
     children: Vec<AnyElement>,
-    #[cfg(test)]
+    #[cfg(all(test, feature = "test-support"))]
     motion_observer: Option<Rc<RefCell<Option<gpui::Entity<ShapeViewMotion>>>>>,
 }
 
@@ -84,7 +84,7 @@ impl MaterialShapeView {
             breathing: None,
             clip_backdrop: None,
             children: Vec::new(),
-            #[cfg(test)]
+            #[cfg(all(test, feature = "test-support"))]
             motion_observer: None,
         }
     }
@@ -231,7 +231,7 @@ impl MaterialShapeView {
         self
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "test-support"))]
     fn observe_motion(mut self, slot: Rc<RefCell<Option<gpui::Entity<ShapeViewMotion>>>>) -> Self {
         self.motion_observer = Some(slot);
         self
@@ -271,7 +271,7 @@ impl RenderOnce for MaterialShapeView {
                     window.use_keyed_state((id.clone(), "shape-view-clock"), cx, |_, _| {
                         ShapeViewMotion::default()
                     });
-                #[cfg(test)]
+                #[cfg(all(test, feature = "test-support"))]
                 if let Some(observer) = &self.motion_observer {
                     *observer.borrow_mut() = Some(entity.clone());
                 }
@@ -511,15 +511,6 @@ impl ShapeViewMotion {
         }
         #[cfg(not(test))]
         let _ = base_rotation_radians;
-    }
-}
-
-fn sanitize_extent(value: Pixels) -> Pixels {
-    let raw = f32::from(value);
-    if raw.is_finite() && raw >= 0. {
-        value
-    } else {
-        px(0.)
     }
 }
 

@@ -1,5 +1,7 @@
-use gpui::{Hsla, Pixels, Rgba, px};
-use gpui_material_foundation::InteractionState;
+use gpui::Hsla;
+use gpui_material_foundation::{InteractionState, SurfaceBorder};
+#[cfg_attr(not(feature = "full"), allow(unused_imports))]
+pub(crate) use gpui_material_foundation::{mix_color, sanitize_non_negative_px as finite_length};
 use gpui_material_theme::{CornerShape, Elevation};
 
 /// Material Expressive sizes, from extra small to extra large.
@@ -67,13 +69,7 @@ impl ButtonColors {
 }
 
 /// A stroke for any control variant. A zero width removes its outline.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ControlBorder {
-    /// Stroke thickness in logical pixels.
-    pub width: Pixels,
-    /// Stroke color.
-    pub color: Hsla,
-}
+pub type ControlBorder = SurfaceBorder;
 
 /// Optional Material elevation levels. Disabled takes precedence, followed by
 /// dragged, pressed, keyboard focus, hover, and rest.
@@ -117,33 +113,6 @@ pub(crate) struct ButtonStyle {
     pub(crate) shapes: ControlShapes,
     pub(crate) border: Option<ControlBorder>,
     pub(crate) elevations: ControlElevations,
-}
-
-pub(crate) fn finite_length(length: Pixels) -> Pixels {
-    if f32::from(length).is_finite() {
-        length.max(px(0.))
-    } else {
-        px(0.)
-    }
-}
-
-pub(crate) fn mix_color(from: Hsla, to: Hsla, fraction: f32) -> Hsla {
-    if fraction <= 0. {
-        return from;
-    }
-    if fraction >= 1. {
-        return to;
-    }
-    let from = Rgba::from(from);
-    let to = Rgba::from(to);
-    let mix = |a, b| a + (b - a) * fraction;
-    Rgba {
-        r: mix(from.r, to.r),
-        g: mix(from.g, to.g),
-        b: mix(from.b, to.b),
-        a: mix(from.a, to.a),
-    }
-    .into()
 }
 
 #[cfg(test)]

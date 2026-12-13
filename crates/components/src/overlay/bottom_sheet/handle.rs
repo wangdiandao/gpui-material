@@ -62,7 +62,7 @@ impl Driver {
             if !self.request(target, window, cx) {
                 let _ = self.state.update(cx, |state, cx| {
                     state.target = state.current;
-                    state.move_to_target(true, cx);
+                    state.move_to_target(true, window, cx);
                     cx.notify();
                     window.refresh();
                 });

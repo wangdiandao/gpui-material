@@ -279,7 +279,7 @@ fn side_sheet_places_docked_and_detached_panels_on_each_logical_edge(cx: &mut Te
                         "{mode:?} {edge:?} {side:?} {placement:?} {bounds:?}"
                     );
                     assert!((bounds.bottom() - bottom).abs() <= px(1.), "{bounds:?}");
-                    assert!(bounds.size.width > px(0.) && bounds.size.width <= px(245.));
+                    assert!(bounds.size.width > px(0.) && bounds.size.width <= px(256.));
                     let actual = if left {
                         bounds.left()
                     } else {
@@ -752,7 +752,7 @@ fn standard_sheet_without_open_preserves_always_open_rendering(cx: &mut TestAppC
         let sheet = find(window, &[], &"legacy-standard".into()).unwrap();
         assert_eq!(sheet.role(), Some(Role::Group));
         assert!(
-            (sheet.bounds().size.width - px(240.)).abs() <= px(1.),
+            (sheet.bounds().size.width - px(256.)).abs() <= px(1.),
             "legacy standard sheet should render immediately at full width, got {:?}",
             sheet.bounds().size.width
         );
@@ -873,7 +873,7 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
         draw(window, cx);
         let slot_width = find(window, &[], &presence_id).unwrap().bounds().size.width;
         assert!(
-            slot_width > px(0.) && slot_width < px(240.),
+            slot_width > px(0.) && slot_width < px(256.),
             "docked standard sheet should animate enter width smoothly, got {slot_width:?}"
         );
         let panel_width = find(window, &[], &"std-docked-sheet".into())
@@ -882,7 +882,7 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
             .size
             .width;
         assert!(
-            (panel_width - px(240.)).abs() <= px(1.),
+            (panel_width - px(256.)).abs() <= px(1.),
             "inner sheet panel must keep full extent width during enter, got {panel_width:?}"
         );
     })
@@ -893,7 +893,7 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
     cx.update_window(window, |_, window, cx| {
         draw(window, cx);
         let slot_width = find(window, &[], &presence_id).unwrap().bounds().size.width;
-        assert!((slot_width - px(240.)).abs() <= px(1.), "{slot_width:?}");
+        assert!((slot_width - px(256.)).abs() <= px(1.), "{slot_width:?}");
         let sheet = find(window, &[], &"std-docked-sheet".into()).unwrap();
         assert_eq!(sheet.role(), Some(Role::Group));
         inside_focus.focus(window, cx);
@@ -952,7 +952,7 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
         draw(window, cx);
         let slot_width = find(window, &[], &presence_id).unwrap().bounds().size.width;
         assert!(
-            slot_width > px(0.) && slot_width < px(240.),
+            slot_width > px(0.) && slot_width < px(256.),
             "docked standard sheet should animate exit width smoothly, got {slot_width:?}"
         );
         let panel_width = find(window, &[], &"std-docked-sheet".into())
@@ -961,7 +961,7 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
             .size
             .width;
         assert!(
-            (panel_width - px(240.)).abs() <= px(1.),
+            (panel_width - px(256.)).abs() <= px(1.),
             "inner sheet panel must keep full extent width during exit, got {panel_width:?}"
         );
     })
@@ -1040,7 +1040,7 @@ fn standard_detached_side_sheet_animates_enter_and_exit_and_unmounts(cx: &mut Te
         "sheet-presence",
     )
         .into();
-    let total_width = px(220. + 10. + 16.);
+    let total_width = px(256. + 10. + 16.);
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
         window.draw(cx).clear(cx);
@@ -1075,7 +1075,7 @@ fn standard_detached_side_sheet_animates_enter_and_exit_and_unmounts(cx: &mut Te
             .size
             .width;
         assert!(
-            (panel_w - px(220.)).abs() <= px(1.),
+            (panel_w - px(256.)).abs() <= px(1.),
             "detached inner panel must keep full extent width during enter, got {panel_w:?}"
         );
     })
@@ -1115,7 +1115,7 @@ fn standard_detached_side_sheet_animates_enter_and_exit_and_unmounts(cx: &mut Te
             .size
             .width;
         assert!(
-            (panel_w - px(220.)).abs() <= px(1.),
+            (panel_w - px(256.)).abs() <= px(1.),
             "detached inner panel must keep full extent width during exit, got {panel_w:?}"
         );
     })
@@ -1329,7 +1329,7 @@ fn standard_sheet_respects_reduced_motion_and_rtl_mirrored_slide_edges(cx: &mut 
         cx.update_window(window, |_, window, cx| {
             sync_and_draw(window, cx, direction);
             let slot = find(window, &[], &presence_id).unwrap().bounds();
-            assert!((slot.size.width - px(200.)).abs() <= px(1.));
+            assert!((slot.size.width - px(256.)).abs() <= px(1.));
         })
         .unwrap();
 

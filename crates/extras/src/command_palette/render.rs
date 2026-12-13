@@ -1,8 +1,8 @@
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    AccessibleAction, App, ElementId, Entity, EntityInputHandler, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, RenderOnce, Role, SharedString,
+    AccessibleAction, App, ClickEvent, ElementId, Entity, EntityInputHandler, Focusable,
+    InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, transparent_black,
 };
 use gpui_base::{
@@ -14,13 +14,19 @@ use gpui_material_components::{
     Scrollbar, Text, TextField, TextFieldColorOverrides, TextFieldColors,
 };
 use gpui_material_foundation::{
-    Surface, color, current_material_strings, current_material_theme, isolated_scroll,
+    FocusRingPlacement, InteractionState, Surface, ThemeScope, color,
+    control_feedback::{
+        FeedbackState, activate_feedback, feedback_overlay, feedback_target, ripple_state,
+    },
+    current_material_strings, current_material_theme_rc, is_activation_key, isolated_scroll,
 };
-use gpui_material_theme::{ColorRole, CornerRole, Direction, Elevation, TypeRole};
+use gpui_material_theme::{
+    ColorRole, CornerRole, DISABLED_CONTENT_OPACITY, Direction, Elevation, TypeRole,
+};
 
 use super::{
     CommandItem, CommandPalette, CommandPaletteState, SelectHandler,
-    state::{NavStep, matches_command, resolve_active_id, step_active_id},
+    state::{NavStep, filter_and_rank_commands, resolve_active_id, step_active_id},
 };
 
 fn execute_command(
@@ -45,7 +51,7 @@ fn execute_command(
 
 impl RenderOnce for CommandPalette {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let rtl = direction == Direction::Rtl;
         let density = theme.layout.density;
@@ -56,7 +62,8 @@ impl RenderOnce for CommandPalette {
         let secondary_container = color(theme.colors.color(ColorRole::SecondaryContainer));
         let on_secondary_container = color(theme.colors.color(ColorRole::OnSecondaryContainer));
         let surface_highest = color(theme.colors.color(ColorRole::SurfaceContainerHighest));
-        let disabled_fg = on_surface.opacity(0.38);
+        let focus_ring = color(theme.colors.color(ColorRole::Secondary));
+        let disabled_fg = on_surface.opacity(DISABLED_CONTENT_OPACITY);
 
         let divider_color = self.colors.divider.unwrap_or(outline_variant);
         let group_heading_color = self.colors.group_heading.unwrap_or(on_surface_variant);
@@ -87,7 +94,7 @@ impl RenderOnce for CommandPalette {
             .unwrap_or_else(|| SharedString::from(strings.close.clone()));
         let accessible_label = self
             .accessible_label
-            .unwrap_or_else(|| SharedString::from("Command palette"));
+            .unwrap_or_else(|| SharedString::from(strings.command_palette.clone()));
         drop(strings);
 
         let (dialog_state, editor, scroll, stored_query, stored_active) = {
@@ -120,28 +127,45 @@ impl RenderOnce for CommandPalette {
         });
         let show_clear = self.clearable && has_query && editor_editable;
 
-        let filtered: Vec<CommandItem> = self
-            .items
-            .into_iter()
-            .filter(|item| match &self.filter {
-                Some(predicate) => predicate(item, query.as_ref()),
-                None => matches_command(item, query.as_ref()),
-            })
-            .collect();
+        let filtered: Vec<CommandItem> =
+            filter_and_rank_commands(self.items, query.as_ref(), self.filter.as_ref());
         let active_id = resolve_active_id(&filtered, stored_active.as_ref());
 
         let palette_id = self.id.clone();
+        let row_feedbacks: Vec<(Rc<RefCell<FeedbackState>>, InteractionState)> = filtered
+            .iter()
+            .map(|item| {
+                let disabled = item.is_disabled();
+                let row_id = ElementId::from((palette_id.clone(), item.id().clone()));
+                let feedback = ripple_state(&row_id, !disabled, window, cx);
+                let mut interaction =
+                    feedback
+                        .borrow()
+                        .interaction(!disabled, &editor_focus, window);
+                interaction.focus_visible = false;
+                (feedback, interaction)
+            })
+            .collect();
+
         let state_for_keys = self.state.clone();
         let state_for_close = self.state.clone();
         let filtered_for_keys = Rc::new(filtered.clone());
-        let on_select = self.on_select;
+        let on_select: Option<SelectHandler> = self.on_select.map(|handler| {
+            let bound = ThemeScope::bind_event(
+                move |item: &CommandItem, window, cx| handler(item, window, cx),
+                window,
+                cx,
+            );
+            Rc::new(bound) as SelectHandler
+        });
         let on_select_for_keys = on_select.clone();
         let close_on_select = self.close_on_select;
         let max_results_height = self.max_results_height;
         let container_override = self.colors.container;
         let footer = self.footer;
         let row_min_h = px(density.interactive_size(48.0));
-        let row_radius = CornerRole::Medium.shape().radii(48., 48., direction)[0];
+        let row_shape = CornerRole::Medium.shape();
+        let row_radius = row_shape.radii(48., 48., direction)[0];
         let badge_radius = CornerRole::Small.shape().radii(24., 24., direction)[0];
         let input_colors = TextFieldColors {
             unfocused: TextFieldColorOverrides {
@@ -164,15 +188,25 @@ impl RenderOnce for CommandPalette {
                 .layer(self.layer)
                 .properties(self.properties)
                 .scrim_opacity(self.scrim_opacity)
+                .viewport_insets(self.viewport_insets)
                 .when_some(self.colors.scrim, Dialog::scrim_color);
 
         if let Some(on_dismiss_request) = self.on_dismiss_request {
-            dialog = dialog.on_dismiss_request(move |reason, window, cx| {
-                on_dismiss_request(reason, window, cx)
-            });
+            let bound = ThemeScope::bind_arg(
+                move |reason, window, cx| on_dismiss_request(reason, window, cx),
+                window,
+                cx,
+            );
+            dialog = dialog.on_dismiss_request(bound);
         }
 
-        let caller_on_closed = self.on_closed;
+        let caller_on_closed = self.on_closed.map(|handler| {
+            ThemeScope::bind_arg(
+                move |reason, window, cx| handler(reason, window, cx),
+                window,
+                cx,
+            )
+        });
         dialog = dialog.on_closed(move |reason, window, cx| {
             state_for_close.update(cx, |state, cx| state.emit_close(reason, cx));
             if let Some(on_closed) = &caller_on_closed {
@@ -206,7 +240,8 @@ impl RenderOnce for CommandPalette {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .pl(px(4.))
+                        .when(rtl, |el| el.pr(px(4.)))
+                        .when(!rtl, |el| el.pl(px(4.)))
                         .text_color(on_surface_variant)
                         .child(Icon::new(IconName::Search).size(px(20.))),
                 )
@@ -311,7 +346,9 @@ impl RenderOnce for CommandPalette {
                     .gap(px(2.));
 
                 let mut last_group: Option<SharedString> = None;
-                for item in filtered {
+                for (item, (row_feedback, row_interaction)) in
+                    filtered.into_iter().zip(row_feedbacks)
+                {
                     if let Some(group) = item.group_label()
                         && last_group.as_ref() != Some(group)
                     {
@@ -357,12 +394,14 @@ impl RenderOnce for CommandPalette {
                         on_surface_variant
                     };
 
-                    let mut row = BaseButton::new(row_id)
+                    let row = BaseButton::new(row_id)
                         .role(Role::ListBoxOption)
                         .accessibility_label(item.label().clone())
                         .disabled(disabled)
                         .focusable(false)
                         .aria_selected(is_active)
+                        .relative()
+                        .overflow_hidden()
                         .w_full()
                         .min_h(row_min_h)
                         .px(px(12.))
@@ -375,11 +414,18 @@ impl RenderOnce for CommandPalette {
                         .gap(px(12.))
                         .when(rtl, Styled::flex_row_reverse)
                         .when(is_active, |this| this.bg(active_bg))
-                        .when(!disabled && !is_active, |this| {
-                            this.cursor_pointer()
-                                .hover(|style| style.bg(on_surface.opacity(0.08)))
-                        })
-                        .when(!disabled && is_active, Styled::cursor_pointer)
+                        .when(!disabled, Styled::cursor_pointer)
+                        .child(
+                            feedback_overlay(
+                                row_feedback.clone(),
+                                row_shape,
+                                direction,
+                                row_interaction,
+                                fg,
+                                focus_ring,
+                            )
+                            .focus_ring_placement(FocusRingPlacement::Inset),
+                        )
                         .children(item.icon_name().map(|icon| {
                             div()
                                 .flex_none()
@@ -431,15 +477,20 @@ impl RenderOnce for CommandPalette {
                                 )
                         }));
 
-                    if !disabled {
+                    let row = if !disabled {
+                        let click_feedback = row_feedback.clone();
                         let click_item = item.clone();
                         let click_state = state_for_rows.clone();
                         let click_select = on_select.clone();
                         let a11y_item = item;
                         let a11y_state = state_for_rows.clone();
                         let a11y_select = on_select.clone();
-                        row = row
-                            .on_click(move |_, window, cx| {
+                        feedback_target(
+                            row.on_click(move |event: &ClickEvent, window, cx| {
+                                if click_feedback.borrow().blocks_activation(event) {
+                                    return;
+                                }
+                                activate_feedback(event, &click_feedback, window, cx);
                                 execute_command(
                                     click_item.clone(),
                                     &click_state,
@@ -450,17 +501,26 @@ impl RenderOnce for CommandPalette {
                                 );
                                 cx.stop_propagation();
                             })
-                            .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
-                                execute_command(
-                                    a11y_item.clone(),
-                                    &a11y_state,
-                                    a11y_select.as_ref(),
-                                    close_on_select,
-                                    window,
-                                    cx,
-                                );
-                            });
-                    }
+                            .on_a11y_action(
+                                AccessibleAction::Click,
+                                move |_, window, cx| {
+                                    execute_command(
+                                        a11y_item.clone(),
+                                        &a11y_state,
+                                        a11y_select.as_ref(),
+                                        close_on_select,
+                                        window,
+                                        cx,
+                                    );
+                                },
+                            ),
+                            row_feedback,
+                            true,
+                            None,
+                        )
+                    } else {
+                        row
+                    };
 
                     list = list.child(row);
                 }
@@ -592,12 +652,17 @@ impl RenderOnce for CommandPalette {
                     if event.keystroke.modifiers.modified() {
                         return;
                     }
+                    if is_activation_key(event) && event.keystroke.key == "enter" {
+                        if execute_active(window, cx) {
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
                     let handled = match event.keystroke.key.as_str() {
                         "down" => step_action(NavStep::Next, window, cx),
                         "up" => step_action(NavStep::Previous, window, cx),
                         "home" => step_action(NavStep::First, window, cx),
                         "end" => step_action(NavStep::Last, window, cx),
-                        "enter" => execute_active(window, cx),
                         _ => false,
                     };
                     if handled {

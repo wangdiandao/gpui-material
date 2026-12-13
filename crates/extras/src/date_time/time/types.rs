@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{Hsla, SharedString};
 use gpui_material_components::TextFieldColors;
 use gpui_material_foundation::color;
-use gpui_material_theme::{ColorRole, CornerRole, CornerShape, MaterialTheme};
+use gpui_material_theme::{ColorRole, CornerRole, CornerShape, MaterialStrings, MaterialTheme};
 use jiff::civil::Time;
 
 use crate::date_time::ScrollFieldColors;
@@ -56,6 +56,8 @@ pub struct TimePickerLocale {
     pub(super) hour: SharedString,
     pub(super) minute: SharedString,
     pub(super) validation_message: SharedString,
+    pub(super) custom_labels: bool,
+    pub(super) custom_validation_message: bool,
 }
 
 impl Default for TimePickerLocale {
@@ -69,6 +71,8 @@ impl Default for TimePickerLocale {
             hour: SharedString::new_static("Hour"),
             minute: SharedString::new_static("Minute"),
             validation_message: SharedString::new_static("Enter a valid time"),
+            custom_labels: false,
+            custom_validation_message: false,
         }
     }
 }
@@ -99,13 +103,63 @@ impl TimePickerLocale {
         self.separator = separator.into();
         self.am = am.into();
         self.pm = pm.into();
+        self.custom_labels = true;
         self
     }
 
     /// Sets the error message shown when text input cannot be parsed as a valid time.
     pub fn validation_message(mut self, message: impl Into<SharedString>) -> Self {
         self.validation_message = message.into();
+        self.custom_validation_message = true;
         self
+    }
+
+    pub(super) fn resolved_am(&self, strings: &MaterialStrings) -> SharedString {
+        if self.custom_labels {
+            self.am.clone()
+        } else {
+            SharedString::from(strings.am.clone())
+        }
+    }
+
+    pub(super) fn resolved_pm(&self, strings: &MaterialStrings) -> SharedString {
+        if self.custom_labels {
+            self.pm.clone()
+        } else {
+            SharedString::from(strings.pm.clone())
+        }
+    }
+
+    pub(super) fn resolved_separator(&self, strings: &MaterialStrings) -> SharedString {
+        if self.custom_labels {
+            self.separator.clone()
+        } else {
+            SharedString::from(strings.time_separator.clone())
+        }
+    }
+
+    pub(super) fn resolved_hour(&self, strings: &MaterialStrings) -> SharedString {
+        if self.custom_labels {
+            self.hour.clone()
+        } else {
+            SharedString::from(strings.hour.clone())
+        }
+    }
+
+    pub(super) fn resolved_minute(&self, strings: &MaterialStrings) -> SharedString {
+        if self.custom_labels {
+            self.minute.clone()
+        } else {
+            SharedString::from(strings.minute.clone())
+        }
+    }
+
+    pub(super) fn resolved_validation_message(&self, strings: &MaterialStrings) -> SharedString {
+        if self.custom_validation_message {
+            self.validation_message.clone()
+        } else {
+            SharedString::from(strings.invalid_time.clone())
+        }
     }
 }
 
@@ -250,6 +304,7 @@ pub(super) fn format_time(
     time: Time,
     format: TimeFormat,
     locale: &TimePickerLocale,
+    strings: &MaterialStrings,
 ) -> SharedString {
     let hour = (locale.number)(display_hour(time, format));
     let minute = (locale.number)(u32::from(time.minute() as u8));
@@ -257,13 +312,17 @@ pub(super) fn format_time(
         format!(
             " {}",
             if time.hour() < 12 {
-                &locale.am
+                locale.resolved_am(strings)
             } else {
-                &locale.pm
+                locale.resolved_pm(strings)
             }
         )
     } else {
         String::new()
     };
-    format!("{hour}{}{minute}{suffix}", locale.separator).into()
+    format!(
+        "{hour}{}{minute}{suffix}",
+        locale.resolved_separator(strings)
+    )
+    .into()
 }

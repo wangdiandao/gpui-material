@@ -3,7 +3,7 @@ use std::{collections::HashSet, rc::Rc};
 use gpui::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, Pixels, SharedString, Window, px,
 };
-use gpui_material_theme::CornerShape;
+use gpui_material_theme::{CornerShape, LogicalEdges, non_negative_f32};
 
 use crate::{DialogCloseReason, DialogProperties, DialogState};
 
@@ -112,6 +112,7 @@ pub struct NavigationDrawer {
     pub(super) colors: NavigationDrawerColors,
     pub(super) modal_state: Option<Entity<DialogState>>,
     pub(super) modal_properties: DialogProperties,
+    pub(super) viewport_insets: LogicalEdges,
     pub(super) on_dismiss_request: Option<DismissRequest>,
     pub(super) on_closed: Option<Closed>,
 }
@@ -137,6 +138,7 @@ impl NavigationDrawer {
             colors: NavigationDrawerColors::default(),
             modal_state: None,
             modal_properties: DialogProperties::default(),
+            viewport_insets: LogicalEdges::ZERO,
             on_dismiss_request: None,
             on_closed: None,
         }
@@ -246,6 +248,20 @@ impl NavigationDrawer {
     /// Configures Escape and outside-click dismissal rules in Modal mode.
     pub fn modal_properties(mut self, properties: DialogProperties) -> Self {
         self.modal_properties = properties;
+        self
+    }
+
+    /// Restricts a [`NavigationDrawerMode::Modal`] drawer's scrim, focus-trapped host, and
+    /// surface placement to the viewport region inset by `insets`.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset for a [`NavigationDrawerMode::Modal`] drawer while preserving
+    /// any other edges configured via [`Self::viewport_insets`].
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
         self
     }
 

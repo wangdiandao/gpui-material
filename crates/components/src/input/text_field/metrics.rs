@@ -9,6 +9,7 @@ pub(super) struct FieldMetrics {
     pub(super) label_height: f32,
     pub(super) outline_width: Pixels,
     pub(super) padding: Edges<Pixels>,
+    pub(super) supporting_padding: Edges<Pixels>,
     pub(super) editor_top_padding: Pixels,
     pub(super) editor_bottom_padding: Pixels,
     pub(super) minimum_height: Pixels,
@@ -27,6 +28,9 @@ pub(super) fn resolve_metrics(
     content_padding: Option<LogicalEdges>,
     label_inside: bool,
     filled: bool,
+    multiline: bool,
+    has_leading: bool,
+    has_trailing: bool,
 ) -> FieldMetrics {
     let label_size = type_style.size + (caption_style.size - type_style.size) * animation.floating;
     let label_height = type_style.line_height
@@ -36,21 +40,37 @@ pub(super) fn resolve_metrics(
     let focused_w = f32::from(focused_indicator);
     let outline_width = px(unfocused_w + (focused_w - unfocused_w) * animation.focus_amount);
     let inside_vertical_pad = if density == Density::Compact { 6. } else { 8. };
+    let outlined_vertical_pad = if multiline { 16. } else { 4. };
+    let default_horizontal = LogicalEdges::new(
+        0.,
+        if has_trailing { 12. } else { 16. },
+        0.,
+        if has_leading { 12. } else { 16. },
+    );
+    let default_h_edges = resolve_edges(default_horizontal, direction);
     let padding = content_padding
         .map(|edges| resolve_edges(edges, direction))
         .unwrap_or(Edges {
-            left: px(16.),
-            right: px(16.),
+            left: default_h_edges.left,
+            right: default_h_edges.right,
             top: px(if label_inside {
                 inside_vertical_pad
             } else {
-                4.
+                outlined_vertical_pad
             }),
             bottom: if label_inside && filled {
                 (px(inside_vertical_pad) - outline_width).max(px(0.))
             } else {
-                px(4.)
+                px(outlined_vertical_pad)
             },
+        });
+    let supporting_padding = content_padding
+        .map(|edges| resolve_edges(edges, direction))
+        .unwrap_or(Edges {
+            left: px(16.),
+            right: px(16.),
+            top: px(0.),
+            bottom: px(0.),
         });
     let label_reserve = if label_inside {
         px(caption_style.line_height)
@@ -80,6 +100,7 @@ pub(super) fn resolve_metrics(
         label_height,
         outline_width,
         padding,
+        supporting_padding,
         editor_top_padding,
         editor_bottom_padding,
         minimum_height,

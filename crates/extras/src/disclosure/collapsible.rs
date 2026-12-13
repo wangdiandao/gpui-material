@@ -9,15 +9,16 @@ use gpui_base::{Button as BaseButton, Collapsible as BaseCollapsible, TestSuppor
 use gpui_material_components::{Divider, Text};
 use gpui_material_foundation::{
     FocusRingPlacement, InteractionSource, Surface, SurfaceBorder, ThemeScope, color,
-    control_feedback::{activate_feedback, feedback_target},
-    current_material_theme, resolve_edges,
+    control_feedback::{
+        activate_feedback, feedback_overlay, feedback_target, keyed_focus_in_scope, ripple_state,
+    },
+    current_material_theme_rc, resolve_edges,
 };
-use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Direction, LogicalEdges, TypeRole};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, LogicalEdges, TypeRole,
+};
 
-use super::{
-    disclosure_chevron, disclosure_motion, feedback_overlay, keyed_feedback, keyed_focus,
-    top_only_corners,
-};
+use super::{disclosure_chevron, disclosure_motion, top_only_corners};
 
 type OpenChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
@@ -209,18 +210,17 @@ impl Collapsible {
 
 impl RenderOnce for Collapsible {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let rtl = direction == Direction::Rtl;
         let density = theme.layout.density;
-        let reduced_motion = cx.reduce_motion();
 
         let on_surface = color(theme.colors.color(ColorRole::OnSurface));
         let on_surface_variant = color(theme.colors.color(ColorRole::OnSurfaceVariant));
         let outline_variant = color(theme.colors.color(ColorRole::OutlineVariant));
         let focus_ring = color(theme.colors.color(ColorRole::Secondary));
 
-        let disabled_fg = on_surface.opacity(0.38);
+        let disabled_fg = on_surface.opacity(DISABLED_CONTENT_OPACITY);
         let title_color = if self.disabled {
             self.colors.disabled_title.unwrap_or(disabled_fg)
         } else {
@@ -251,18 +251,16 @@ impl RenderOnce for Collapsible {
         let content_id = ElementId::from((self.id.clone(), "content"));
         let reveal_id = ElementId::from((self.id.clone(), "reveal"));
 
-        let focus = keyed_focus(&self.id, "trigger", self.focus, window, cx);
-        let feedback = keyed_feedback(&self.id, "trigger", window, cx);
+        let enabled = !self.disabled;
+        let focus = keyed_focus_in_scope(&self.id, "trigger", self.focus, window, cx);
+        let feedback = ripple_state(&trigger_id, enabled, window, cx);
         let tracker = self
             .interaction_source
             .as_ref()
             .map(|source| InteractionSource::track(source, &trigger_id, window, cx));
-        let enabled = !self.disabled;
-        let interaction = {
-            let mut state = feedback.borrow_mut();
-            state.cancel_unavailable(enabled, window);
-            state.track(enabled, &focus, tracker, window, cx)
-        };
+        let interaction = feedback
+            .borrow_mut()
+            .track(enabled, &focus, tracker, window, cx);
 
         let next_open = !self.open;
         let toggle = (enabled)
@@ -347,16 +345,17 @@ impl RenderOnce for Collapsible {
             .when_some(self.colors.header, |this, bg| this.bg(bg))
             .aria_expanded(self.open)
             .when(enabled, Styled::cursor_pointer)
-            .child(feedback_overlay(
-                feedback.clone(),
-                header_corners,
-                direction,
-                interaction,
-                on_surface,
-                focus_ring,
-                FocusRingPlacement::Inset,
-                reduced_motion,
-            ))
+            .child(
+                feedback_overlay(
+                    feedback.clone(),
+                    header_corners,
+                    direction,
+                    interaction,
+                    on_surface,
+                    focus_ring,
+                )
+                .focus_ring_placement(FocusRingPlacement::Inset),
+            )
             .children(self.leading.map(|leading| {
                 div()
                     .flex_none()

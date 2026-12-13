@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, App, ElementId, Entity, Hsla, IntoElement, Pixels, SharedString, Window, px,
 };
 use gpui_material_components::{DialogCloseReason, DialogProperties, IconName};
-use gpui_material_theme::CornerShape;
+use gpui_material_theme::{CornerShape, LogicalEdges, non_negative_f32};
 
 pub use state::{CommandPaletteEvent, CommandPaletteState};
 
@@ -222,6 +222,7 @@ pub struct CommandPalette {
     shape: Option<CornerShape>,
     colors: CommandPaletteColors,
     scrim_opacity: f32,
+    viewport_insets: LogicalEdges,
     footer: Option<AnyElement>,
     on_select: Option<SelectHandler>,
     on_dismiss_request: Option<DismissRequestHandler>,
@@ -254,6 +255,7 @@ impl CommandPalette {
             shape: None,
             colors: CommandPaletteColors::default(),
             scrim_opacity: 0.32,
+            viewport_insets: LogicalEdges::ZERO,
             footer: None,
             on_select: None,
             on_dismiss_request: None,
@@ -271,7 +273,8 @@ impl CommandPalette {
         Self::new(id, state, items)
     }
 
-    /// Overrides the accessible dialog name (defaults to `"Command palette"`).
+    /// Overrides the accessible dialog name (defaults to
+    /// [`gpui_material_theme::MaterialStrings::command_palette`]).
     pub fn accessible_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessible_label = Some(label.into());
         self
@@ -372,6 +375,26 @@ impl CommandPalette {
         } else {
             opacity.clamp(0., 1.)
         };
+        self
+    }
+
+    /// Restricts the modal scrim, focus-trapped host, and command palette surface
+    /// placement to the viewport region inset by `insets`.
+    ///
+    /// Use this to keep outer window chrome (such as a client-side `TitleBar`
+    /// with caption buttons and drag regions) interactive while the palette is open.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset while preserving any other edges configured
+    /// via [`Self::viewport_insets`].
+    ///
+    /// Typically set to the height of a client-side `TitleBar` so window
+    /// caption controls and drag regions remain interactive above the scrim.
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
         self
     }
 

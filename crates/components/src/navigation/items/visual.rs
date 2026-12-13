@@ -14,7 +14,7 @@ use gpui_material_theme::{
     TypographyEmphasis,
 };
 
-use crate::Badge;
+use crate::{Badge, Icon};
 
 use super::{
     super::tabs::{TabIndicatorTarget, decorative_slot},
@@ -185,7 +185,7 @@ impl ItemVisual {
     #[allow(clippy::too_many_arguments)]
     fn build_icon(
         &self,
-        item: &mut NavigationItem,
+        icon: Option<Icon>,
         badge: &mut Option<Badge>,
         palette: &ItemPalette,
         indicator_padding: Option<Edges<Pixels>>,
@@ -195,7 +195,7 @@ impl ItemVisual {
         density: Density,
     ) -> Option<gpui::Div> {
         let pill_height = px(density.visual_size(32.).max(24.));
-        item.icon.take().map(|icon| {
+        icon.map(|icon| {
             let icon = icon.inherit_color();
             let icon = if let Some(badge) = badge.take() {
                 badge.attach_to(icon).into_any_element()
@@ -301,7 +301,12 @@ impl ItemVisual {
             item,
             horizontal,
         );
-        let has_icon = item.icon.is_some();
+        let resolved_icon = if self.selected {
+            item.selected_icon.take().or_else(|| item.icon.take())
+        } else {
+            item.icon.take()
+        };
+        let has_icon = resolved_icon.is_some();
         let pill_on_icon = !tab && !horizontal && has_icon;
         let pill_on_content = !tab && (horizontal || !has_icon);
         let feedback_surface = render_feedback_surface(
@@ -333,7 +338,7 @@ impl ItemVisual {
         );
         let mut badge = item.badge.take();
         let icon = self.build_icon(
-            item,
+            resolved_icon,
             &mut badge,
             &palette,
             indicator_padding,

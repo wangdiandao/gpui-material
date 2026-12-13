@@ -10,6 +10,7 @@ use gpui::{
 use gpui_base::{Checkbox as BaseCheckbox, TestSupportExt};
 use gpui_material_foundation::{
     InteractionSource, animate, control_feedback::activate_feedback, current_material_theme,
+    mix_color,
 };
 use gpui_material_theme::{ColorRole, MotionKind, MotionSpec, MotionSpeed};
 
@@ -169,7 +170,7 @@ impl Checkbox {
         }
     }
 
-    #[cfg(feature = "surfaces")]
+    #[cfg(feature = "settings-tiles")]
     pub(crate) fn decorative(mut self, decorative: bool) -> Self {
         self.base.decorative(decorative);
         self
@@ -320,12 +321,17 @@ impl RenderOnce for Checkbox {
         let indicator = canvas(
             |_, _, _| (),
             move |bounds, _, window, _| {
+                let effective_outline = if outline == px(0.) || border.a <= 0. {
+                    px(0.)
+                } else {
+                    outline
+                };
                 window.paint_quad(quad(
                     bounds,
                     px(2.),
                     box_color,
-                    outline,
-                    if outline == px(0.) {
+                    effective_outline,
+                    if effective_outline == px(0.) {
                         gpui::transparent_black()
                     } else {
                         border
@@ -354,12 +360,20 @@ impl RenderOnce for Checkbox {
                 .into_any_element();
         }
         let interaction = self.base.prepare_interaction(None, window, cx);
+        let focus_visible =
+            !disabled && interaction.focus.is_focused(window) && window.last_input_was_keyboard();
+        let state_layer_accent = if checked || self.error {
+            accent
+        } else {
+            tone(ColorRole::OnSurface, window, cx)
+        };
         let group = self.base.group_name("material-checkbox");
         let target = selection_target(
             group.clone(),
             indicator,
-            accent,
+            state_layer_accent,
             !disabled,
+            focus_visible,
             interaction.ripple.clone(),
             direction,
             density,
@@ -414,6 +428,21 @@ impl RenderOnce for Checkbox {
     }
 }
 
+fn default_checkbox_border(
+    disabled: bool,
+    checked: bool,
+    accent: Hsla,
+    inactive: Hsla,
+    fill: f32,
+) -> Hsla {
+    if disabled && checked {
+        // Avoid double-alpha perimeter compositing over the translucent disabled fill.
+        gpui::transparent_black()
+    } else {
+        mix_color(inactive, accent, fill)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn resolve_checkbox_colors(
     id: &ElementId,
@@ -440,7 +469,7 @@ fn resolve_checkbox_colors(
         .clamp(0., 1.);
         (
             accent.opacity(fill),
-            crate::control_style::mix_color(inactive, accent, fill),
+            default_checkbox_border(disabled, checked, accent, inactive, fill),
             on_accent,
         )
     } else {
@@ -457,9 +486,9 @@ fn resolve_checkbox_colors(
             ),
             sample(
                 "check-border-color",
-                colors
-                    .border
-                    .unwrap_or(if checked { accent } else { inactive }),
+                colors.border.unwrap_or_else(|| {
+                    default_checkbox_border(disabled, checked, accent, inactive, f32::from(checked))
+                }),
             ),
             sample("check-mark-color", colors.checkmark.unwrap_or(on_accent)),
         )
@@ -615,5 +644,31 @@ mod checkbox_tests {
                 2.
             );
         }
+    }
+
+    #[test]
+    fn disabled_checked_checkbox_uses_transparent_border_to_avoid_double_alpha() {
+        let disabled_tint = Hsla::from(gpui::rgb(0x1D1B20)).opacity(0.38);
+        let enabled_accent: Hsla = gpui::rgb(0x6750A4).into();
+        let enabled_inactive: Hsla = gpui::rgb(0x49454F).into();
+
+        // Disabled + checked/indeterminate omits border pigment (a == 0).
+        let border = default_checkbox_border(true, true, disabled_tint, disabled_tint, 1.);
+        assert_eq!(border.a, 0.);
+
+        // Disabled + unchecked preserves the 38% outline.
+        let unchecked_disabled =
+            default_checkbox_border(true, false, disabled_tint, disabled_tint, 0.);
+        assert_eq!(unchecked_disabled, disabled_tint);
+
+        // Enabled states preserve inactive / accent interpolation.
+        assert_eq!(
+            default_checkbox_border(false, false, enabled_accent, enabled_inactive, 0.),
+            enabled_inactive
+        );
+        assert_eq!(
+            default_checkbox_border(false, true, enabled_accent, enabled_inactive, 1.),
+            enabled_accent
+        );
     }
 }

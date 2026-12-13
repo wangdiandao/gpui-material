@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, ElementId, IntoElement, RenderOnce, SharedString, Window};
-use gpui_material_theme::{MotionKind, MotionSpeed};
 
 use crate::action::{Action, Change, InvokeAction, icon_slot};
 
@@ -140,12 +139,11 @@ impl IconButton {
 impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (metrics, width) = self.common.size.icon_metrics(self.width);
-        let mut style = icon_appearance(self.variant, None, self.common.tone).style(
+        let style = icon_appearance(self.variant, None, self.common.tone).style(
             metrics,
             self.common.shape.corner(metrics.square, false),
             width,
         );
-        style.corner_motion = (MotionKind::Effects, MotionSpeed::Default);
         let content = if self.common.loading {
             let tint = self
                 .common
@@ -295,7 +293,6 @@ impl RenderOnce for IconToggleButton {
             width,
         );
         style.selected_corner = Some(self.common.shape.corner(metrics.square, true));
-        style.corner_motion = (MotionKind::Effects, MotionSpeed::Default);
         let content = if self.common.loading {
             let tint = self
                 .common

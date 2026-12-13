@@ -4,7 +4,9 @@ use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, ElementId, Entity, Hsla, IntoElement,
     Pixels, SharedString, Window, WindowKind, WindowOptions, px,
 };
-use gpui_material_foundation::{MaterialRoot, current_material_theme, set_window_material_theme};
+use gpui_material_foundation::{
+    MaterialRoot, current_material_theme_rc, set_window_material_theme,
+};
 use gpui_material_theme::{CornerShape, Elevation, LogicalEdges, non_negative_f32};
 
 use crate::SemanticTone;
@@ -134,6 +136,7 @@ pub struct Dialog {
     scrim_opacity: f32,
     viewport_insets: LogicalEdges,
     width: Pixels,
+    explicit_width: bool,
     dismiss_request: Option<ModalDismissRequest>,
     on_closed: Option<ModalClosed>,
 }
@@ -174,6 +177,7 @@ impl Dialog {
             scrim_opacity: 0.32,
             viewport_insets: LogicalEdges::ZERO,
             width: px(560.),
+            explicit_width: false,
             dismiss_request: None,
             on_closed: None,
         }
@@ -237,10 +241,10 @@ impl Dialog {
         options.focus = true;
         options.show = true;
         let previous = parent.focused(cx);
-        let theme = current_material_theme(parent, cx).clone();
+        let theme = current_material_theme_rc(parent, cx);
         let state = state.clone();
         let task = MaterialRoot::open_window(options, cx, move |window, cx| {
-            set_window_material_theme(Some(theme), window, cx);
+            set_window_material_theme(Some((*theme).clone()), window, cx);
             let child = window.window_handle();
             let weak = state.downgrade();
             let closed = cx.on_window_closed(move |cx, id| {
@@ -465,10 +469,12 @@ impl Dialog {
         self
     }
 
-    /// Sets the maximum width of the centered dialog in logical pixels.
+    /// Sets an explicit target width for the centered dialog in logical pixels.
+    /// When unset, structured basic dialogs size to content within `280..=560 dp`.
     pub fn width(mut self, width: Pixels) -> Self {
         if f32::from(width).is_finite() {
             self.width = width.max(px(0.));
+            self.explicit_width = true;
         }
         self
     }
@@ -498,7 +504,7 @@ impl Dialog {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests {
     use super::*;
 

@@ -4,21 +4,21 @@ use gpui::{
     App, Axis, Bounds, Context, ElementId, Entity, FocusHandle, Hsla, InteractiveElement,
     IntoElement, KeyDownEvent, ListSizingBehavior, ParentElement, Pixels, Point, Render,
     RenderOnce, Role, ScrollHandle, ScrollStrategy, SharedString, Size, StatefulInteractiveElement,
-    StyleRefinement, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
-    transparent_black,
+    StyleRefinement, Styled, Window, div, point, prelude::FluentBuilder, px, transparent_black,
 };
 use gpui_base::{
     StyledExt as _, TestSupportExt as _, VirtualList as BaseVirtualList,
     VirtualListScrollHandle as BaseVirtualListScrollHandle, virtual_list as base_virtual_list,
 };
-use gpui_material_components::{
-    DisplayScrollbar, DisplayScrollbarFade, DisplayScrollbarStyle, ScrollbarHandle,
-};
+use gpui_material_components::{DisplayScrollbarFade, DisplayScrollbarStyle, ScrollbarHandle};
 use gpui_material_foundation::{
-    FocusRingPlacement, InteractionFeedback, InteractionState, Shape, color,
-    current_material_theme, resolve_edges,
+    FocusRingPlacement, apply_corner_shape, color,
+    control_feedback::{focus_ring_overlay, keyed_focus},
+    current_material_theme_rc, resolve_edges,
 };
 use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Density, Direction, LogicalEdges};
+
+use super::interactive_scrollbar;
 
 const DEFAULT_KEYBOARD_STEP: f32 = 48.0;
 const MIN_KEYBOARD_STEP: f32 = 32.0;
@@ -26,7 +26,7 @@ const MIN_KEYBOARD_STEP: f32 = 32.0;
 /// Retained scroll handle for [`VirtualList`].
 ///
 /// Wraps `gpui-base`'s virtual list scroll state and implements [`ScrollbarHandle`]
-/// so it integrates directly with [`DisplayScrollbar`] and programmatic scrolling.
+/// so it integrates directly with [`gpui_material_components::Scrollbar`] and programmatic scrolling.
 #[derive(Clone)]
 pub struct VirtualListScrollHandle {
     inner: BaseVirtualListScrollHandle,
@@ -135,7 +135,7 @@ pub struct VirtualListColors {
 
 /// Material 3 Expressive virtualized list container over `gpui-base`'s variable-size [`BaseVirtualList`].
 ///
-/// Automatically mounts a Material [`DisplayScrollbar`] along the active scroll axis, respects
+/// Automatically mounts a Material interactive [`gpui_material_components::Scrollbar`] along the active scroll axis, respects
 /// `theme.layout.direction` (RTL scrollbar placement and horizontal keyboard scrolling) and
 /// `theme.layout.density`, and provides keyboard scrolling (`Up`/`Down`/`PageUp`/`PageDown`/`Home`/`End`
 /// vertically, `Left`/`Right`/`Home`/`End` horizontally) with a Material keyboard focus ring.
@@ -152,8 +152,8 @@ pub struct VirtualList {
     content_padding: LogicalEdges,
     item_gap: Pixels,
     show_scrollbar: bool,
-    scrollbar_style: DisplayScrollbarStyle,
-    scrollbar_fade: DisplayScrollbarFade,
+    scrollbar_style: Option<DisplayScrollbarStyle>,
+    scrollbar_fade: Option<DisplayScrollbarFade>,
     accessible_label: Option<SharedString>,
     keyboard_scroll_step: Option<Pixels>,
     style: StyleRefinement,
@@ -215,8 +215,8 @@ impl VirtualList {
             content_padding: LogicalEdges::ZERO,
             item_gap: px(0.),
             show_scrollbar: true,
-            scrollbar_style: DisplayScrollbarStyle::default(),
-            scrollbar_fade: DisplayScrollbarFade::default(),
+            scrollbar_style: None,
+            scrollbar_fade: None,
             accessible_label: None,
             keyboard_scroll_step: None,
             style: StyleRefinement::default(),
@@ -280,21 +280,21 @@ impl VirtualList {
         self
     }
 
-    /// Shows or hides the Material [`DisplayScrollbar`] overlay (defaults to `true`).
+    /// Shows or hides the Material interactive [`gpui_material_components::Scrollbar`] overlay (defaults to `true`).
     pub fn show_scrollbar(mut self, show: bool) -> Self {
         self.show_scrollbar = show;
         self
     }
 
-    /// Customizes the [`DisplayScrollbar`] dimensions and colors.
+    /// Customizes the scrollbar dimensions and colors.
     pub fn scrollbar_style(mut self, style: DisplayScrollbarStyle) -> Self {
-        self.scrollbar_style = style;
+        self.scrollbar_style = Some(style);
         self
     }
 
-    /// Customizes the [`DisplayScrollbar`] auto-hide fade behavior.
+    /// Customizes the scrollbar auto-hide fade behavior.
     pub fn scrollbar_fade(mut self, fade: DisplayScrollbarFade) -> Self {
-        self.scrollbar_fade = fade;
+        self.scrollbar_fade = Some(fade);
         self
     }
 
@@ -379,10 +379,9 @@ fn compute_keyboard_scroll_offset(
 
 impl RenderOnce for VirtualList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx).clone();
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let density = theme.layout.density;
-        let reduced_motion = cx.reduce_motion();
         let tone = |role| color(theme.colors.color(role));
 
         let (default_bg, default_border, default_shape) = match self.variant {
@@ -401,7 +400,6 @@ impl RenderOnce for VirtualList {
         let border = self.colors.border.unwrap_or(default_border);
         let has_border = border.a > 0.0;
         let shape = self.shape.unwrap_or(default_shape);
-        let radii = shape.radii(100.0, 100.0, direction);
         let focus_ring_color = tone(ColorRole::Secondary);
 
         let scroll_handle = self.scroll_handle.unwrap_or_else(|| {
@@ -412,14 +410,12 @@ impl RenderOnce for VirtualList {
                 .read(cx)
                 .clone()
         });
-        let focus_handle = self.focus_handle.unwrap_or_else(|| {
-            window
-                .use_keyed_state((self.id.clone(), "virtual-list-focus"), cx, |_, cx| {
-                    cx.focus_handle()
-                })
-                .read(cx)
-                .clone()
-        });
+        let focus_handle = keyed_focus(
+            (self.id.clone(), "virtual-list"),
+            self.focus_handle,
+            window,
+            cx,
+        );
         let focus_visible = focus_handle.is_focused(window) && window.last_input_was_keyboard();
 
         let padding = resolve_edges(self.content_padding, direction);
@@ -440,79 +436,63 @@ impl RenderOnce for VirtualList {
         let key_scroll = scroll_handle.clone();
         let key_focus = focus_handle.clone();
 
-        let focus_ring_overlay = focus_visible.then(|| {
-            canvas(
-                move |bounds, _, _| Shape::rounded(bounds, shape, direction),
-                move |_, prepared, window, cx| {
-                    let Some(shape) = prepared else {
-                        return;
-                    };
-                    let mut interaction = InteractionState::default();
-                    interaction.focus_visible = true;
-                    InteractionFeedback::new(interaction, transparent_black(), focus_ring_color)
-                        .focus_ring_placement(FocusRingPlacement::Inset)
-                        .paint(
-                            &shape,
-                            None,
-                            cx.background_executor().now(),
-                            reduced_motion,
-                            window,
-                        );
-                },
-            )
-            .absolute()
-            .inset_0()
-        });
+        let focus_ring_layer = focus_ring_overlay(
+            focus_visible,
+            shape,
+            direction,
+            focus_ring_color,
+            FocusRingPlacement::Inset,
+        );
 
-        let mut container = div()
-            .id(self.id.clone())
-            .test_support()
-            .role(Role::List)
-            .when_some(self.accessible_label, |el, label| el.aria_label(label))
-            .track_focus(&focus_handle)
-            .tab_stop(true)
-            .relative()
-            .w_full()
-            .bg(bg)
-            .when(has_border, |el| el.border_1().border_color(border))
-            .rounded_tl(px(radii[0]))
-            .rounded_tr(px(radii[1]))
-            .rounded_br(px(radii[2]))
-            .rounded_bl(px(radii[3]))
-            .overflow_hidden()
-            .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers.modified() || !key_focus.is_focused(window) {
-                    return;
-                }
-                let viewport = key_scroll.viewport_bounds().size;
-                let content = key_scroll.content_size();
-                if let Some(next) = compute_keyboard_scroll_offset(
-                    axis,
-                    direction,
-                    &event.keystroke.key,
-                    key_scroll.offset(),
-                    viewport,
-                    content,
-                    step,
-                ) {
-                    key_scroll.set_offset(next);
-                    cx.stop_propagation();
-                    window.refresh();
-                }
-            })
-            .child(inner);
+        let mut container = apply_corner_shape(
+            div()
+                .id(self.id.clone())
+                .test_support()
+                .role(Role::List)
+                .when_some(self.accessible_label, |el, label| el.aria_label(label))
+                .track_focus(&focus_handle)
+                .tab_stop(true)
+                .relative()
+                .w_full()
+                .bg(bg)
+                .when(has_border, |el| el.border_1().border_color(border))
+                .overflow_hidden(),
+            shape,
+            direction,
+        )
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if event.keystroke.modifiers.modified() || !key_focus.is_focused(window) {
+                return;
+            }
+            let viewport = key_scroll.viewport_bounds().size;
+            let content = key_scroll.content_size();
+            if let Some(next) = compute_keyboard_scroll_offset(
+                axis,
+                direction,
+                &event.keystroke.key,
+                key_scroll.offset(),
+                viewport,
+                content,
+                step,
+            ) {
+                key_scroll.set_offset(next);
+                cx.stop_propagation();
+                window.refresh();
+            }
+        })
+        .child(inner);
 
         if self.show_scrollbar {
-            container = container.child(
-                DisplayScrollbar::new((self.id, "scrollbar"), axis, &scroll_handle)
-                    .style(self.scrollbar_style)
-                    .fade(self.scrollbar_fade),
-            );
+            container = container.child(interactive_scrollbar(
+                (self.id, "scrollbar"),
+                axis,
+                &scroll_handle,
+                self.scrollbar_style,
+                self.scrollbar_fade,
+            ));
         }
 
-        container
-            .children(focus_ring_overlay)
-            .refine_style(&self.style)
+        container.child(focus_ring_layer).refine_style(&self.style)
     }
 }
 

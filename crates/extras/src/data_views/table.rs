@@ -1,9 +1,9 @@
-use std::{cell::RefCell, f32::consts::PI, rc::Rc};
+use std::{f32::consts::PI, rc::Rc};
 
 use gpui::{
     AccessibleAction, AnyElement, App, ClickEvent, CursorStyle, ElementId, FocusHandle, Hsla,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, RenderOnce, SharedString,
-    StatefulInteractiveElement, StyleRefinement, Styled, Window, canvas, div,
+    StatefulInteractiveElement, StyleRefinement, Styled, Window, accesskit, div,
     prelude::FluentBuilder, px, radians, transparent_black,
 };
 use gpui_base::{
@@ -11,12 +11,16 @@ use gpui_base::{
 };
 use gpui_material_components::{Icon, IconName, Text};
 use gpui_material_foundation::{
-    FocusRingPlacement, InteractionFeedback, InteractionState, ThemeScope, color,
-    control_feedback::{FeedbackState, activate_feedback, feedback_target, ripple_state},
-    current_material_theme, move_roving_focus, resolve_edges,
+    FocusRingPlacement, InteractionState, ThemeScope, apply_corner_shape, color,
+    control_feedback::{
+        activate_feedback, feedback_overlay, feedback_target, keyed_focus, ripple_state,
+    },
+    current_material_strings, current_material_theme_rc, is_activation_key, move_roving_focus,
+    resolve_edges,
 };
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, Density, Direction, LogicalEdges, TypeRole,
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Density, Direction, LogicalEdges,
+    TypeRole,
 };
 
 const DEFAULT_HEADER_HEIGHT: f32 = 48.0;
@@ -336,6 +340,7 @@ pub struct DataTable {
     colors: DataTableColors,
     show_row_dividers: bool,
     striped: bool,
+    empty_state: Option<AnyElement>,
     on_sort: Option<SortHandler>,
     on_row_select: Option<RowSelectHandler>,
     style: StyleRefinement,
@@ -359,6 +364,7 @@ impl DataTable {
             colors: DataTableColors::default(),
             show_row_dividers: true,
             striped: false,
+            empty_state: None,
             on_sort: None,
             on_row_select: None,
             style: StyleRefinement::default(),
@@ -459,6 +465,12 @@ impl DataTable {
         self
     }
 
+    /// Sets an element rendered inside the table body when [`Self::rows`] is empty.
+    pub fn empty_state(mut self, element: impl IntoElement) -> Self {
+        self.empty_state = Some(element.into_any_element());
+        self
+    }
+
     /// Invoked when an enabled sortable column header is clicked or activated with `Enter`/`Space`.
     ///
     /// Receives the column ID and the requested next [`SortDirection`].
@@ -477,6 +489,14 @@ impl DataTable {
     ) -> Self {
         self.on_row_select = Some(Rc::new(handler));
         self
+    }
+
+    /// Ergonomic alias for [`Self::on_row_select`].
+    pub fn on_select(
+        self,
+        handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_row_select(handler)
     }
 }
 
@@ -546,7 +566,7 @@ impl DataTableColors {
                 .unwrap_or_else(|| tone(ColorRole::OnSecondaryContainer)),
             disabled_content: self
                 .disabled_content
-                .unwrap_or_else(|| tone(ColorRole::OnSurface).opacity(0.38)),
+                .unwrap_or_else(|| tone(ColorRole::OnSurface).opacity(DISABLED_CONTENT_OPACITY)),
             divider: self
                 .divider
                 .unwrap_or_else(|| tone(ColorRole::OutlineVariant)),
@@ -593,38 +613,6 @@ fn apply_cell_alignment<E: Styled>(el: E, alignment: ColumnAlignment) -> E {
     }
 }
 
-fn render_feedback_overlay(
-    feedback: Rc<RefCell<FeedbackState>>,
-    interaction: InteractionState,
-    ink: Hsla,
-    focus_ring: Hsla,
-    direction: Direction,
-    reduced_motion: bool,
-) -> AnyElement {
-    let corners = CornerRole::None.shape();
-    let prepaint_feedback = feedback.clone();
-    canvas(
-        move |bounds, window, _| {
-            prepaint_feedback
-                .borrow_mut()
-                .set_rounded_shape(bounds, corners, direction, window);
-        },
-        move |_, _, window, cx| {
-            let state = feedback.borrow();
-            let Some(shape) = state.shape() else {
-                return;
-            };
-            let now = cx.background_executor().now();
-            InteractionFeedback::new(interaction, ink, focus_ring)
-                .focus_ring_placement(FocusRingPlacement::Inset)
-                .paint(shape, state.ripple(), now, reduced_motion, window);
-        },
-    )
-    .absolute()
-    .inset_0()
-    .into_any_element()
-}
-
 fn row_default_label(row: &DataTableRow) -> SharedString {
     if let Some(label) = &row.accessible_label {
         return label.clone();
@@ -647,17 +635,20 @@ fn row_default_label(row: &DataTableRow) -> SharedString {
 impl RenderOnce for DataTable {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         window.with_element_namespace((self.id.clone(), "material-data-table"), |window| {
-            let theme = current_material_theme(window, cx).clone();
+            let theme = current_material_theme_rc(window, cx);
+            let strings = current_material_strings(window, cx);
             let direction = theme.layout.direction;
             let rtl = direction == Direction::Rtl;
             let density = theme.layout.density;
-            let reduced_motion = cx.reduce_motion();
             let colors = self.colors.resolve(&theme.colors);
             let padding = resolve_edges(self.cell_padding, direction);
             let header_height = table_header_height(density, self.header_height);
             let row_height = table_row_height(density, self.row_height);
             let shape = self.shape.unwrap_or_else(|| CornerRole::Medium.shape());
-            let radii = shape.radii(100.0, 100.0, direction);
+            let sort_ascending_label =
+                SharedString::from(strings.sort_ascending.as_ref().to_owned());
+            let sort_descending_label =
+                SharedString::from(strings.sort_descending.as_ref().to_owned());
 
             let total_rows = self
                 .total_row_count
@@ -672,16 +663,12 @@ impl RenderOnce for DataTable {
                 .rows
                 .iter()
                 .map(|row| {
-                    row.focus.clone().unwrap_or_else(|| {
-                        window
-                            .use_keyed_state(
-                                (ElementId::from(row.id.clone()), "table-row-focus"),
-                                cx,
-                                |_, cx| cx.focus_handle(),
-                            )
-                            .read(cx)
-                            .clone()
-                    })
+                    keyed_focus(
+                        (ElementId::from(row.id.clone()), "table-row"),
+                        row.focus.clone(),
+                        window,
+                        cx,
+                    )
                 })
                 .collect();
             let row_enabled: Vec<bool> = self
@@ -706,14 +693,12 @@ impl RenderOnce for DataTable {
                 let head_id = ElementId::from((self.id.clone(), format!("col-{}", column.id)));
                 let interactive = column.sortable && !column.disabled && on_sort.is_some();
                 let head_focus = interactive.then(|| {
-                    window
-                        .use_keyed_state(
-                            (ElementId::from(column.id.clone()), "table-head-focus"),
-                            cx,
-                            |_, cx| cx.focus_handle(),
-                        )
-                        .read(cx)
-                        .clone()
+                    keyed_focus(
+                        (ElementId::from(column.id.clone()), "table-head"),
+                        None,
+                        window,
+                        cx,
+                    )
                 });
                 let head_feedback = ripple_state(&head_id, interactive, window, cx);
                 let head_interaction = head_focus.as_ref().map_or_else(
@@ -755,6 +740,11 @@ impl RenderOnce for DataTable {
                     icon
                 });
 
+                let sort_description = column.sort_direction.map(|dir| match dir {
+                    SortDirection::Ascending => sort_ascending_label.clone(),
+                    SortDirection::Descending => sort_descending_label.clone(),
+                });
+
                 let label_text = Text::new(column.label.clone())
                     .role(TypeRole::LabelLarge)
                     .emphasized(column.sort_direction.is_some())
@@ -774,6 +764,16 @@ impl RenderOnce for DataTable {
                     .pr(padding.right)
                     .overflow_hidden()
                     .aria_label(column.label.clone())
+                    .when_some(sort_description, |el, desc| el.aria_description(desc))
+                    .when_some(column.sort_direction, |el, dir| {
+                        let a11y_dir = match dir {
+                            SortDirection::Ascending => accesskit::SortDirection::Ascending,
+                            SortDirection::Descending => accesskit::SortDirection::Descending,
+                        };
+                        el.a11y_synthetic_children(move |tree| {
+                            tree.parent_node().set_sort_direction(a11y_dir);
+                        })
+                    })
                     .when(interactive, |el| el.cursor(CursorStyle::PointingHand));
                 let head = apply_column_sizing(head, column);
                 let head = apply_cell_alignment(head, column.alignment);
@@ -782,18 +782,28 @@ impl RenderOnce for DataTable {
                     let click_feedback = head_feedback.clone();
                     let click_focus = focus.clone();
                     let click_trigger = trigger.clone();
+                    let key_trigger = trigger.clone();
                     let a11y_trigger = trigger;
                     let head = feedback_target(
                         head.track_focus(&focus)
                             .tab_stop(true)
                             .on_click(move |event: &ClickEvent, window, cx| {
-                                if click_feedback.borrow().blocks_activation(event) {
+                                if matches!(event, ClickEvent::Keyboard(_))
+                                    || click_feedback.borrow().blocks_activation(event)
+                                {
                                     return;
                                 }
                                 click_focus.focus(window, cx);
                                 activate_feedback(event, &click_feedback, window, cx);
                                 cx.stop_propagation();
                                 click_trigger(window, cx);
+                            })
+                            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                                if is_activation_key(event) {
+                                    cx.stop_propagation();
+                                    window.prevent_default();
+                                    key_trigger(window, cx);
+                                }
                             })
                             .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                                 a11y_trigger(window, cx);
@@ -802,14 +812,17 @@ impl RenderOnce for DataTable {
                         true,
                         Some(focus),
                     );
-                    head.child(render_feedback_overlay(
-                        head_feedback,
-                        head_interaction,
-                        head_text_color,
-                        colors.focus_ring,
-                        direction,
-                        reduced_motion,
-                    ))
+                    head.child(
+                        feedback_overlay(
+                            head_feedback,
+                            CornerRole::None.shape(),
+                            direction,
+                            head_interaction,
+                            head_text_color,
+                            colors.focus_ring,
+                        )
+                        .focus_ring_placement(FocusRingPlacement::Inset),
+                    )
                 } else {
                     head
                 };
@@ -941,19 +954,29 @@ impl RenderOnce for DataTable {
                     let click_feedback = row_feedback.clone();
                     let click_focus = focus.clone();
                     let click_trigger = trigger.clone();
+                    let key_trigger = trigger.clone();
                     let a11y_trigger = trigger;
                     let row_el = feedback_target(
                         row_el
                             .track_focus(&focus)
                             .tab_stop(is_tab_stop)
                             .on_click(move |event: &ClickEvent, window, cx| {
-                                if click_feedback.borrow().blocks_activation(event) {
+                                if matches!(event, ClickEvent::Keyboard(_))
+                                    || click_feedback.borrow().blocks_activation(event)
+                                {
                                     return;
                                 }
                                 click_focus.focus(window, cx);
                                 activate_feedback(event, &click_feedback, window, cx);
                                 cx.stop_propagation();
                                 click_trigger(window, cx);
+                            })
+                            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                                if is_activation_key(event) {
+                                    cx.stop_propagation();
+                                    window.prevent_default();
+                                    key_trigger(window, cx);
+                                }
                             })
                             .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                                 a11y_trigger(window, cx);
@@ -962,14 +985,17 @@ impl RenderOnce for DataTable {
                         true,
                         Some(focus),
                     );
-                    row_el.child(render_feedback_overlay(
-                        row_feedback,
-                        row_interaction,
-                        row_fg,
-                        colors.focus_ring,
-                        direction,
-                        reduced_motion,
-                    ))
+                    row_el.child(
+                        feedback_overlay(
+                            row_feedback,
+                            CornerRole::None.shape(),
+                            direction,
+                            row_interaction,
+                            row_fg,
+                            colors.focus_ring,
+                        )
+                        .focus_ring_placement(FocusRingPlacement::Inset),
+                    )
                 } else {
                     row_el
                 };
@@ -1016,6 +1042,23 @@ impl RenderOnce for DataTable {
                     )
             });
 
+            let empty_el = body_rows
+                .is_empty()
+                .then_some(self.empty_state)
+                .flatten()
+                .map(|empty| {
+                    div()
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .pt(padding.top)
+                        .pb(padding.bottom)
+                        .pl(padding.left)
+                        .pr(padding.right)
+                        .child(empty)
+                });
+
             let body_el = TableBody::new((self.id.clone(), "body"))
                 .w_full()
                 .flex()
@@ -1046,29 +1089,30 @@ impl RenderOnce for DataTable {
                         window.refresh();
                     }
                 })
-                .children(body_rows);
+                .children(body_rows)
+                .children(empty_el);
 
-            Table::new(self.id)
-                .row_count(total_rows)
-                .column_count(total_columns)
-                .when_some(self.accessible_label, |table, label| {
-                    table.accessibility_label(label)
-                })
-                .w_full()
-                .flex()
-                .flex_col()
-                .overflow_hidden()
-                .bg(colors.container)
-                .border_1()
-                .border_color(colors.border)
-                .rounded_tl(px(radii[0]))
-                .rounded_tr(px(radii[1]))
-                .rounded_br(px(radii[2]))
-                .rounded_bl(px(radii[3]))
-                .children(caption_el)
-                .children(header_el)
-                .child(body_el)
-                .refine_style(&self.style)
+            apply_corner_shape(
+                Table::new(self.id)
+                    .row_count(total_rows)
+                    .column_count(total_columns)
+                    .when_some(self.accessible_label, |table, label| {
+                        table.accessibility_label(label)
+                    })
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .overflow_hidden()
+                    .bg(colors.container)
+                    .border_1()
+                    .border_color(colors.border),
+                shape,
+                direction,
+            )
+            .children(caption_el)
+            .children(header_el)
+            .child(body_el)
+            .refine_style(&self.style)
         })
     }
 }

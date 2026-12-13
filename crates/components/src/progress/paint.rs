@@ -299,12 +299,11 @@ fn centered_square(center: Point<Pixels>, side: f32) -> Bounds<Pixels> {
 pub(super) fn stop_bounds(
     bounds: Bounds<Pixels>,
     requested: f32,
-    wavy: bool,
     direction: Direction,
 ) -> Bounds<Pixels> {
     let width = f32::from(bounds.size.width);
     let side = requested.min(width).min(f32::from(bounds.size.height));
-    let inset = (side / 2. + if wavy { LINEAR_AMPLITUDE } else { 0. }).min(width / 2.);
+    let inset = (side / 2.).min(width / 2.);
     let x = bounds.left() + px(logical_x(width - inset, width, direction));
     centered_square(point(x, bounds.center().y), side)
 }
@@ -357,13 +356,13 @@ mod tests {
         assert_eq!(linear_position(100., 2., 0.5), 50.);
         assert_eq!(linear_position(1., 40., 0.), 0.5);
         assert_eq!(linear_position(1., 40., 1.), 0.5);
-        for (width, height, wavy) in [(100., 4., false), (100., 10., true), (1., 2., false)] {
+        for (width, height) in [(100., 4.), (100., 10.), (1., 2.)] {
             let track = Bounds::new(point(px(0.), px(0.)), size(px(width), px(height)));
-            let ltr = stop_bounds(track, 4., wavy, Direction::Ltr);
-            let rtl = stop_bounds(track, 4., wavy, Direction::Rtl);
+            let ltr = stop_bounds(track, 4., Direction::Ltr);
+            let rtl = stop_bounds(track, 4., Direction::Rtl);
             assert_eq!(ltr.center().x + rtl.center().x, px(width));
             assert!(ltr.right() <= px(width) && rtl.left() >= px(0.));
-            let oversized = stop_bounds(track, f32::MAX, wavy, Direction::Ltr);
+            let oversized = stop_bounds(track, f32::MAX, Direction::Ltr);
             assert!(oversized.right() <= px(width) && oversized.size.height <= px(height));
         }
     }

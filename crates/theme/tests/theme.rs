@@ -1,9 +1,11 @@
 use gpui_material_theme::{
-    Appearance, AppearanceMode, Argb, ColorRole, ColorScheme, ColorSpec, CornerRole, CornerShape,
-    Density, Direction, Elevation, FontFamilies, LayoutPolicy, LogicalEdges, MaterialShape,
-    MaterialStrings, MaterialTheme, MotionKind, MotionScheme, MotionSpec, MotionSpeed, PolygonRole,
-    PolygonSpec, Spring, StateLayer, TokenValue, TypeRole, Typeface, TypographyEmphasis,
-    WidthClass, non_negative_f32, token,
+    Appearance, AppearanceMode, Argb, ColorRole, ColorScheme, ColorSpec, ContrastLevel, CornerRole,
+    CornerShape, CubicBezier, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY,
+    DISABLED_FILLED_CONTAINER_OPACITY, Density, Direction, Elevation, FontFamilies, LayoutPolicy,
+    LogicalEdges, MaterialShape, MaterialStrings, MaterialTheme, MotionKind, MotionScheme,
+    MotionSpec, MotionSpeed, PolygonRole, PolygonSpec, SELECTION_HIGHLIGHT_OPACITY, Spring,
+    StateLayer, TokenValue, TypeRole, Typeface, TypographyEmphasis, WidthClass, non_negative_f32,
+    token,
 };
 
 #[test]
@@ -18,6 +20,22 @@ fn static_appearances_resolve_color_pairs_and_elevation() {
     let dark = ColorScheme::baseline(Appearance::Dark);
 
     assert_eq!(light.color(ColorRole::Primary).to_u32(), 0xff67_50a4);
+    assert_eq!(
+        light.color(ColorRole::OnPrimaryContainer).to_u32(),
+        0xff4f_378b
+    );
+    assert_eq!(
+        light.color(ColorRole::OnSecondaryContainer).to_u32(),
+        0xff4a_4458
+    );
+    assert_eq!(
+        light.color(ColorRole::OnTertiaryContainer).to_u32(),
+        0xff63_3b48
+    );
+    assert_eq!(
+        light.color(ColorRole::OnErrorContainer).to_u32(),
+        0xff8c_1d18
+    );
     assert_eq!(dark.color(ColorRole::Primary).to_u32(), 0xffd0_bcff);
     assert_eq!(
         light.color(ColorRole::PrimaryFixed),
@@ -124,8 +142,11 @@ fn type_scale_preserves_metrics_and_font_preferences() {
             display.tracking,
             display.weight
         ),
-        (Typeface::Brand, 57.0, 64.0, -0.2, 400)
+        (Typeface::Brand, 57.0, 64.0, -0.25, 400)
     );
+    assert_eq!(TypeRole::DisplayLarge.style(Emphasized).tracking, -0.25);
+    assert_eq!(TypeRole::BodyMedium.style(Baseline).tracking, 0.25);
+    assert_eq!(TypeRole::TitleMedium.style(Baseline).tracking, 0.15);
     let body = TypeRole::BodyLarge.style(Emphasized);
     assert_eq!(
         (
@@ -135,7 +156,7 @@ fn type_scale_preserves_metrics_and_font_preferences() {
             body.tracking,
             body.weight
         ),
-        (Typeface::Plain, 16.0, 24.0, 0.15, 500)
+        (Typeface::Plain, 16.0, 24.0, 0.5, 500)
     );
     for role in TypeRole::ALL {
         let baseline = role.style(Baseline);
@@ -164,8 +185,12 @@ fn type_scale_preserves_metrics_and_font_preferences() {
         1.
     );
     assert_eq!(
-        theme.typography.clone().with_text_scale(0.5).text_scale(),
-        1.
+        theme.typography.clone().with_text_scale(0.85).text_scale(),
+        0.85
+    );
+    assert_eq!(
+        theme.typography.clone().with_text_scale(0.25).text_scale(),
+        0.5
     );
     assert_eq!(
         theme.typography.clone().with_text_scale(3.).text_scale(),
@@ -216,7 +241,7 @@ fn type_scale_preserves_metrics_and_font_preferences() {
             scaled.tracking,
             scaled.weight
         ),
-        (32.0, 48.0, 0.30, 500)
+        (32.0, 48.0, 1.0, 500)
     );
     for scale in [f32::NAN, f32::INFINITY, 0.0, -1.0, f32::MAX] {
         assert_eq!(LayoutPolicy::scale_text(body, scale), body);
@@ -340,6 +365,26 @@ fn schemes_distinguish_spatial_and_effects_and_reduce_motion() {
         token("md.sys.motion.duration-medium-2"),
         Some(TokenValue::Milliseconds(300))
     );
+    assert_eq!(
+        token("md.sys.motion.easing-standard"),
+        Some(TokenValue::Easing(CubicBezier::STANDARD))
+    );
+    assert_eq!(
+        token("md.sys.motion.easing-standard-accelerate"),
+        Some(TokenValue::Easing(CubicBezier::STANDARD_ACCELERATE))
+    );
+    assert_eq!(
+        token("md.sys.motion.easing-standard-decelerate"),
+        Some(TokenValue::Easing(CubicBezier::STANDARD_DECELERATE))
+    );
+    assert_eq!(
+        token("md.sys.motion.easing-emphasized-accelerate"),
+        Some(TokenValue::Easing(CubicBezier::EMPHASIZED_ACCELERATE))
+    );
+    assert_eq!(
+        token("md.sys.motion.easing-emphasized-decelerate"),
+        Some(TokenValue::Easing(CubicBezier::EMPHASIZED_DECELERATE))
+    );
 }
 
 #[test]
@@ -411,6 +456,33 @@ fn argb_color_role_on_role_corner_shape_and_fluent_theme_helpers() {
         (0x80, 0x12, 0x34, 0x56)
     );
     assert_eq!(c.with_alpha(0xff), Argb::from_rgb(0x12, 0x34, 0x56));
+    assert_eq!(c.format_hex(), "#12345680");
+    assert_eq!(c.format_hex_with_alpha(false), "#123456");
+    assert_eq!(c.with_alpha(0xff).format_hex(), "#123456");
+    assert_eq!(Argb::parse_hex("#12345680"), Some(c));
+    assert_eq!(
+        Argb::parse_hex(" 123456 "),
+        Some(Argb::from_rgb(0x12, 0x34, 0x56))
+    );
+    assert_eq!(
+        Argb::parse_hex("#abc"),
+        Some(Argb::from_rgb(0xaa, 0xbb, 0xcc))
+    );
+    assert_eq!(
+        Argb::parse_hex("abcd"),
+        Some(Argb::from_rgba(0xaa, 0xbb, 0xcc, 0xdd))
+    );
+    assert_eq!(Argb::parse_hex("#12345"), None);
+    assert_eq!(Argb::parse_hex("#zzzzzz"), None);
+
+    assert_eq!(DISABLED_CONTENT_OPACITY, 0.38);
+    assert_eq!(DISABLED_CONTAINER_OPACITY, 0.12);
+    assert_eq!(DISABLED_FILLED_CONTAINER_OPACITY, 0.04);
+    assert_eq!(SELECTION_HIGHLIGHT_OPACITY, 0.30);
+    assert_eq!(ContrastLevel::default(), ContrastLevel::Standard);
+    assert_eq!(ContrastLevel::Standard.value(), 0.0);
+    assert_eq!(ContrastLevel::Medium.value(), 0.5);
+    assert_eq!(ContrastLevel::High.value(), 1.0);
 
     assert_eq!(ColorRole::Primary.on_role(), Some(ColorRole::OnPrimary));
     assert_eq!(
@@ -570,6 +642,15 @@ fn material_strings_defaults_builders_and_arc_sharing() {
     assert_eq!(a.minimize.as_ref(), "Minimize");
     assert_eq!(a.maximize.as_ref(), "Maximize");
     assert_eq!(a.restore.as_ref(), "Restore");
+    assert_eq!(a.command_palette.as_ref(), "Command palette");
+    assert_eq!(a.am.as_ref(), "AM");
+    assert_eq!(a.pm.as_ref(), "PM");
+    assert_eq!(a.hour.as_ref(), "Hour");
+    assert_eq!(a.minute.as_ref(), "Minute");
+    assert_eq!(a.time_separator.as_ref(), ":");
+    assert_eq!(a.invalid_time.as_ref(), "Enter a valid time");
+    assert_eq!(a.sort_ascending.as_ref(), "Sorted ascending");
+    assert_eq!(a.sort_descending.as_ref(), "Sorted descending");
 
     let custom = MaterialStrings::default()
         .dismiss("关闭")

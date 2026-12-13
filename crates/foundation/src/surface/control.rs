@@ -1,32 +1,32 @@
+use std::rc::Rc;
+
 use gpui::{
     AccessibleAction, AnyElement, App, Hsla, IntoElement, ParentElement, Role,
     StatefulInteractiveElement, Styled, Toggled, Visibility, Window, canvas,
     prelude::FluentBuilder,
 };
 use gpui_base::{Button, StyledExt};
+use gpui_material_theme::{MotionKind, MotionScheme, MotionSpec, MotionSpeed};
 
-use super::{Control, PolygonPaint, ResolvedShape, Surface, SurfaceAction};
+use super::{Activate, Control, PolygonPaint, ResolvedShape, Surface, SurfaceAction};
 use crate::{
-    InteractionFeedback, InteractionSource, PaintLayers,
-    control_feedback::{activate_feedback, feedback_target, ripple_state},
+    InteractionFeedback, InteractionSource, PaintLayers, ThemeScope, animate,
+    control_feedback::{activate_feedback, feedback_target, keyed_focus, ripple_state},
 };
 
 impl Surface {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn render_control(
         self,
         control: Control,
         resolved_shape: ResolvedShape,
         polygon_paint: Option<PolygonPaint>,
         default_focus: Hsla,
+        motion: MotionScheme,
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        let focus = self.focus.unwrap_or_else(|| {
-            window
-                .use_keyed_state((control.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-                .read(cx)
-                .clone()
-        });
+        let focus = keyed_focus(control.id.clone(), self.focus, window, cx);
         let state = ripple_state(&control.id, !self.disabled, window, cx);
         let shape_hit_test = self.shape_hit_test.unwrap_or(polygon_paint.is_some());
         state.borrow_mut().set_shape_hit_test(shape_hit_test);
@@ -48,6 +48,28 @@ impl Surface {
             gpui::transparent_black()
         };
         let hidden = self.style.visibility == Some(Visibility::Hidden);
+        let reduced = cx.reduce_motion();
+        let layer_opacity = if hidden || !appearance.state_layer {
+            0.
+        } else {
+            let has_ripple = appearance.ripple && state.borrow().ripple().is_some();
+            let target_layer = interaction
+                .layer_with_ripple(reduced || !has_ripple)
+                .map_or(0., |layer| layer.opacity());
+            let effects = if self.disabled {
+                MotionSpec::Instant
+            } else {
+                motion.spec(MotionKind::Effects, MotionSpeed::Fast, reduced)
+            };
+            animate(
+                (control.id.clone(), "state-layer"),
+                target_layer,
+                effects,
+                window,
+                cx,
+            )
+            .clamp(0., 1.)
+        };
         let alpha = self.style.opacity.unwrap_or(1.).clamp(0., 1.);
         let clip_backdrop = self.clip_backdrop;
         let border = polygon_paint.as_ref().and_then(|paint| paint.border);
@@ -84,6 +106,11 @@ impl Surface {
             }),
         };
         let button = if let Some(activate) = control.activate.filter(|_| !self.disabled) {
+            let activate: Activate = Rc::new(ThemeScope::bind_action(
+                move |window, cx| activate(window, cx),
+                window,
+                cx,
+            ));
             let accessible = activate.clone();
             let feedback = state.clone();
             button
@@ -144,15 +171,11 @@ impl Surface {
                     }
                     let reduced = cx.reduce_motion();
                     let ripple = state.ripple().filter(|_| appearance.ripple);
-                    let layer = interaction
-                        .layer_with_ripple(reduced || ripple.is_none())
-                        .filter(|_| appearance.state_layer)
-                        .map_or(0., |layer| layer.opacity());
                     InteractionFeedback::new(interaction, ink.opacity(alpha), ring.opacity(alpha))
                         .paint_with_opacity(
                             shape,
                             ripple,
-                            layer,
+                            layer_opacity,
                             cx.background_executor().now(),
                             reduced,
                             window,

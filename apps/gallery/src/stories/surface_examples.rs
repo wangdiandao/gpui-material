@@ -3,8 +3,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_material::{
-    Button, ButtonVariant, Icon, IconName, InteractionSource, MaterialShape, ShapeMorph, Surface,
-    SurfaceBorder, SurfaceFeedback, Text,
+    Button, ButtonVariant, Icon, IconName, InteractionSource, MaterialShape, MaterialShapeView,
+    ShapeMorph, Surface, SurfaceBorder, SurfaceFeedback, Text,
     foundation::{color, window_material_theme},
     theme::{ColorRole, CornerShape, Elevation, TypeRole},
 };
@@ -313,6 +313,14 @@ impl SurfaceExamples {
                                 .role(TypeRole::LabelLarge),
                             )
                             .child(div().flex().gap_2().flex_wrap().children(progress_controls)),
+                    )
+                    .child(
+                        MaterialShapeView::new(self.morph_to)
+                            .id("surface-shape-view-preview")
+                            .size(px(64.))
+                            .container_role(ColorRole::TertiaryContainer)
+                            .border_role(px(1.), ColorRole::OutlineVariant)
+                            .child(Icon::new(IconName::Favorite).size(px(24.))),
                     ),
             )
             .child(catalog)

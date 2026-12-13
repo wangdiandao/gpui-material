@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ElementId, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _, Window,
-    div, prelude::FluentBuilder as _, px,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_material_components::{DialogAction, DialogCloseReason, DialogProperties, TextField};
 use gpui_material_foundation::Surface;
-use gpui_material_theme::ColorRole;
+use gpui_material_theme::{ColorRole, LogicalEdges, non_negative_f32};
 
 use super::Confirm;
 
@@ -45,6 +45,7 @@ pub struct DatePicker {
     dismiss_content: Option<CustomAction>,
     confirm: Option<Confirm<DateSelection>>,
     properties: DialogProperties,
+    viewport_insets: LogicalEdges,
     request: Option<DismissRequest>,
     closed: Option<OnClose>,
     colors: DatePickerColors,
@@ -82,6 +83,7 @@ impl DatePicker {
             dismiss_content: None,
             confirm: None,
             properties: DialogProperties::default(),
+            viewport_insets: LogicalEdges::all(0.),
             request: None,
             closed: None,
             colors: DatePickerColors::default(),
@@ -199,6 +201,24 @@ impl DatePicker {
         self
     }
 
+    /// Restricts the modal scrim, focus-trapped host, and dialog placement to the
+    /// viewport region inset by `insets`.
+    ///
+    /// Use this to keep outer window chrome (such as a client-side `TitleBar`
+    /// with caption buttons and drag regions) interactive while a modal date picker
+    /// is open. Logical `start` and `end` edges mirror automatically in RTL layouts.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset while preserving any other edges configured via
+    /// [`Self::viewport_insets`].
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
+        self
+    }
+
     /// Registers a gate callback called before dismissing; return `false` to keep the picker open.
     pub fn on_dismiss_request(
         mut self,
@@ -290,5 +310,42 @@ impl RenderOnce for DatePicker {
         }
 
         self.render_dialog(trigger, overlay, open, width, window, cx)
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use gpui::{AppContext as _, px};
+    use gpui_material_foundation::MaterialRoot;
+    use gpui_material_theme::{LogicalEdges, MaterialTheme};
+
+    use super::*;
+
+    #[gpui::test]
+    fn date_picker_viewport_insets_and_scrim_top_inset_sanitize_and_preserve_edges(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let state = cx.new(|cx| DatePickerState::new(window, cx));
+            let picker = DatePicker::new("dp", "Date", &state, DateSelection::Single(None))
+                .viewport_insets(LogicalEdges::new(12., -5., 8., f32::NAN))
+                .scrim_top_inset(px(36.));
+            assert_eq!(picker.viewport_insets, LogicalEdges::new(36., 0., 8., 0.));
+
+            let neg = DatePicker::new("dp-neg", "Date", &state, DateSelection::Single(None))
+                .viewport_insets(LogicalEdges::new(10., 20., 30., 40.))
+                .scrim_top_inset(px(-8.));
+            assert_eq!(neg.viewport_insets, LogicalEdges::new(0., 20., 30., 40.));
+            gpui_base::Root::new(cx.new(|_| EmptyView), window, cx)
+        });
+        let _ = cx;
+    }
+
+    struct EmptyView;
+    impl gpui::Render for EmptyView {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div()
+        }
     }
 }

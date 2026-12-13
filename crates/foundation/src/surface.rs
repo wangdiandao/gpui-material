@@ -10,10 +10,14 @@ use gpui::{
 };
 use gpui_material_theme::{ColorRole, CornerShape, Direction, Elevation, MaterialTheme};
 
-use crate::{InteractionSource, Shape, ShapeFit, ShapePolygon, current_material_theme};
+use crate::{
+    InteractionSource, Shape, ShapeFit, ShapePolygon, apply_corner_shape, current_material_theme,
+};
 
 pub use elevation::{
-    color, elevation_shadow_pair, elevation_shadows, resolve_color_spec, resolve_edges, scrim_color,
+    ContainerSurfaceFeedback, ContainerSurfaceStyle, ThemeColorsExt, color, elevation_shadow_pair,
+    elevation_shadows, hsla_to_argb, mix_color, paint_container_surface, resolve_color_spec,
+    resolve_edges, sanitize_non_negative_px, sanitize_positive_px, scrim_color,
 };
 
 /// An outline in logical pixels, drawn around the surface's shape.
@@ -381,6 +385,7 @@ impl RenderOnce for Surface {
             scheme.color(self.role)
         };
         let direction = theme.layout.direction;
+        let motion = theme.motion;
         let background = self.container_color.unwrap_or_else(|| color(background));
         let foreground = self.content_color.or_else(|| {
             if self.inherit_content_color || self.container_color.is_some() {
@@ -391,14 +396,9 @@ impl RenderOnce for Surface {
         if let Some(foreground) = foreground {
             self.style.text.color = Some(foreground);
         }
-        let border = self.border.map(|border| {
-            let border_width = if f32::from(border.width).is_finite() {
-                border.width.max(px(0.))
-            } else {
-                px(0.)
-            };
-            (border_width, border.color)
-        });
+        let border = self
+            .border
+            .map(|border| (sanitize_non_negative_px(border.width), border.color));
         let polygon_paint = if self.polygon.is_some() {
             Some(PolygonPaint {
                 background,
@@ -415,16 +415,7 @@ impl RenderOnce for Surface {
                 self.style.box_shadow = Some(shadows);
             }
             if let Some(shape) = self.shape {
-                if shape == CornerShape::Full {
-                    self = self.rounded_full();
-                } else {
-                    let [tl, tr, br, bl] = shape.radii(f32::MAX, f32::MAX, direction);
-                    self = self
-                        .rounded_tl(px(tl))
-                        .rounded_tr(px(tr))
-                        .rounded_br(px(br))
-                        .rounded_bl(px(bl));
-                }
+                self = apply_corner_shape(self, shape, direction);
             }
             if let Some((border_width, border_color)) = border {
                 let width = Some(border_width.into());
@@ -449,6 +440,7 @@ impl RenderOnce for Surface {
             resolved_shape,
             polygon_paint,
             default_focus,
+            motion,
             window,
             cx,
         )

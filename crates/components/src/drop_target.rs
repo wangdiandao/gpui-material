@@ -7,10 +7,14 @@ use gpui::{
 };
 use gpui_base::{Button as BaseButton, TestSupportExt};
 use gpui_material_foundation::{
-    InteractionSource, InteractionState, ThemeScope, color, current_material_strings,
-    current_material_theme,
+    FocusRingPlacement, InteractionSource, InteractionState, ThemeScope, apply_corner_shape, color,
+    control_feedback::{feedback_overlay, keyed_focus},
+    current_material_strings, current_material_theme,
 };
-use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Direction, StateLayer, TypeRole};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY,
+    Direction, TypeRole,
+};
 
 use crate::{
     Icon, IconName, Text,
@@ -55,7 +59,7 @@ struct ResolvedPalette {
     content: Hsla,
     active_content: Hsla,
     invalid_content: Hsla,
-    hover_tint: Hsla,
+    ink: Hsla,
     ring: Hsla,
 }
 
@@ -75,21 +79,25 @@ impl DropTargetColors {
                 invalid_container: self
                     .invalid_container
                     .unwrap_or_else(|| on_surface.opacity(0.06)),
-                border: self.border.unwrap_or_else(|| on_surface.opacity(0.12)),
+                border: self
+                    .border
+                    .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTAINER_OPACITY)),
                 active_border: self
                     .active_border
-                    .unwrap_or_else(|| on_surface.opacity(0.12)),
+                    .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTAINER_OPACITY)),
                 invalid_border: self
                     .invalid_border
-                    .unwrap_or_else(|| on_surface.opacity(0.12)),
-                content: self.content.unwrap_or_else(|| on_surface.opacity(0.38)),
+                    .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTAINER_OPACITY)),
+                content: self
+                    .content
+                    .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTENT_OPACITY)),
                 active_content: self
                     .active_content
-                    .unwrap_or_else(|| on_surface.opacity(0.38)),
+                    .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTENT_OPACITY)),
                 invalid_content: self
                     .invalid_content
-                    .unwrap_or_else(|| on_surface.opacity(0.38)),
-                hover_tint: gpui::transparent_black(),
+                    .unwrap_or_else(|| on_surface.opacity(DISABLED_CONTENT_OPACITY)),
+                ink: gpui::transparent_black(),
                 ring,
             };
         }
@@ -114,7 +122,7 @@ impl DropTargetColors {
             invalid_content: self
                 .invalid_content
                 .unwrap_or_else(|| role(OnErrorContainer)),
-            hover_tint: role(OnSurface).opacity(StateLayer::Hover.opacity()),
+            ink: on_surface,
             ring,
         }
     }
@@ -253,19 +261,6 @@ impl<T: 'static> DropTarget<T> {
     }
 }
 
-fn apply_corner_shape<E: Styled>(element: E, shape: CornerShape, direction: Direction) -> E {
-    if shape == CornerShape::Full {
-        element.rounded_full()
-    } else {
-        let [tl, tr, br, bl] = shape.radii(f32::MAX, f32::MAX, direction);
-        element
-            .rounded_tl(px(tl))
-            .rounded_tr(px(tr))
-            .rounded_br(px(br))
-            .rounded_bl(px(bl))
-    }
-}
-
 impl<T: 'static> RenderOnce for DropTarget<T> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = current_material_theme(window, cx);
@@ -318,16 +313,9 @@ impl<T: 'static> RenderOnce for DropTarget<T> {
         };
 
         let body = if let Some(on_activate) = self.on_activate {
-            let focus = self.focus.unwrap_or_else(|| {
-                window
-                    .use_keyed_state((self.id.clone(), "drop-target-focus"), cx, |_, cx| {
-                        cx.focus_handle()
-                    })
-                    .read(cx)
-                    .clone()
-            });
+            let focus = keyed_focus(self.id.clone(), self.focus, window, cx);
             let feedback = ripple_state(&self.id, enabled, window, cx);
-            feedback
+            let interaction = feedback
                 .borrow_mut()
                 .track(enabled, &focus, tracker, window, cx);
             let on_activate = Rc::new(ThemeScope::bind_action(
@@ -338,24 +326,32 @@ impl<T: 'static> RenderOnce for DropTarget<T> {
             let click_handler = on_activate.clone();
             let a11y_handler = on_activate;
             let press = feedback.clone();
-            let hover_tint = palette.hover_tint;
-            let ring = palette.ring;
+            let overlay = feedback_overlay(
+                feedback.clone(),
+                self.shape,
+                direction,
+                interaction,
+                palette.ink,
+                palette.ring,
+            )
+            .focus_ring_placement(FocusRingPlacement::Inset);
+            let content_with_feedback = div()
+                .relative()
+                .w_full()
+                .child(overlay)
+                .child(inner_content);
             apply_corner_shape(
                 BaseButton::new((self.id.clone(), "activate"))
                     .track_focus(&focus)
                     .tab_stop(enabled)
                     .disabled(self.disabled)
                     .w_full()
-                    .accessibility_label(accessible_name)
-                    .border_2()
-                    .border_color(gpui::transparent_black()),
+                    .accessibility_label(accessible_name),
                 self.shape,
                 direction,
             )
             .when(enabled, |button| {
                 feedback_target(button, feedback, true, Some(focus.clone()))
-                    .hover(move |style| style.bg(hover_tint))
-                    .focus_visible(move |style| style.border_color(ring))
                     .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                         a11y_handler(window, cx);
                     })
@@ -368,7 +364,7 @@ impl<T: 'static> RenderOnce for DropTarget<T> {
                         click_handler(window, cx);
                     })
             })
-            .child(inner_content)
+            .child(content_with_feedback)
             .into_any_element()
         } else {
             if let Some(tracker) = tracker {
@@ -448,5 +444,63 @@ impl<T: 'static> RenderOnce for DropTarget<T> {
             })
         })
         .child(receiver)
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use gpui::{AppContext as _, Context, Render, TestAppContext, WindowOptions};
+    use gpui_material_foundation::{MaterialRoot, test::TestAppContextExt as _};
+    use gpui_material_theme::MaterialTheme;
+
+    use super::*;
+
+    #[gpui::test]
+    fn actionable_drop_target_prepares_feedback_overlay_shape_and_disabled_palette(
+        cx: &mut TestAppContext,
+    ) {
+        struct Probe {
+            feedback_has_shape: Rc<std::cell::Cell<bool>>,
+        }
+
+        impl Render for Probe {
+            fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let id = ElementId::from("drop-probe");
+                let element = DropTarget::<gpui::ExternalPaths>::files(id.clone())
+                    .title("Upload files")
+                    .on_activate(|_, _| {})
+                    .render(window, cx)
+                    .into_any_element();
+                let state = ripple_state(&id, true, window, cx);
+                self.feedback_has_shape
+                    .set(state.borrow().shape().is_some());
+                element
+            }
+        }
+
+        let has_shape = Rc::new(std::cell::Cell::new(false));
+        let flag = has_shape.clone();
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| Probe {
+                feedback_has_shape: flag,
+            })
+        });
+        cx.update_window(handle.into(), |_, window, cx| {
+            // Frame 1 paints FeedbackOverlay and populates FeedbackState::shape().
+            window.draw(cx).clear(cx);
+            window.refresh();
+            // Frame 2 observes the prepared rounded shape in FeedbackState.
+            window.draw(cx).clear(cx);
+            let disabled = DropTargetColors::default().resolve(true, window, cx);
+            assert_eq!(disabled.ink, gpui::transparent_black());
+            assert!((disabled.border.a - DISABLED_CONTAINER_OPACITY).abs() < 1e-4);
+            assert!((disabled.content.a - DISABLED_CONTENT_OPACITY).abs() < 1e-4);
+        })
+        .unwrap();
+        assert!(
+            has_shape.get(),
+            "DropTarget FeedbackOverlay must prepare FeedbackState shape during prepaint"
+        );
     }
 }

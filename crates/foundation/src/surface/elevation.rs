@@ -1,10 +1,90 @@
-use gpui::{Edges, Hsla, Pixels, Rgba, px};
-use gpui_material_theme::{Argb, ColorRole, ColorSpec, Direction, LogicalEdges, MaterialTheme};
+use gpui::{BorderStyle, Bounds, Corners, Edges, Hsla, Pixels, Rgba, Window, px, quad};
+use gpui_material_theme::{
+    Argb, ColorRole, ColorScheme, ColorSpec, Direction, LogicalEdges, MaterialTheme,
+};
+use web_time::Instant;
+
+use crate::{InteractionFeedback, Ripple, Shape, SurfaceBorder};
 
 /// Converts Material's packed sRGB color and preserves its alpha channel.
 pub fn color(argb: Argb) -> Hsla {
     let [a, r, g, b] = argb.channels().map(|channel| f32::from(channel) / 255.);
     Rgba { r, g, b, a }.into()
+}
+
+/// Converts a GPUI [`Hsla`] color into a packed Material [`Argb`] value.
+pub fn hsla_to_argb(hsla: Hsla) -> Argb {
+    let rgba = Rgba::from(hsla);
+    let channel = |v: f32| {
+        if v.is_finite() {
+            (v.clamp(0.0, 1.0) * 255.0).round() as u8
+        } else {
+            0
+        }
+    };
+    Argb::from_rgba(
+        channel(rgba.r),
+        channel(rgba.g),
+        channel(rgba.b),
+        channel(rgba.a),
+    )
+}
+
+/// Linearly interpolates between `base` and `target` in sRGB/RGBA space by `t` (`0.0..=1.0`).
+///
+/// Non-finite or `<= 0.0` fractions return `base`; `>= 1.0` returns `target`.
+pub fn mix_color(base: Hsla, target: Hsla, t: f32) -> Hsla {
+    if !t.is_finite() || t <= 0. {
+        return base;
+    }
+    if t >= 1. {
+        return target;
+    }
+    let from = Rgba::from(base);
+    let to = Rgba::from(target);
+    let mix = |a, b| a + (b - a) * t;
+    Rgba {
+        r: mix(from.r, to.r),
+        g: mix(from.g, to.g),
+        b: mix(from.b, to.b),
+        a: mix(from.a, to.a),
+    }
+    .into()
+}
+
+/// Sanitizes a logical pixel length, returning `px(0.)` for negative or non-finite values.
+pub fn sanitize_non_negative_px(value: Pixels) -> Pixels {
+    let raw = f32::from(value);
+    if raw.is_finite() && raw > 0. {
+        value
+    } else {
+        px(0.)
+    }
+}
+
+/// Sanitizes a strictly positive logical pixel length, returning `None` for zero,
+/// negative, or non-finite values.
+pub fn sanitize_positive_px(value: Pixels) -> Option<Pixels> {
+    let raw = f32::from(value);
+    (raw.is_finite() && raw > 0.).then_some(value)
+}
+
+/// Convenience extension for resolving Material [`ColorRole`]s directly to GPUI [`Hsla`].
+pub trait ThemeColorsExt {
+    /// Resolves `role` from this theme or color scheme as GPUI [`Hsla`].
+    fn hsla(&self, role: ColorRole) -> Hsla;
+}
+
+impl ThemeColorsExt for MaterialTheme {
+    fn hsla(&self, role: ColorRole) -> Hsla {
+        color(self.colors.color(role))
+    }
+}
+
+impl ThemeColorsExt for ColorScheme {
+    fn hsla(&self, role: ColorRole) -> Hsla {
+        color(self.color(role))
+    }
 }
 
 /// Resolves a [`ColorSpec`] against `theme` and converts it to GPUI [`Hsla`].
@@ -54,6 +134,99 @@ pub fn elevation_shadow_pair(
 /// Compose delegates shadows to its platform renderer; GPUI uses these two layers.
 pub fn elevation_shadows(elevation: f32, scale: f32, shadow: Hsla) -> Vec<gpui::BoxShadow> {
     elevation_shadow_pair(elevation, scale, shadow).map_or_else(Vec::new, Vec::from)
+}
+
+/// Visual parameters for painting a rounded Material container surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ContainerSurfaceStyle {
+    /// Physical corner radii in CSS clock order `[top_left, top_right, bottom_right, bottom_left]`.
+    pub radii: [Pixels; 4],
+    /// Shadow elevation in Material logical pixels (`0.0` disables shadows).
+    pub elevation: f32,
+    /// Geometry scale multiplier applied to shadow offset and blur radius (typically `1.0`).
+    pub scale: f32,
+    /// Shadow pigment color (typically [`ColorRole::Shadow`]).
+    pub shadow: Hsla,
+    /// Container background fill color.
+    pub background: Hsla,
+    /// Optional border stroke around the container.
+    pub border: Option<SurfaceBorder>,
+}
+
+/// Optional Material interaction feedback painted on top of a container surface.
+pub struct ContainerSurfaceFeedback<'a> {
+    /// Prepared feedback geometry matching the container bounds.
+    pub shape: &'a Shape,
+    /// Interaction feedback colors and focus ring policy.
+    pub feedback: InteractionFeedback,
+    /// Active ripple animation, if any.
+    pub ripple: Option<&'a Ripple>,
+    /// Optional explicit state-layer opacity from a caller-owned motion channel.
+    /// When `None`, derives opacity from `feedback`'s interaction state.
+    pub state_layer_opacity: Option<f32>,
+    /// Current animation timestamp (e.g. `cx.background_executor().now()`).
+    pub now: Instant,
+    /// Whether reduced motion is active.
+    pub reduced_motion: bool,
+}
+
+/// Paints elevation drop shadows, container fill, optional border stroke, and optional
+/// [`InteractionFeedback`] for a rounded Material container surface.
+pub fn paint_container_surface(
+    bounds: Bounds<Pixels>,
+    style: &ContainerSurfaceStyle,
+    feedback: Option<&ContainerSurfaceFeedback<'_>>,
+    window: &mut Window,
+) {
+    let [top_left, top_right, bottom_right, bottom_left] = style.radii;
+    let corners = Corners {
+        top_left,
+        top_right,
+        bottom_left,
+        bottom_right,
+    };
+    if let Some(shadows) = elevation_shadow_pair(style.elevation, style.scale, style.shadow) {
+        window.paint_drop_shadows(bounds, corners, &shadows);
+    }
+    let (border_width, border_color) =
+        style
+            .border
+            .map_or((px(0.), gpui::transparent_black()), |border| {
+                let width = sanitize_non_negative_px(border.width);
+                let color = if width > px(0.) {
+                    border.color
+                } else {
+                    gpui::transparent_black()
+                };
+                (width, color)
+            });
+    // A zero-width outline is still visible through antialiasing on some
+    // backends if its pigment is opaque.
+    if style.background.a > 0. || border_width > px(0.) {
+        window.paint_quad(quad(
+            bounds,
+            corners,
+            style.background,
+            border_width,
+            border_color,
+            BorderStyle::Solid,
+        ));
+    }
+    if let Some(fb) = feedback {
+        match fb.state_layer_opacity {
+            Some(opacity) => fb.feedback.paint_with_opacity(
+                fb.shape,
+                fb.ripple,
+                opacity,
+                fb.now,
+                fb.reduced_motion,
+                window,
+            ),
+            None => fb
+                .feedback
+                .paint(fb.shape, fb.ripple, fb.now, fb.reduced_motion, window),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -113,6 +286,66 @@ mod tests {
         assert_eq!(
             resolve_color_spec(ColorSpec::Custom(custom), &theme),
             color(custom)
+        );
+    }
+
+    #[test]
+    fn hsla_to_argb_round_trips_srgb_and_alpha_channels() {
+        for argb in [
+            Argb::from_rgba(0, 0, 0, 0),
+            Argb::from_rgba(255, 255, 255, 255),
+            Argb::from_rgba(103, 80, 164, 255),
+            Argb::from_rgba(29, 27, 32, 128),
+            Argb::from_rgba(12, 200, 77, 42),
+        ] {
+            let hsla = color(argb);
+            assert_eq!(hsla_to_argb(hsla), argb);
+        }
+    }
+
+    #[test]
+    fn mix_color_interpolates_rgba_and_clamps_out_of_range_and_nan() {
+        let red = color(Argb::from_rgba(200, 0, 0, 255));
+        let blue = color(Argb::from_rgba(0, 0, 100, 55));
+
+        assert_eq!(mix_color(red, blue, 0.0), red);
+        assert_eq!(mix_color(red, blue, -0.5), red);
+        assert_eq!(mix_color(red, blue, f32::NAN), red);
+        assert_eq!(mix_color(red, blue, 1.0), blue);
+        assert_eq!(mix_color(red, blue, 2.0), blue);
+
+        let mid = hsla_to_argb(mix_color(red, blue, 0.5));
+        assert_eq!(mid, Argb::from_rgba(100, 0, 50, 155));
+    }
+
+    #[test]
+    fn sanitize_px_helpers_clamp_non_finite_zero_and_negative_values() {
+        assert_eq!(sanitize_non_negative_px(px(12.5)), px(12.5));
+        assert_eq!(sanitize_non_negative_px(px(0.)), px(0.));
+        assert_eq!(sanitize_non_negative_px(px(-0.)), px(0.));
+        assert_eq!(sanitize_non_negative_px(px(-4.)), px(0.));
+        assert_eq!(sanitize_non_negative_px(px(f32::NAN)), px(0.));
+        assert_eq!(sanitize_non_negative_px(px(f32::INFINITY)), px(0.));
+        assert_eq!(sanitize_non_negative_px(px(f32::NEG_INFINITY)), px(0.));
+
+        assert_eq!(sanitize_positive_px(px(12.5)), Some(px(12.5)));
+        assert_eq!(sanitize_positive_px(px(0.)), None);
+        assert_eq!(sanitize_positive_px(px(-0.)), None);
+        assert_eq!(sanitize_positive_px(px(-4.)), None);
+        assert_eq!(sanitize_positive_px(px(f32::NAN)), None);
+        assert_eq!(sanitize_positive_px(px(f32::INFINITY)), None);
+    }
+
+    #[test]
+    fn theme_colors_ext_matches_color_helper() {
+        let theme = MaterialTheme::baseline(Appearance::Light);
+        assert_eq!(
+            theme.hsla(ColorRole::Primary),
+            color(theme.colors.color(ColorRole::Primary))
+        );
+        assert_eq!(
+            theme.colors.hsla(ColorRole::SurfaceContainerHigh),
+            color(theme.colors.color(ColorRole::SurfaceContainerHigh))
         );
     }
 }

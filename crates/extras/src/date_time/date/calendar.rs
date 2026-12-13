@@ -12,9 +12,13 @@ use gpui_material_components::{
     Button, ButtonColors, ButtonVariant, DialogCloseReason, Icon, IconButton, IconName, Text,
 };
 use gpui_material_foundation::{
-    color, current_material_strings, current_material_theme, text_style,
+    FocusRingPlacement, ThemeScope, color, control_feedback::focus_ring_overlay,
+    current_material_strings, current_material_theme, is_activation_key, text_style,
 };
-use gpui_material_theme::{ColorRole, Direction, MaterialStrings, TypeRole, TypographyEmphasis};
+use gpui_material_theme::{
+    ColorRole, CornerShape, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Direction,
+    MaterialStrings, TypeRole, TypographyEmphasis,
+};
 use jiff::{ToSpan as _, civil::Date};
 
 use super::{
@@ -319,7 +323,7 @@ fn weekday_row(ctx: &CalendarContext<'_>) -> impl IntoElement {
             .child(
                 Text::new((ctx.locale.weekday)(weekday))
                     .id(("weekday", weekday.to_monday_zero_offset() as usize))
-                    .role(TypeRole::BodySmall),
+                    .role(TypeRole::BodyLarge),
             )
     });
     div()
@@ -344,10 +348,10 @@ fn day_colors(
         (false, true) => (
             colors
                 .disabled_selected_day
-                .unwrap_or_else(|| tones.on_surface.opacity(0.38)),
+                .unwrap_or_else(|| tones.on_surface.opacity(DISABLED_CONTENT_OPACITY)),
             colors
                 .disabled_selected_day_container
-                .unwrap_or_else(|| tones.on_surface.opacity(0.12)),
+                .unwrap_or_else(|| tones.on_surface.opacity(DISABLED_CONTAINER_OPACITY)),
         ),
         (true, false) => (
             if range {
@@ -362,7 +366,7 @@ fn day_colors(
         (false, false) => (
             colors
                 .disabled_day
-                .unwrap_or_else(|| tones.on_surface.opacity(0.38)),
+                .unwrap_or_else(|| tones.on_surface.opacity(DISABLED_CONTENT_OPACITY)),
             gpui::transparent_black(),
         ),
     }
@@ -373,6 +377,7 @@ fn day_cell(
     model: &DatePickerState,
     offset: i64,
     window: &Window,
+    cx: &App,
 ) -> AnyElement {
     let Some(date) = ctx
         .start
@@ -411,9 +416,13 @@ fn day_cell(
             enabled.then(|| {
                 let state = ctx.state.clone();
                 let actions = ctx.docked.clone();
-                Rc::new(move |window: &mut Window, cx: &mut App| {
-                    activate_day(&state, actions.as_ref(), date, window, cx);
-                })
+                Rc::new(ThemeScope::bind_action(
+                    move |window: &mut Window, cx: &mut App| {
+                        activate_day(&state, actions.as_ref(), date, window, cx);
+                    },
+                    window,
+                    cx,
+                ))
             }),
             |button, activate| {
                 let click = activate.clone();
@@ -455,22 +464,26 @@ fn day_cell(
         .child(
             control.child(
                 div()
+                    .relative()
                     .size(ctx.cell.min(px(40.)))
                     .rounded_full()
                     .flex()
                     .justify_center()
                     .items_center()
                     .when(active, |day| day.bg(selected_background))
-                    .when(show_focus_ring, |day| {
-                        day.border_2()
-                            .border_color(ctx.colors.focus_outline.unwrap_or(ctx.tones.secondary))
-                    })
-                    .when(is_today && !active && !show_focus_ring, |day| {
+                    .when(is_today && !active, |day| {
                         day.border_1()
                             .border_color(ctx.colors.today_outline.unwrap_or(ctx.tones.primary))
                     })
                     .text_color(ink)
-                    .child(SharedString::new_static(DAY_LABELS[day_index])),
+                    .child(SharedString::new_static(DAY_LABELS[day_index]))
+                    .child(focus_ring_overlay(
+                        show_focus_ring,
+                        CornerShape::Full,
+                        ctx.direction,
+                        ctx.colors.focus_outline.unwrap_or(ctx.tones.secondary),
+                        FocusRingPlacement::Outer,
+                    )),
             ),
         )
         .into_any_element()
@@ -481,6 +494,7 @@ fn calendar_grid(
     model: &DatePickerState,
     day_focus: FocusHandle,
     window: &Window,
+    cx: &App,
 ) -> impl IntoElement {
     let rtl = ctx.direction == Direction::Rtl;
     let direction = ctx.direction;
@@ -490,17 +504,21 @@ fn calendar_grid(
     let keys = ctx.state.clone();
     let key_actions = ctx.docked.clone();
     let key_selection = ctx.state.clone();
-    let select = Rc::new(move |window: &mut Window, cx: &mut App| {
-        let cursor = key_selection.read(cx).cursor;
-        activate_day(&key_selection, key_actions.as_ref(), cursor, window, cx);
-    });
+    let select = Rc::new(ThemeScope::bind_action(
+        move |window: &mut Window, cx: &mut App| {
+            let cursor = key_selection.read(cx).cursor;
+            activate_day(&key_selection, key_actions.as_ref(), cursor, window, cx);
+        },
+        window,
+        cx,
+    ));
     let confirm = select.clone();
     let rows = (0_i64..6)
         .map(|week| {
             div()
                 .flex()
                 .when(rtl, gpui::Styled::flex_row_reverse)
-                .children((0_i64..7).map(|day| day_cell(ctx, model, week * 7 + day, window)))
+                .children((0_i64..7).map(|day| day_cell(ctx, model, week * 7 + day, window, cx)))
         })
         .collect::<Vec<_>>();
     div()
@@ -526,10 +544,7 @@ fn calendar_grid(
                 return;
             }
             let modifiers = event.keystroke.modifiers;
-            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                if modifiers.modified() {
-                    return;
-                }
+            if is_activation_key(event) {
                 select(window, cx);
                 cx.stop_propagation();
                 return;
@@ -596,7 +611,7 @@ pub(super) fn calendar(
         strings: &strings,
     };
     let header = calendar_header(&ctx, model);
-    let grid = calendar_grid(&ctx, model, day_focus, window);
+    let grid = calendar_grid(&ctx, model, day_focus, window, cx);
     text_style(
         div()
             .w(width)

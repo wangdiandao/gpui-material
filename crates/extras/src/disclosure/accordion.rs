@@ -13,15 +13,16 @@ use gpui_base::{
 use gpui_material_components::{Divider, Text};
 use gpui_material_foundation::{
     FocusRingPlacement, InteractionSource, Surface, SurfaceBorder, ThemeScope, color,
-    control_feedback::{activate_feedback, feedback_target},
-    current_material_theme, move_roving_focus, resolve_edges,
+    control_feedback::{
+        activate_feedback, feedback_overlay, feedback_target, keyed_focus_in_scope, ripple_state,
+    },
+    current_material_theme_rc, move_roving_focus, resolve_edges,
 };
-use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Direction, LogicalEdges, TypeRole};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, LogicalEdges, TypeRole,
+};
 
-use super::{
-    bottom_only_corners, disclosure_chevron, disclosure_motion, feedback_overlay, keyed_feedback,
-    keyed_focus, top_only_corners,
-};
+use super::{bottom_only_corners, disclosure_chevron, disclosure_motion, top_only_corners};
 
 type ExpandedChangeHandler = Rc<dyn Fn(Vec<SharedString>, &mut Window, &mut App)>;
 type ToggleCallback = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -332,32 +333,35 @@ fn next_expanded_ids(
 }
 
 fn segmented_corners(index: usize, count: usize) -> CornerShape {
-    let outer = 16.0;
-    let inner = 4.0;
+    let outer = CornerRole::Large
+        .shape()
+        .radii(100.0, 100.0, Direction::Ltr)[0];
+    let inner = CornerRole::ExtraSmall
+        .shape()
+        .radii(100.0, 100.0, Direction::Ltr)[0];
     if count <= 1 {
-        CornerShape::uniform(outer)
+        CornerRole::Large.shape()
     } else if index == 0 {
         CornerShape::Radii([outer, outer, inner, inner])
     } else if index + 1 == count {
         CornerShape::Radii([inner, inner, outer, outer])
     } else {
-        CornerShape::uniform(inner)
+        CornerRole::ExtraSmall.shape()
     }
 }
 
 impl RenderOnce for Accordion {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let rtl = direction == Direction::Rtl;
         let density = theme.layout.density;
-        let reduced_motion = cx.reduce_motion();
 
         let on_surface = color(theme.colors.color(ColorRole::OnSurface));
         let on_surface_variant = color(theme.colors.color(ColorRole::OnSurfaceVariant));
         let outline_variant = color(theme.colors.color(ColorRole::OutlineVariant));
         let focus_ring = color(theme.colors.color(ColorRole::Secondary));
-        let disabled_fg = on_surface.opacity(0.38);
+        let disabled_fg = on_surface.opacity(DISABLED_CONTENT_OPACITY);
         let border_color = self.colors.border.unwrap_or(outline_variant);
         let divider_color = self.colors.divider.unwrap_or(outline_variant);
 
@@ -369,7 +373,8 @@ impl RenderOnce for Accordion {
         for item in &self.items {
             let enabled = !self.disabled && !item.disabled;
             let open = self.expanded.iter().any(|id| id == &item.id);
-            let handle = keyed_focus(&self.id, item.id.clone(), item.focus.clone(), window, cx);
+            let handle =
+                keyed_focus_in_scope(&self.id, item.id.clone(), item.focus.clone(), window, cx);
             focus_entries.push((handle, enabled, open));
         }
 
@@ -451,16 +456,14 @@ impl RenderOnce for Accordion {
             let reveal_id = ElementId::from((self.id.clone(), format!("{}-reveal", item.id)));
 
             let motion = disclosure_motion(motion_id, open, window, cx);
-            let feedback = keyed_feedback(&self.id, item.id.clone(), window, cx);
+            let feedback = ripple_state(&trigger_id, enabled, window, cx);
             let tracker = item
                 .interaction_source
                 .as_ref()
                 .map(|source| InteractionSource::track(source, &trigger_id, window, cx));
-            let interaction = {
-                let mut state = feedback.borrow_mut();
-                state.cancel_unavailable(enabled, window);
-                state.track(enabled, &focus, tracker, window, cx)
-            };
+            let interaction = feedback
+                .borrow_mut()
+                .track(enabled, &focus, tracker, window, cx);
 
             let title_color = if !enabled {
                 self.colors.disabled_title.unwrap_or(disabled_fg)
@@ -487,7 +490,7 @@ impl RenderOnce for Accordion {
                     } else if ix + 1 == item_count {
                         bottom_only_corners(standard_shape)
                     } else {
-                        CornerShape::uniform(0.0)
+                        CornerRole::None.shape()
                     }
                 }
                 AccordionVariant::Segmented => segmented_corners(ix, item_count),
@@ -575,16 +578,17 @@ impl RenderOnce for Accordion {
                 .when(!enabled, |this| {
                     this.a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
                 })
-                .child(feedback_overlay(
-                    feedback.clone(),
-                    trigger_corners,
-                    direction,
-                    interaction,
-                    on_surface,
-                    focus_ring,
-                    FocusRingPlacement::Inset,
-                    reduced_motion,
-                ))
+                .child(
+                    feedback_overlay(
+                        feedback.clone(),
+                        trigger_corners,
+                        direction,
+                        interaction,
+                        on_surface,
+                        focus_ring,
+                    )
+                    .focus_ring_placement(FocusRingPlacement::Inset),
+                )
                 .children(item.leading.map(|leading| {
                     div()
                         .flex_none()

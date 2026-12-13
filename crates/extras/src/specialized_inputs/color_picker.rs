@@ -1,81 +1,47 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, Anchor, App, AppContext, Context, ElementId, Empty, Entity, EventEmitter,
-    FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, ParentElement, Render,
-    RenderOnce, Rgba, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    div, prelude::FluentBuilder, px,
+    AccessibleAction, Anchor, App, AppContext, Axis, Context, ElementId, Empty, Entity,
+    EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, accesskit::Toggled, div, prelude::FluentBuilder, px,
 };
 use gpui_base::{
     ColorPicker as BaseColorPicker, ColorPickerEvent as BaseColorPickerEvent,
-    ColorPickerState as BaseColorPickerState, ColorSwatch as BaseColorSwatch, Popover,
-    TestSupportExt,
+    ColorPickerState as BaseColorPickerState, Popover, TestSupportExt,
 };
 use gpui_material_components::{Icon, IconName, Slider, Text, TextField};
 use gpui_material_foundation::{
-    Surface, SurfaceBorder, color, current_material_strings, current_material_theme,
-    logical_anchor, suppress_ancestor_tooltips,
+    FocusRingPlacement, Surface, SurfaceBorder, ThemeScope, color,
+    control_feedback::{focus_ring_overlay, keyed_focus},
+    current_material_strings, current_material_theme_rc, is_activation_key, logical_anchor,
+    move_roving_focus, suppress_ancestor_tooltips,
 };
-use gpui_material_theme::{Argb, ColorRole, CornerRole, Density, Direction, Elevation, TypeRole};
+use gpui_material_theme::{
+    Argb, ColorRole, CornerRole, DISABLED_CONTENT_OPACITY, DISABLED_FILLED_CONTAINER_OPACITY,
+    Density, Direction, Elevation, TypeRole,
+};
 
 /// Converts a GPUI [`Hsla`] color into a packed Material [`Argb`] value.
 pub fn hsla_to_argb(value: Hsla) -> Argb {
-    let rgba = Rgba::from(value);
-    let channel = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    Argb::from_rgba(
-        channel(rgba.r),
-        channel(rgba.g),
-        channel(rgba.b),
-        channel(rgba.a),
-    )
+    gpui_material_foundation::hsla_to_argb(value)
 }
 
 /// Converts a packed Material [`Argb`] value into a GPUI [`Hsla`] color.
 pub fn argb_to_hsla(argb: Argb) -> Hsla {
-    let [a, r, g, b] = argb.channels();
-    Hsla::from(Rgba {
-        r: f32::from(r) / 255.0,
-        g: f32::from(g) / 255.0,
-        b: f32::from(b) / 255.0,
-        a: f32::from(a) / 255.0,
-    })
+    color(argb)
 }
 
 /// Formats an [`Argb`] as `#RRGGBB`, or `#RRGGBBAA` when `include_alpha` is `true`
 /// and the color is translucent.
 pub fn format_hex_argb(argb: Argb, include_alpha: bool) -> SharedString {
-    let [a, r, g, b] = argb.channels();
-    if include_alpha && a < 255 {
-        format!("#{r:02X}{g:02X}{b:02X}{a:02X}").into()
-    } else {
-        format!("#{r:02X}{g:02X}{b:02X}").into()
-    }
+    argb.format_hex_with_alpha(include_alpha).into()
 }
 
 /// Parses `#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA` (with or without leading `#`)
 /// into a packed [`Argb`].
 pub fn parse_hex_argb(input: &str) -> Option<Argb> {
-    let raw = input.trim().strip_prefix('#').unwrap_or(input.trim());
-    if !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let (width, has_alpha) = match raw.len() {
-        3 => (1, false),
-        4 => (1, true),
-        6 => (2, false),
-        8 => (2, true),
-        _ => return None,
-    };
-    let read = |ix: usize| -> Option<u8> {
-        let slice = &raw[ix * width..(ix + 1) * width];
-        let val = u8::from_str_radix(slice, 16).ok()?;
-        Some(if width == 1 { val * 0x11 } else { val })
-    };
-    let r = read(0)?;
-    let g = read(1)?;
-    let b = read(2)?;
-    let a = if has_alpha { read(3)? } else { 255 };
-    Some(Argb::from_rgba(r, g, b, a))
+    Argb::parse_hex(input)
 }
 
 /// Events emitted by [`ColorPickerState`].
@@ -487,8 +453,9 @@ struct PanelConfig {
 }
 
 fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui::AnyElement {
-    let theme = current_material_theme(window, cx);
-    let rtl = theme.layout.direction == Direction::Rtl;
+    let theme = current_material_theme_rc(window, cx);
+    let direction = theme.layout.direction;
+    let rtl = direction == Direction::Rtl;
     let swatch_side = match theme.layout.density {
         Density::Compact => px(26.),
         Density::Standard => px(30.),
@@ -507,6 +474,7 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
         .colors
         .selected_ring
         .unwrap_or_else(|| color(theme.colors.color(ColorRole::Primary)));
+    let focus_ring_color = color(theme.colors.color(ColorRole::Secondary));
     let label_color = config
         .colors
         .label
@@ -515,7 +483,8 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
         .colors
         .supporting
         .unwrap_or_else(|| color(theme.colors.color(ColorRole::OnSurfaceVariant)));
-    let disabled_color = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38);
+    let disabled_color =
+        color(theme.colors.color(ColorRole::OnSurface)).opacity(DISABLED_CONTENT_OPACITY);
 
     let strings = current_material_strings(window, cx);
     let no_color_label = config
@@ -639,6 +608,36 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
 
     // Swatch presets grid
     if config.show_presets && !config.presets.is_empty() {
+        let swatch_focuses: Vec<FocusHandle> = (0..config.presets.len())
+            .map(|index| {
+                keyed_focus(
+                    (config.id.clone(), format!("swatch-focus-{index}")),
+                    None,
+                    window,
+                    cx,
+                )
+            })
+            .collect();
+        let active_tab_stop = if config.disabled {
+            None
+        } else {
+            swatch_focuses
+                .iter()
+                .position(|handle| handle.is_focused(window))
+                .or_else(|| {
+                    config
+                        .presets
+                        .iter()
+                        .position(|preset| committed_argb == Some(preset.color))
+                })
+                .or(Some(0))
+        };
+        let grid_cols = ((272.0 + 8.0) / (f32::from(swatch_side) + 8.0))
+            .floor()
+            .max(1.0) as usize;
+        let nav_focuses = swatch_focuses.clone();
+        let grid_disabled = config.disabled;
+
         let mut grid = div()
             .id((config.id.clone(), "presets"))
             .test_support()
@@ -646,75 +645,166 @@ fn render_panel(config: &PanelConfig, window: &mut Window, cx: &mut App) -> gpui
             .aria_label(presets_label)
             .flex()
             .flex_wrap()
-            .gap_2();
+            .when(rtl, Styled::flex_row_reverse)
+            .gap_2()
+            .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                if grid_disabled || event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let Some(current) = nav_focuses.iter().position(|h| h.is_focused(window)) else {
+                    return;
+                };
+                let len = nav_focuses.len();
+                let key = event.keystroke.key.as_str();
+                match key {
+                    "left" | "right" | "home" | "end" => {
+                        let items: Vec<_> = nav_focuses.iter().map(|h| (h, true)).collect();
+                        if move_roving_focus(&items, key, Axis::Horizontal, direction, window, cx)
+                            .is_some()
+                        {
+                            cx.stop_propagation();
+                            window.prevent_default();
+                            window.refresh();
+                        }
+                    }
+                    "up" => {
+                        let target = if current >= grid_cols {
+                            current - grid_cols
+                        } else {
+                            let mut t = current;
+                            while t + grid_cols < len {
+                                t += grid_cols;
+                            }
+                            t
+                        };
+                        nav_focuses[target].focus(window, cx);
+                        cx.stop_propagation();
+                        window.prevent_default();
+                        window.refresh();
+                    }
+                    "down" => {
+                        let target = if current + grid_cols < len {
+                            current + grid_cols
+                        } else {
+                            current % grid_cols
+                        };
+                        nav_focuses[target].focus(window, cx);
+                        cx.stop_propagation();
+                        window.prevent_default();
+                        window.refresh();
+                    }
+                    _ => {}
+                }
+            });
 
         for (index, preset) in config.presets.iter().enumerate() {
             let swatch_hsla = argb_to_hsla(preset.color);
             let is_selected = committed_argb == Some(preset.color);
             let check_tint = contrasting_ink(preset.color);
+            let focus = swatch_focuses[index].clone();
+            let is_tab_stop = active_tab_stop == Some(index);
+            let focus_visible =
+                !config.disabled && focus.is_focused(window) && window.last_input_was_keyboard();
             let base_hover = config.base.clone();
-            let base_click = config.base.clone();
+            let base_select = config.base.clone();
             let on_change = config.on_change.clone();
             let on_argb_change = config.on_argb_change.clone();
             let inline = config.inline;
 
+            type SwatchCommitCallback = Rc<dyn Fn(&mut Window, &mut App)>;
+            let commit_swatch: SwatchCommitCallback = Rc::new(move |window, cx| {
+                base_select.update(cx, |state, cx| {
+                    if inline {
+                        state.update_color(swatch_hsla, window, cx);
+                    } else {
+                        state.select_color(swatch_hsla, window, cx);
+                    }
+                });
+                if let Some(cb) = on_change.as_ref() {
+                    cb(Some(swatch_hsla), window, cx);
+                }
+                if let Some(cb) = on_argb_change.as_ref() {
+                    cb(Some(hsla_to_argb(swatch_hsla)), window, cx);
+                }
+            });
+            let click_commit = commit_swatch.clone();
+            let key_commit = commit_swatch.clone();
+            let a11y_commit = commit_swatch;
+            let click_focus = focus.clone();
+
             let swatch = div()
                 .id((config.id.clone(), format!("swatch-{index}")))
                 .test_support()
-                .child(
-                    BaseColorSwatch::new(
-                        (config.id.clone(), format!("swatch-control-{index}")),
-                        swatch_hsla,
+                .role(Role::RadioButton)
+                .aria_label(preset.label.clone())
+                .aria_toggled(if is_selected {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+                .aria_selected(is_selected)
+                .when(config.disabled, |el| {
+                    el.a11y_synthetic_children(|tree| tree.parent_node().set_disabled())
+                })
+                .relative()
+                .w(swatch_side)
+                .h(swatch_side)
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(swatch_hsla)
+                .border(if is_selected { px(2.) } else { px(1.) })
+                .border_color(if is_selected {
+                    selected_ring
+                } else {
+                    outline_variant
+                })
+                .when(!config.disabled, |this| {
+                    this.cursor_pointer()
+                        .track_focus(&focus)
+                        .tab_stop(is_tab_stop)
+                        .on_hover(move |entered, window, cx| {
+                            base_hover.update(cx, |state, cx| {
+                                if *entered {
+                                    state.preview_color(swatch_hsla, window, cx);
+                                } else {
+                                    state.clear_preview(window, cx);
+                                }
+                            });
+                        })
+                        .on_click(move |event, window, cx| {
+                            if matches!(event, gpui::ClickEvent::Keyboard(_)) {
+                                return;
+                            }
+                            click_focus.focus(window, cx);
+                            click_commit(window, cx);
+                        })
+                        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                            if is_activation_key(event) {
+                                cx.stop_propagation();
+                                window.prevent_default();
+                                key_commit(window, cx);
+                            }
+                        })
+                        .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
+                            a11y_commit(window, cx);
+                        })
+                })
+                .child(focus_ring_overlay(
+                    focus_visible,
+                    CornerRole::Full.shape(),
+                    direction,
+                    focus_ring_color,
+                    FocusRingPlacement::Outer,
+                ))
+                .when(is_selected, |this| {
+                    this.child(
+                        Icon::new(IconName::Check)
+                            .size(px(16.))
+                            .color_override(check_tint),
                     )
-                    .selected(is_selected)
-                    .disabled(config.disabled)
-                    .accessibility_label(preset.label.clone())
-                    .w(swatch_side)
-                    .h(swatch_side)
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(swatch_hsla)
-                    .border(if is_selected { px(2.) } else { px(1.) })
-                    .border_color(if is_selected {
-                        selected_ring
-                    } else {
-                        outline_variant
-                    })
-                    .when(!config.disabled, |this| this.cursor_pointer())
-                    .on_hover(move |color, entered, window, cx| {
-                        base_hover.update(cx, |state, cx| {
-                            if entered {
-                                state.preview_color(color, window, cx);
-                            } else {
-                                state.clear_preview(window, cx);
-                            }
-                        });
-                    })
-                    .on_click(move |color, _, window, cx| {
-                        base_click.update(cx, |state, cx| {
-                            if inline {
-                                state.update_color(color, window, cx);
-                            } else {
-                                state.select_color(color, window, cx);
-                            }
-                        });
-                        if let Some(cb) = on_change.as_ref() {
-                            cb(Some(color), window, cx);
-                        }
-                        if let Some(cb) = on_argb_change.as_ref() {
-                            cb(Some(hsla_to_argb(color)), window, cx);
-                        }
-                    })
-                    .when(is_selected, |this| {
-                        this.child(
-                            Icon::new(IconName::Check)
-                                .size(px(16.))
-                                .color_override(check_tint),
-                        )
-                    }),
-                );
+                });
             grid = grid.child(swatch);
         }
         panel = panel.child(grid);
@@ -806,7 +896,7 @@ impl RenderOnce for ColorPicker {
         let base = self.state.read(cx).base.clone();
         base.update(cx, |state, cx| state.sync_pending_value(window, cx));
 
-        let theme = current_material_theme(window, cx);
+        let theme = current_material_theme_rc(window, cx);
         let direction = theme.layout.direction;
         let rtl = direction == Direction::Rtl;
         let outline_variant = self
@@ -821,10 +911,22 @@ impl RenderOnce for ColorPicker {
             .colors
             .supporting
             .unwrap_or_else(|| color(theme.colors.color(ColorRole::OnSurfaceVariant)));
-        let disabled_color = color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38);
+        let disabled_color =
+            color(theme.colors.color(ColorRole::OnSurface)).opacity(DISABLED_CONTENT_OPACITY);
 
         let select_color_label = self.labels.select_color.clone().unwrap_or_else(|| {
             SharedString::from(current_material_strings(window, cx).select_color.clone())
+        });
+
+        let on_change: Option<ColorChangeCallback> = self.on_change.map(|cb| {
+            let bound =
+                ThemeScope::bind_arg(move |color, window, cx| cb(color, window, cx), window, cx);
+            Rc::new(bound) as ColorChangeCallback
+        });
+        let on_argb_change: Option<ArgbChangeCallback> = self.on_argb_change.map(|cb| {
+            let bound =
+                ThemeScope::bind_arg(move |argb, window, cx| cb(argb, window, cx), window, cx);
+            Rc::new(bound) as ArgbChangeCallback
         });
 
         let panel_config = PanelConfig {
@@ -841,8 +943,8 @@ impl RenderOnce for ColorPicker {
             colors: self.colors,
             labels: self.labels,
             inline: self.inline,
-            on_change: self.on_change,
-            on_argb_change: self.on_argb_change,
+            on_change,
+            on_argb_change,
         };
 
         let content = if self.inline {
@@ -870,7 +972,8 @@ impl RenderOnce for ColorPicker {
                 .unwrap_or_else(|| color(theme.colors.color(ColorRole::SurfaceContainerHighest)));
             let trigger_bg = self.colors.container.unwrap_or_else(|| {
                 if self.disabled {
-                    color(theme.colors.color(ColorRole::OnSurface)).opacity(0.04)
+                    color(theme.colors.color(ColorRole::OnSurface))
+                        .opacity(DISABLED_FILLED_CONTAINER_OPACITY)
                 } else {
                     color(theme.colors.color(ColorRole::SurfaceContainerLow))
                 }
@@ -959,6 +1062,13 @@ impl RenderOnce for ColorPicker {
                         }),
                 );
 
+            let build_panel = ThemeScope::bind_cb(
+                move |window, cx| {
+                    ThemeScope::inherit(render_panel(&panel_config, window, cx), window, cx)
+                },
+                window,
+                cx,
+            );
             let popover = Popover::new((self.id.clone(), "popover"))
                 .anchor(logical_anchor(Anchor::BottomLeft, direction))
                 .offset(px(6.))
@@ -969,7 +1079,7 @@ impl RenderOnce for ColorPicker {
                     }
                 })
                 .trigger_with(move |_, _, _| trigger.into_any_element())
-                .content(move |_, window, cx| render_panel(&panel_config, window, cx));
+                .content(move |_, window, cx| build_panel(window, cx));
 
             let effective_open = open && !disabled;
             let expand_action = if effective_open {

@@ -41,12 +41,14 @@ impl DatePicker {
         let callback = self.confirm;
         let request = self.request;
         let mut dialog = Dialog::new(self.id, &overlay, self.label)
+            .width(px(360.))
             .variant(if self.options.variant == DatePickerVariant::FullScreen {
                 DialogVariant::FullScreen
             } else {
                 DialogVariant::Basic
             })
             .properties(self.properties)
+            .viewport_insets(self.viewport_insets)
             .colors(DialogColors {
                 container: self.colors.container,
                 title: self.colors.title,
@@ -132,7 +134,7 @@ impl DatePicker {
             .child(self.headline.take().unwrap_or_else(|| {
                 Text::new(value)
                     .id("date-headline-text")
-                    .role(TypeRole::TitleMedium)
+                    .role(TypeRole::HeadlineLarge)
                     .into_any_element()
             }));
         let title = inline_title.then(|| self.title.take()).flatten();

@@ -6,7 +6,7 @@ use gpui::{
     StyledImage, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
-use gpui_material_foundation::{color, current_material_theme, text_style};
+use gpui_material_foundation::{apply_corner_shape, color, current_material_theme, text_style};
 use gpui_material_theme::{ColorRole, CornerShape, TypeRole, TypographyEmphasis};
 
 /// Material avatar diameter presets and custom logical-pixel sizing.
@@ -230,6 +230,13 @@ fn format_initials(text: &str) -> SharedString {
     out.into()
 }
 
+fn avatar_corner_shape(shape: AvatarShape) -> CornerShape {
+    match shape {
+        AvatarShape::Circle => CornerShape::Full,
+        AvatarShape::Rounded(corners) => corners,
+    }
+}
+
 fn resolve_radii(
     shape: AvatarShape,
     side: Pixels,
@@ -249,7 +256,7 @@ impl RenderOnce for Avatar {
         let theme = current_material_theme(window, cx);
         let side = self.size.pixels();
         let direction = theme.layout.direction;
-        let [tl, tr, br, bl] = resolve_radii(self.shape, side, direction);
+        let corner_shape = avatar_corner_shape(self.shape);
         let container_color = self
             .colors
             .container
@@ -268,20 +275,20 @@ impl RenderOnce for Avatar {
             .style(TypographyEmphasis::Baseline);
         let icon_size = self.size.icon_size();
 
-        let base = div()
-            .relative()
-            .flex_none()
-            .size(side)
-            .overflow_hidden()
-            .rounded_tl(tl)
-            .rounded_tr(tr)
-            .rounded_br(br)
-            .rounded_bl(bl)
-            .bg(container_color)
-            .text_color(content_color)
-            .flex()
-            .items_center()
-            .justify_center();
+        let base = apply_corner_shape(
+            div()
+                .relative()
+                .flex_none()
+                .size(side)
+                .overflow_hidden()
+                .bg(container_color)
+                .text_color(content_color)
+                .flex()
+                .items_center()
+                .justify_center(),
+            corner_shape,
+            direction,
+        );
 
         let body = match self.content {
             AvatarContent::Initials(text) => base.child(crate::text::single_line(
@@ -295,13 +302,11 @@ impl RenderOnce for Avatar {
             )),
             AvatarContent::Icon(icon) => base.text_size(icon_size).child(icon),
             AvatarContent::Image { source, fallback } => {
-                let mut image = img(source)
-                    .size_full()
-                    .object_fit(ObjectFit::Cover)
-                    .rounded_tl(tl)
-                    .rounded_tr(tr)
-                    .rounded_br(br)
-                    .rounded_bl(bl);
+                let mut image = apply_corner_shape(
+                    img(source).size_full().object_fit(ObjectFit::Cover),
+                    corner_shape,
+                    direction,
+                );
                 if let Some(fallback) = fallback {
                     let loading_fallback = fallback.clone();
                     let error_fallback = fallback;
@@ -333,17 +338,15 @@ impl RenderOnce for Avatar {
         };
 
         let body = body.when(self.border_width > px(0.), |avatar| {
-            avatar.child(
+            avatar.child(apply_corner_shape(
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded_tl(tl)
-                    .rounded_tr(tr)
-                    .rounded_br(br)
-                    .rounded_bl(bl)
                     .border(self.border_width)
                     .border_color(border_color),
-            )
+                corner_shape,
+                direction,
+            ))
         });
 
         if let Some((id, label)) = self.accessible_label {
@@ -559,29 +562,29 @@ impl RenderOnce for AvatarGroup {
             let [tl, tr, br, bl] = resolve_radii(avatar.shape, side, direction);
             let slot = if ring_width > px(0.) {
                 let outer_side = side + ring_width * 2.;
-                let [otl, otr, obr, obl] = match avatar.shape {
-                    AvatarShape::Circle => [outer_side * 0.5; 4],
-                    AvatarShape::Rounded(_) => [
-                        tl + ring_width,
-                        tr + ring_width,
-                        br + ring_width,
-                        bl + ring_width,
-                    ],
+                let outer_shape = match avatar.shape {
+                    AvatarShape::Circle => CornerShape::Full,
+                    AvatarShape::Rounded(_) => CornerShape::Radii([
+                        f32::from(tl + ring_width),
+                        f32::from(tr + ring_width),
+                        f32::from(br + ring_width),
+                        f32::from(bl + ring_width),
+                    ]),
                 };
-                div()
-                    .flex_none()
-                    .size(outer_side)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(ring_color)
-                    .border(ring_width)
-                    .border_color(ring_color)
-                    .rounded_tl(otl)
-                    .rounded_tr(otr)
-                    .rounded_br(obr)
-                    .rounded_bl(obl)
-                    .child(avatar)
+                apply_corner_shape(
+                    div()
+                        .flex_none()
+                        .size(outer_side)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(ring_color)
+                        .border(ring_width)
+                        .border_color(ring_color),
+                    outer_shape,
+                    gpui_material_theme::Direction::Ltr,
+                )
+                .child(avatar)
             } else {
                 div().flex_none().size(side).child(avatar)
             };

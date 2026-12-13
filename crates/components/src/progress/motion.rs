@@ -1,24 +1,19 @@
 use gpui_base::motion::Easing;
+use gpui_material_theme::CubicBezier;
 use web_time::Instant;
 
-const EMPHASIZED_ACCELERATE: Easing = Easing::CubicBezier {
-    x1: 0.3,
-    y1: 0.0,
-    x2: 0.8,
-    y2: 0.15,
-};
-const EMPHASIZED_DECELERATE: Easing = Easing::CubicBezier {
-    x1: 0.05,
-    y1: 0.7,
-    x2: 0.1,
-    y2: 1.0,
-};
-const STANDARD: Easing = Easing::CubicBezier {
-    x1: 0.2,
-    y1: 0.0,
-    x2: 0.0,
-    y2: 1.0,
-};
+const fn bezier_easing(curve: CubicBezier) -> Easing {
+    Easing::CubicBezier {
+        x1: curve.x1,
+        y1: curve.y1,
+        x2: curve.x2,
+        y2: curve.y2,
+    }
+}
+
+const EMPHASIZED_ACCELERATE: Easing = bezier_easing(CubicBezier::EMPHASIZED_ACCELERATE);
+const EMPHASIZED_DECELERATE: Easing = bezier_easing(CubicBezier::EMPHASIZED_DECELERATE);
+const STANDARD: Easing = bezier_easing(CubicBezier::STANDARD);
 
 pub(super) struct ProgressMotion {
     pub(super) last_measured: f32,

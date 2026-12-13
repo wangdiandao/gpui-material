@@ -7,29 +7,26 @@ use gpui::{
 };
 use gpui_base::{TestSupportExt, motion::Easing};
 use gpui_material_foundation::{
-    LoopClock, current_material_theme, is_bounds_visible, resolve_edges,
+    LoopClock, current_material_theme, is_bounds_visible, resolve_edges, sanitize_non_negative_px,
 };
-use gpui_material_theme::{Direction, LogicalEdges, TypographyEmphasis};
+use gpui_material_theme::{CubicBezier, Direction, LogicalEdges, TypographyEmphasis};
 
 use crate::action::icon_slot;
-use crate::control_style::finite_length;
 use crate::loading_morph::{INDETERMINATE_SHAPES, IndeterminateMotion, indeterminate_sample};
 
 use super::types::{ButtonLoadingStyle, Metrics};
 
 const MIN_COMPRESSED_HORIZONTAL_PADDING: f32 = 4.;
-const EMPHASIZED_DECELERATE: Easing = Easing::CubicBezier {
-    x1: 0.05,
-    y1: 0.7,
-    x2: 0.1,
-    y2: 1.0,
-};
-const STANDARD: Easing = Easing::CubicBezier {
-    x1: 0.2,
-    y1: 0.0,
-    x2: 0.0,
-    y2: 1.0,
-};
+const fn bezier_easing(curve: CubicBezier) -> Easing {
+    Easing::CubicBezier {
+        x1: curve.x1,
+        y1: curve.y1,
+        x2: curve.x2,
+        y2: curve.y2,
+    }
+}
+const EMPHASIZED_DECELERATE: Easing = bezier_easing(CubicBezier::EMPHASIZED_DECELERATE);
+const STANDARD: Easing = bezier_easing(CubicBezier::STANDARD);
 const REDUCED_MOTION_ARC: (f32, f32) = (0.0, 0.72);
 const CYCLE_MS: f32 = 6000.;
 const SAMPLES_PER_TURN: f32 = 64.;
@@ -313,8 +310,8 @@ fn compress_horizontal_padding(
     icon_extent: Pixels,
     natural_label_width: Pixels,
 ) -> (Pixels, Pixels, Pixels) {
-    let mut left_pad = finite_length(left);
-    let mut right_pad = finite_length(right);
+    let mut left_pad = sanitize_non_negative_px(left);
+    let mut right_pad = sanitize_non_negative_px(right);
     let available = (width - left_pad - right_pad - icon_extent).max(px(0.));
     let deficit = (natural_label_width - available).max(px(0.));
     if deficit > px(0.) {

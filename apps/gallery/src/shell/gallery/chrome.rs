@@ -51,8 +51,6 @@ impl Gallery {
                     this.navigate(first_of(section), window, cx);
                 });
             });
-        let mut compact = window_material_theme(window, cx).clone();
-        compact.layout.density = Density::Compact;
         let tabs_width = if f32::from(window.viewport_size().width) >= 920. {
             px(324.)
         } else {
@@ -68,7 +66,7 @@ impl Gallery {
                         ..Default::default()
                     }),
             )
-            .theme(compact),
+            .density(Density::Compact),
         )
     }
 

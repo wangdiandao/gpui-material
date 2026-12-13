@@ -70,6 +70,12 @@ impl PullToRefresh {
         self
     }
 
+    /// Disables pull gestures and the accessible refresh action button when `true`.
+    /// Ergonomic alias for [`Self::enabled`]`(!disabled)`.
+    pub fn disabled(self, disabled: bool) -> Self {
+        self.enabled(!disabled)
+    }
+
     /// Sets the label used for both the accessible refresh button and default loading indicator.
     /// Defaults to [`gpui_material_theme::MaterialStrings::refresh`] (`"Refresh"`).
     pub fn refresh_label(mut self, label: impl Into<SharedString>) -> Self {

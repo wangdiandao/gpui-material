@@ -6,8 +6,8 @@ use gpui_base::{
     ThemeAppearance,
 };
 use gpui_material_theme::{
-    Appearance, ColorRole, CornerRole, MaterialTheme, MotionKind, MotionScheme, MotionSpeed,
-    StateLayer, TypeRole, TypographyEmphasis,
+    Appearance, ColorRole, CornerRole, DISABLED_CONTENT_OPACITY, MaterialTheme, MotionKind,
+    MotionScheme, MotionSpeed, StateLayer, TypeRole, TypographyEmphasis,
 };
 
 use crate::{color, font_for_style, monospace_font_family, motion_duration};
@@ -130,7 +130,7 @@ pub(super) fn project_base_colors(
                 .width(track_width)
         })
         .thumb(|t| {
-            t.bg(thumb.opacity(0.38))
+            t.bg(thumb.opacity(DISABLED_CONTENT_OPACITY))
                 .width(px(SCROLLBAR_THUMB_WIDTH))
                 .inset(thumb_inset)
                 .radius(pill_radius)

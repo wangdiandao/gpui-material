@@ -1,6 +1,8 @@
 use gpui::Hsla;
-use gpui_material_foundation::InteractionState;
-use gpui_material_theme::{ColorRole, CornerShape, Elevation};
+use gpui_material_foundation::{InteractionState, mix_color};
+use gpui_material_theme::{
+    ColorRole, CornerShape, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, Elevation,
+};
 
 use crate::{SemanticTone, control_style::ControlElevations};
 
@@ -126,10 +128,13 @@ impl ListItemColors {
             )
         });
         let (colors, content, secondary, side, background) = if state.disabled {
-            let tint = tone(ColorRole::OnSurface).opacity(0.38);
-            let background = self.disabled.container.unwrap_or_else(|| {
-                crate::control_style::mix_color(normal_container, tint, selection)
-            });
+            let tint = tone(ColorRole::OnSurface).opacity(DISABLED_CONTENT_OPACITY);
+            let disabled_selected = normal_container
+                .blend(tone(ColorRole::OnSurface).opacity(DISABLED_CONTAINER_OPACITY));
+            let background = self
+                .disabled
+                .container
+                .unwrap_or_else(|| mix_color(normal_container, disabled_selected, selection));
             (self.disabled, tint, tint, Some(tint), background)
         } else if state.dragged {
             let background = self.dragged.container.unwrap_or_else(|| {
@@ -148,23 +153,22 @@ impl ListItemColors {
             });
             (self.dragged, content, content, Some(content), background)
         } else {
-            let background =
-                crate::control_style::mix_color(normal_container, selected_container, selection);
+            let background = mix_color(normal_container, selected_container, selection);
             if selected {
                 let tint = tone(
                     semantic_tone
                         .on_container_role()
                         .unwrap_or(ColorRole::OnSecondaryContainer),
                 );
-                let side = semantic_tone.on_container_role().map(&tone);
-                (self.selected, tint, tint, side, background)
+                (self.selected, tint, tint, Some(tint), background)
             } else {
                 let accent = semantic_tone.role().map(&tone);
+                let side = accent.unwrap_or_else(|| tone(ColorRole::OnSurfaceVariant));
                 (
                     self.normal,
                     accent.unwrap_or_else(|| tone(ColorRole::OnSurface)),
                     tone(ColorRole::OnSurfaceVariant),
-                    accent,
+                    Some(side),
                     background,
                 )
             }
@@ -342,5 +346,54 @@ mod tests {
         assert_eq!(overridden.content, custom);
         assert_eq!(overridden.leading, Some(custom));
         assert_eq!(overridden.trailing, Some(role_color(ColorRole::Error)));
+    }
+
+    #[test]
+    fn disabled_selected_container_preserves_contrast_and_default_side_tints_follow_spec() {
+        let surface: Hsla = gpui::rgb(0xFEF7FF).into();
+        let on_surface: Hsla = gpui::rgb(0x1D1B20).into();
+        let on_surface_variant: Hsla = gpui::rgb(0x49454F).into();
+        let on_secondary_container: Hsla = gpui::rgb(0x4A4458).into();
+        let role_color = |role: ColorRole| -> Hsla {
+            match role {
+                ColorRole::Surface => surface,
+                ColorRole::OnSurface => on_surface,
+                ColorRole::OnSurfaceVariant => on_surface_variant,
+                ColorRole::OnSecondaryContainer => on_secondary_container,
+                ColorRole::SecondaryContainer => gpui::rgb(0xE8DEF8).into(),
+                _ => surface,
+            }
+        };
+
+        let mut disabled = InteractionState::default();
+        disabled.disabled = true;
+        let disabled_selected = ListItemColors::default().resolve(
+            true,
+            1.,
+            disabled,
+            SemanticTone::Default,
+            role_color,
+        );
+        let expected_container = surface.blend(on_surface.opacity(DISABLED_CONTAINER_OPACITY));
+        let expected_content = on_surface.opacity(DISABLED_CONTENT_OPACITY);
+        assert_eq!(disabled_selected.container, expected_container);
+        assert_eq!(disabled_selected.content, expected_content);
+        assert_ne!(disabled_selected.container, disabled_selected.content);
+
+        let enabled = InteractionState::default();
+        let normal = ListItemColors::default().resolve(
+            false,
+            0.,
+            enabled,
+            SemanticTone::Default,
+            role_color,
+        );
+        assert_eq!(normal.leading, Some(on_surface_variant));
+        assert_eq!(normal.trailing, Some(on_surface_variant));
+
+        let selected =
+            ListItemColors::default().resolve(true, 1., enabled, SemanticTone::Default, role_color);
+        assert_eq!(selected.leading, Some(on_secondary_container));
+        assert_eq!(selected.trailing, Some(on_secondary_container));
     }
 }

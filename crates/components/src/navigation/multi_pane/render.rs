@@ -438,7 +438,7 @@ fn render_separator(
         )
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-support"))]
 mod tests {
     use gpui::{Element as _, Point, TestAppContext, accesskit};
 

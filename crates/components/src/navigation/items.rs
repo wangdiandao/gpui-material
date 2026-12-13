@@ -53,6 +53,7 @@ pub struct NavigationItem {
     pub(super) id: SharedString,
     pub(super) label: SharedString,
     pub(super) icon: Option<Icon>,
+    pub(super) selected_icon: Option<Icon>,
     pub(super) icon_position: Option<NavigationItemIconPosition>,
     pub(super) label_content: Option<AnyElement>,
     pub(super) badge: Option<Badge>,
@@ -69,6 +70,7 @@ impl NavigationItem {
             id: id.into(),
             label: label.into(),
             icon: None,
+            selected_icon: None,
             icon_position: None,
             label_content: None,
             badge: None,
@@ -82,6 +84,13 @@ impl NavigationItem {
     /// Sets the destination's icon.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// Sets the icon displayed when this destination is selected (for example,
+    /// a filled icon variant replacing the resting outlined icon).
+    pub fn selected_icon(mut self, icon: Icon) -> Self {
+        self.selected_icon = Some(icon);
         self
     }
 
@@ -351,10 +360,12 @@ impl Presentation {
     fn horizontal_label(self) -> bool {
         matches!(
             self,
-            Self::Bar {
-                layout: NavigationBarLayout::Horizontal,
-                ..
-            } | Self::Rail(RailPresentation { expanded: true, .. })
+            Self::Tabs(TabVariant::Secondary, _)
+                | Self::Bar {
+                    layout: NavigationBarLayout::Horizontal,
+                    ..
+                }
+                | Self::Rail(RailPresentation { expanded: true, .. })
         )
     }
 
@@ -398,9 +409,29 @@ impl Presentation {
 
     fn minimum_height(self, has_icons: bool) -> f32 {
         match self {
-            Self::Tabs(..) if has_icons => 64.,
+            Self::Tabs(TabVariant::Secondary, _) => 48.,
+            Self::Tabs(TabVariant::Primary, _) if has_icons => 64.,
             Self::Tabs(..) => 48.,
             Self::Bar { .. } | Self::Rail(_) => 64.,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn primary_and_secondary_tab_presentations_match_m3_metrics() {
+        let primary = Presentation::Tabs(TabVariant::Primary, false);
+        let secondary = Presentation::Tabs(TabVariant::Secondary, false);
+
+        assert!(!primary.horizontal_label());
+        assert_eq!(primary.minimum_height(false), 48.);
+        assert_eq!(primary.minimum_height(true), 64.);
+
+        assert!(secondary.horizontal_label());
+        assert_eq!(secondary.minimum_height(false), 48.);
+        assert_eq!(secondary.minimum_height(true), 48.);
     }
 }

@@ -215,13 +215,95 @@ impl CommandPaletteState {
     }
 }
 
-/// Default case-insensitive multi-token substring matcher across label, supporting text,
-/// group heading, id, and keywords.
-pub(super) fn matches_command(item: &CommandItem, query: &str) -> bool {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
+fn is_word_boundary_byte(haystack: &str, byte_idx: usize) -> bool {
+    if byte_idx == 0 {
         return true;
     }
+    haystack[..byte_idx]
+        .chars()
+        .next_back()
+        .is_some_and(|ch| ch.is_whitespace() || matches!(ch, '-' | '_' | '/' | '.' | ':'))
+}
+
+fn fuzzy_subsequence_score(haystack: &str, needle: &str) -> Option<i32> {
+    let mut needle_chars = needle.chars();
+    let mut target = needle_chars.next()?;
+    let mut score: i32 = 0;
+    let mut consecutive: i32 = 0;
+    let mut prev_matched = false;
+    let mut prev_boundary = true;
+    let mut first_match: Option<usize> = None;
+
+    for (idx, ch) in haystack.chars().enumerate() {
+        let is_boundary = prev_boundary;
+        prev_boundary = ch.is_whitespace() || matches!(ch, '-' | '_' | '/' | '.' | ':');
+        if ch == target {
+            if first_match.is_none() {
+                first_match = Some(idx);
+            }
+            score += 12;
+            if is_boundary {
+                score += 18;
+            }
+            if prev_matched {
+                consecutive += 1;
+                score += 14 + (consecutive * 4).min(24);
+            } else {
+                consecutive = 0;
+            }
+            prev_matched = true;
+            if let Some(next) = needle_chars.next() {
+                target = next;
+            } else {
+                let start_penalty = first_match.unwrap_or(0).min(80) as i32;
+                let extra_len_penalty = (haystack
+                    .chars()
+                    .count()
+                    .saturating_sub(needle.chars().count()))
+                .min(60) as i32;
+                let adjusted = (score - start_penalty - extra_len_penalty).clamp(1, 350);
+                return Some(adjusted);
+            }
+        } else {
+            prev_matched = false;
+        }
+    }
+    None
+}
+
+fn score_field_token(haystack: &str, needle: &str) -> Option<i32> {
+    if haystack == needle {
+        return Some(1000);
+    }
+    if haystack.starts_with(needle) {
+        let len_penalty = (haystack
+            .chars()
+            .count()
+            .saturating_sub(needle.chars().count()))
+        .min(80) as i32;
+        return Some(850 - len_penalty);
+    }
+    if let Some(pos) = haystack.find(needle) {
+        let pos_penalty = pos.min(180) as i32;
+        if is_word_boundary_byte(haystack, pos) {
+            return Some(680 - pos_penalty);
+        }
+        return Some(520 - pos_penalty);
+    }
+    fuzzy_subsequence_score(haystack, needle)
+}
+
+/// Computes a fuzzy match relevance score for `item` against `query`, returning `None`
+/// when `item` does not match.
+///
+/// Exact matches outrank prefix matches, which outrank word-boundary substrings,
+/// general substrings, and looser fuzzy subsequence matches.
+pub(super) fn score_command(item: &CommandItem, query: &str) -> Option<i32> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Some(0);
+    }
+    let query_lower = trimmed.to_lowercase();
     let label = item.label().to_lowercase();
     let id = item.id().to_lowercase();
     let supporting = item.supporting_text().map(|s| s.to_lowercase());
@@ -232,14 +314,69 @@ pub(super) fn matches_command(item: &CommandItem, query: &str) -> bool {
         .map(|k| k.to_lowercase())
         .collect();
 
-    trimmed.split_whitespace().all(|token| {
-        let needle = token.to_lowercase();
-        label.contains(&needle)
-            || id.contains(&needle)
-            || supporting.as_deref().is_some_and(|s| s.contains(&needle))
-            || group.as_deref().is_some_and(|g| g.contains(&needle))
-            || keywords.iter().any(|k| k.contains(&needle))
-    })
+    let mut total: i32 = 0;
+    for token in query_lower.split_whitespace() {
+        let mut best: Option<i32> = None;
+        let mut consider = |candidate: Option<i32>, field_bonus: i32| {
+            if let Some(score) = candidate {
+                let weighted = score + field_bonus;
+                best = Some(best.map_or(weighted, |cur| cur.max(weighted)));
+            }
+        };
+        consider(score_field_token(&label, token), 80);
+        consider(score_field_token(&id, token), 40);
+        for kw in &keywords {
+            consider(score_field_token(kw, token), 40);
+        }
+        if let Some(g) = group.as_deref() {
+            consider(score_field_token(g, token), 20);
+        }
+        if let Some(s) = supporting.as_deref() {
+            consider(score_field_token(s, token), 0);
+        }
+        total += best?;
+    }
+
+    // Bonus when the full multi-word query directly matches the label.
+    if label == query_lower {
+        total += 600;
+    } else if label.starts_with(&query_lower) {
+        total += 300;
+    } else if label.contains(&query_lower) {
+        total += 150;
+    }
+
+    Some(total)
+}
+
+/// Default case-insensitive multi-token fuzzy & substring matcher across label, supporting text,
+/// group heading, id, and keywords.
+#[cfg(test)]
+pub(super) fn matches_command(item: &CommandItem, query: &str) -> bool {
+    score_command(item, query).is_some()
+}
+
+/// Filters and stably ranks `items` by descending fuzzy relevance when `query` is non-empty.
+pub(super) fn filter_and_rank_commands(
+    items: Vec<CommandItem>,
+    query: &str,
+    custom_filter: Option<&super::FilterPredicate>,
+) -> Vec<CommandItem> {
+    if let Some(predicate) = custom_filter {
+        return items
+            .into_iter()
+            .filter(|item| predicate(item, query))
+            .collect();
+    }
+    if query.trim().is_empty() {
+        return items;
+    }
+    let mut scored: Vec<(i32, CommandItem)> = items
+        .into_iter()
+        .filter_map(|item| score_command(&item, query).map(|score| (score, item)))
+        .collect();
+    scored.sort_by_key(|a| std::cmp::Reverse(a.0));
+    scored.into_iter().map(|(_, item)| item).collect()
 }
 
 pub(super) fn resolve_active_id(
@@ -299,6 +436,37 @@ mod tests {
         assert!(matches_command(&item, "theme dark"));
         assert!(matches_command(&item, "night mode"));
         assert!(!matches_command(&item, "theme export"));
+    }
+
+    #[test]
+    fn fuzzy_matcher_supports_subsequence_and_preserves_ranking_priority() {
+        let items = vec![
+            CommandItem::new("fuzzy", "Optimize Panel Engine"), // matches "open" via fuzzy subsequence
+            CommandItem::new("substring", "Run open command"),  // matches "open" via substring
+            CommandItem::new("prefix", "Open File"),            // matches "open" via prefix
+            CommandItem::new("exact", "Open"),                  // matches "open" via exact
+        ];
+
+        let ranked = filter_and_rank_commands(items.clone(), "open", None);
+        let ids: Vec<&str> = ranked.iter().map(|item| item.id().as_ref()).collect();
+        assert_eq!(ids, vec!["exact", "prefix", "substring", "fuzzy"]);
+
+        let exact_score = score_command(&items[3], "open").unwrap();
+        let prefix_score = score_command(&items[2], "open").unwrap();
+        let sub_score = score_command(&items[1], "open").unwrap();
+        let fuzzy_score = score_command(&items[0], "open").unwrap();
+        assert!(exact_score > prefix_score);
+        assert!(prefix_score > sub_score);
+        assert!(sub_score > fuzzy_score);
+
+        // Fuzzy subsequence matches "ope" -> "Optimize Panel Engine" and "opd" -> "Open Preferences Dialog"
+        let dialog_items = vec![
+            CommandItem::new("prefs", "Open Preferences Dialog"),
+            CommandItem::new("save", "Save File"),
+        ];
+        let fuzzy_only = filter_and_rank_commands(dialog_items, "opd", None);
+        assert_eq!(fuzzy_only.len(), 1);
+        assert_eq!(fuzzy_only[0].id().as_ref(), "prefs");
     }
 
     #[test]

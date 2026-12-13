@@ -91,8 +91,9 @@ pub(super) struct PopupContentConfig {
     pub(super) on_select: Option<Select>,
     pub(super) option_content: Option<OptionContent>,
     pub(super) parent: gpui::EntityId,
-    pub(super) theme: MaterialTheme,
+    pub(super) theme: Rc<MaterialTheme>,
     pub(super) ink: Hsla,
+    pub(super) muted_ink: Hsla,
     pub(super) selected_bg: Hsla,
     pub(super) selected_ink: Hsla,
 }
@@ -154,13 +155,18 @@ pub(super) fn build_popup_content(
             )
             .into_any_element()
     } else {
+        let has_leading_icon = options.iter().any(DropdownOption::has_icon);
         let row_ctx = Rc::new(OptionRowContext {
             state: config.state,
             on_select: config.on_select,
             option_content: config.option_content,
             open,
+            rtl: config.theme.layout.direction == Direction::Rtl,
+            has_leading_icon,
+            motion,
             parent: config.parent,
             ink: config.ink,
+            muted_ink: config.muted_ink,
             selected_bg: config.selected_bg,
             selected_ink: config.selected_ink,
             min_height: dp(48.),

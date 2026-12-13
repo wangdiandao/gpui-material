@@ -9,6 +9,10 @@ use gpui_material_theme::{CornerShape, Direction};
 
 #[cfg(any(feature = "selection", feature = "surfaces"))]
 pub(crate) use gpui_material_foundation::control_feedback::ripple_state;
+#[cfg_attr(
+    not(all(feature = "actions", feature = "selection", feature = "surfaces")),
+    allow(unused_imports)
+)]
 pub(crate) use gpui_material_foundation::control_feedback::{
     FeedbackState, activate_feedback, feedback_target,
 };
@@ -16,11 +20,13 @@ pub(crate) use gpui_material_foundation::control_feedback::{
 pub(crate) use control::{
     Action, ActionA11y, ActionControl, Activate, Change, InvokeAction, sanitize_positive_pixels,
 };
+#[cfg_attr(
+    not(all(feature = "actions", feature = "selection", feature = "surfaces")),
+    allow(unused_imports)
+)]
 pub(crate) use style::{
-    ActionLayout, ActionStyle, DisabledStyle, SegmentShape, interpolated_corners,
+    ActionAlign, ActionLayout, ActionStyle, DisabledStyle, SegmentShape, interpolated_corners,
 };
-#[cfg(feature = "selection")]
-pub(crate) use surface::paint_container_surface;
 
 pub(crate) fn ripple_ink(
     state: Rc<RefCell<FeedbackState>>,

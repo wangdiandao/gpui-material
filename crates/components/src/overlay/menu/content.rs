@@ -6,9 +6,12 @@ use gpui::{
     Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_base::TestSupportExt;
-use gpui_material_foundation::{OverlayMotion, current_material_theme, move_roving_focus};
+use gpui_material_foundation::{
+    OverlayMotion, ThemeScope, current_material_theme_rc, is_activation_key, move_roving_focus,
+};
 use gpui_material_theme::{
-    ColorRole, CornerRole, CornerShape, Direction, LogicalEdges, StateLayer, TypeRole,
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Direction, LogicalEdges,
+    StateLayer, TypeRole, TypographyEmphasis,
 };
 
 use crate::menu_appearance::{MenuColor, MenuItemStyle, Paint, Palette};
@@ -68,12 +71,16 @@ pub(super) fn row_layout<E: Styled + FluentBuilder>(
     paint: Paint<'_>,
 ) -> E {
     let min_height = paint.theme.layout.density.visual_size(48.);
+    let label_large = paint
+        .theme
+        .typography
+        .scale_style(TypeRole::LabelLarge.style(TypographyEmphasis::Baseline));
     let element = element
         .justify_start()
         .w_full()
         .min_h(paint.motion.px(min_height))
-        .line_height(paint.motion.px(20. * paint.theme.typography.text_scale()))
-        .gap(paint.length(style.spacing.unwrap_or(px(8.))))
+        .line_height(paint.motion.px(label_large.line_height))
+        .gap(paint.length(style.spacing.unwrap_or(px(12.))))
         .when(paint.direction == Direction::Rtl, Styled::flex_row_reverse);
     let element = paint.padding(
         element,
@@ -135,7 +142,11 @@ pub(super) fn row_colors(
 ) -> (gpui::Hsla, gpui::Hsla, gpui::Hsla, gpui::Hsla) {
     let (background, foreground, muted, shortcut) =
         row_color_roles(style, tone, palette, marked, enabled);
-    let factor = if enabled { 1. } else { 0.38 };
+    let factor = if enabled {
+        1.
+    } else {
+        DISABLED_CONTENT_OPACITY
+    };
     (
         paint.color(background),
         paint.color(foreground).opacity(factor),
@@ -192,7 +203,7 @@ pub(super) fn menu_content(
     let viewport = window.viewport_size();
     let limit = (viewport.height * 0.7).min(px(420.)) * motion.scale;
     let available_width = (viewport.width - px(16.)).max(px(0.)) * motion.scale;
-    let theme = current_material_theme(window, cx).clone();
+    let theme = current_material_theme_rc(window, cx);
     let paint = Paint {
         theme: &theme,
         motion,
@@ -309,6 +320,13 @@ impl ActiveRows<'_> {
         cx: &mut App,
     ) -> Vec<AnyElement> {
         let count = items.len();
+        let has_leading_gutter = items.iter().any(|item| {
+            item.slots.leading.is_some()
+                || matches!(
+                    item.kind,
+                    Kind::Check(..) | Kind::Radio(..) | Kind::Select(..)
+                )
+        });
         items
             .into_iter()
             .enumerate()
@@ -380,14 +398,35 @@ impl ActiveRows<'_> {
                     grouped,
                     index,
                     count,
-                    matches!(item.kind, Kind::Check(true, _) | Kind::Select(true, _)),
+                    matches!(
+                        item.kind,
+                        Kind::Check(true, _) | Kind::Radio(true, _) | Kind::Select(true, _)
+                    ),
                 );
-                self.row(item, palette, shape)
+                self.row(
+                    item,
+                    palette,
+                    shape,
+                    grouped,
+                    has_leading_gutter,
+                    window,
+                    cx,
+                )
             })
             .collect()
     }
 
-    fn row(&mut self, item: MenuItem, palette: Palette, shape: CornerShape) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    fn row(
+        &mut self,
+        item: MenuItem,
+        palette: Palette,
+        shape: CornerShape,
+        grouped: bool,
+        has_leading_gutter: bool,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
         let (focus, enabled) = self
             .focus
             .next()
@@ -396,6 +435,7 @@ impl ActiveRows<'_> {
         let action = item.activation();
         let (role, marked) = match item.kind {
             Kind::Check(checked, _) => (Role::MenuItemCheckBox, checked),
+            Kind::Radio(selected, _) => (Role::MenuItemRadio, selected),
             Kind::Select(selected, _) => (Role::MenuItem, selected),
             _ => (Role::MenuItem, false),
         };
@@ -425,28 +465,35 @@ impl ActiveRows<'_> {
                     style.bg(background.blend(ink.opacity(StateLayer::Pressed.opacity())))
                 })
             })
-            .when(role == Role::MenuItemCheckBox, |row| {
-                row.aria_toggled(if marked {
-                    gpui::accesskit::Toggled::True
-                } else {
-                    gpui::accesskit::Toggled::False
-                })
-            })
+            .when(
+                matches!(role, Role::MenuItemCheckBox | Role::MenuItemRadio),
+                |row| {
+                    row.aria_toggled(if marked {
+                        gpui::accesskit::Toggled::True
+                    } else {
+                        gpui::accesskit::Toggled::False
+                    })
+                },
+            )
             .when(matches!(item.kind, Kind::Select(..)), |row| {
                 row.aria_selected(marked)
             })
             .when(enabled && !submenu, |row| {
                 let close = self.close.clone();
-                let activate: Action = Rc::new(move |window, cx| {
-                    close(window, cx);
-                    if let Some(action) = &action {
-                        action(window, cx);
-                    }
-                });
+                let activate: Action = Rc::new(ThemeScope::bind_action(
+                    move |window, cx| {
+                        close(window, cx);
+                        if let Some(action) = &action {
+                            action(window, cx);
+                        }
+                    },
+                    window,
+                    cx,
+                ));
                 let keyboard = activate.clone();
                 let accessibility = activate.clone();
                 row.capture_key_down(move |event, window, cx| {
-                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    if is_activation_key(event) {
                         keyboard(window, cx);
                         cx.stop_propagation();
                     }
@@ -460,6 +507,8 @@ impl ActiveRows<'_> {
                 item.label,
                 marked,
                 submenu,
+                grouped,
+                has_leading_gutter,
                 self.paint,
                 (supporting, shortcut),
                 true,

@@ -5,7 +5,7 @@ use gpui::{
     Styled, Window, div,
 };
 use gpui_material_foundation::{InteractionSource, color, current_material_theme};
-use gpui_material_theme::{ColorRole, TypeRole};
+use gpui_material_theme::{ColorRole, DISABLED_CONTENT_OPACITY, TypeRole};
 
 use crate::{
     ListItem, ListItemColors, ListVariant, RangeThumb, Slider, SliderState, SliderValue, Text,
@@ -133,7 +133,7 @@ impl SliderTile {
     pub(super) fn into_list_item(mut self, window: &Window, cx: &App) -> ListItem {
         let theme = current_material_theme(window, cx);
         let value_color = if self.fields.disabled {
-            color(theme.colors.color(ColorRole::OnSurface)).opacity(0.38)
+            color(theme.colors.color(ColorRole::OnSurface)).opacity(DISABLED_CONTENT_OPACITY)
         } else {
             color(theme.colors.color(ColorRole::OnSurfaceVariant))
         };

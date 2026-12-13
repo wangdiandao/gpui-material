@@ -1,4 +1,4 @@
-use crate::{Direction, generated::*};
+use crate::{Direction, generated::*, layout::non_negative_f32};
 
 /// Logical rounded corners in top-start, top-end, bottom-end, bottom-start order.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,11 +38,11 @@ impl CornerShape {
     /// Returns physical radii in top-left, top-right, bottom-right, bottom-left
     /// order. Scales all corners together when adjacent arcs would overlap.
     pub fn radii(self, width: f32, height: f32, direction: Direction) -> [f32; 4] {
-        let width = nonnegative(width);
-        let height = nonnegative(height);
+        let width = non_negative_f32(width);
+        let height = non_negative_f32(height);
         let [tl, tr, br, bl] = match self {
             Self::Full => return [width.min(height) * 0.5; 4],
-            Self::Radii(radii) => radii.map(nonnegative),
+            Self::Radii(radii) => radii.map(non_negative_f32),
         };
         let mut factor = 1.0_f32;
         for (edge, a, b) in [
@@ -62,14 +62,6 @@ impl CornerShape {
             Direction::Rtl => [tr, tl, bl, br],
         };
         physical.map(|r| r * factor)
-    }
-}
-
-fn nonnegative(value: f32) -> f32 {
-    if value.is_finite() {
-        value.max(0.0)
-    } else {
-        0.0
     }
 }
 

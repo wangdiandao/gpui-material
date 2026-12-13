@@ -84,7 +84,7 @@ The default workspace members are `gpui-material-theme` and `xtask`. Use `-p gpu
 
 ## Local checks
 
-Stage Markdown additions, renames, and removals before running `xtask` so they appear in the Git index. `cargo xtask check` validates Markdown links against tracked and staged repository files, heading anchors, bilingual pairs (reporting all broken links and stale records together), generated tokens, three-platform GPUI/Base dependency graphs, and synchronization of the compile-checked `website/component/catalog.mjs` Rust snippets (`cargo xtask snippets --check`). Running `cargo xtask tokens` also refreshes `docs/theme/token-index.i18n.yaml` automatically.
+Stage Markdown additions, renames, and removals before running `xtask` so they appear in the Git index. `cargo xtask check` validates Markdown links against tracked and staged repository files, heading anchors, bilingual pairs (reporting all broken links and stale records together), generated tokens, the public third-party API boundary (`cargo xtask api-boundary`), three-platform GPUI/Base dependency graphs, and synchronization of the compile-checked `website/component/catalog.mjs` Rust snippets (`cargo xtask snippets --check`). Running `cargo xtask tokens` also refreshes `docs/theme/token-index.i18n.yaml` automatically.
 
 ```powershell
 git diff --check origin/main
@@ -184,7 +184,7 @@ In repository settings, set **Settings → Pages → Build and deployment → So
 | Job | Checks |
 | --- | --- |
 | `Change scope` | Classifies changed files (`docs`, `website`, `checks`, `release_scripts`, `native`) and checks diff whitespace. |
-| `Repository checks` | Runs conditional repository-level checks in one job: `cargo xtask docs --check`, Rust formatting, generated tokens, three-platform dependency graphs, default workspace, default-feature Gallery, and slim-feature compile checks (`gpui-material` / `gpui-material-components` with `--no-default-features` and minimal slices), plus `release.py` syntax/unit tests. |
+| `Repository checks` | Runs conditional repository-level checks in one job: `cargo xtask docs --check`, Rust formatting, generated tokens, `cargo xtask snippets --check`, `cargo xtask api-boundary`, three-platform dependency graphs, default workspace, default-feature Gallery, and full slim-feature compile checks across individual `gpui-material`, `gpui-material-components`, `gpui-material-extras`, and `gpui-material-design-symbols` feature slices, plus `release.py` syntax/unit tests. |
 | `Website / Build documentation` | Builds and link-checks the website with the WASM Gallery when website sources, `docs/`, or WASM build inputs change. |
 | `Windows MSVC`, `macOS ARM64`, `Linux x64` | Runs Clippy, workspace library/integration tests (`--lib --tests`), headless Gallery UI tests, native Gallery builds (`--all-features`), offscreen pixel rendering tests (`--test rendering` across Windows DirectX, macOS Metal, and Linux WGPU/lavapipe), and Rustdoc + doctest checks (on Linux x64, with `mold` linking). |
 | `CI required` | Confirms the selected jobs passed and unselected jobs were skipped. |

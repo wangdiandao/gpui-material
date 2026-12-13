@@ -2,19 +2,22 @@ use std::rc::Rc;
 
 use gpui::{
     AccessibleAction, AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    ParentElement as _, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     Styled as _, WeakEntity, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::TestSupportExt as _;
 use gpui_material_components::{
     Button, ButtonVariant, Dialog, DialogAction, DialogCloseReason, DialogColors, DialogProperties,
+    Text,
 };
-use gpui_material_foundation::{color, current_material_strings, current_material_theme};
-use gpui_material_theme::{ColorRole, CornerShape};
+use gpui_material_foundation::{
+    ThemeScope, color, current_material_strings, current_material_theme,
+};
+use gpui_material_theme::{ColorRole, CornerShape, LogicalEdges, TypeRole, non_negative_f32};
 use jiff::civil::Time;
 
 use super::{
-    controls::TimePickerPanel,
+    controls::{TimePickerPanel, is_horizontal_layout},
     state::TimePickerState,
     types::{
         TimeFormat, TimePickerLayout, TimePickerLocale, TimePickerSegment, TimePickerStyle,
@@ -101,6 +104,7 @@ pub struct TimeDialog<const VIBRANT: bool> {
     show_toggle: bool,
     show_dismiss: bool,
     properties: DialogProperties,
+    viewport_insets: LogicalEdges,
     on_confirm: Option<Confirm<Time>>,
     on_dismiss_request: Option<DismissRequest>,
     on_closed: Option<OnClosed>,
@@ -130,6 +134,7 @@ impl<const VIBRANT: bool> TimeDialog<VIBRANT> {
             show_toggle: true,
             show_dismiss: true,
             properties: DialogProperties::default(),
+            viewport_insets: LogicalEdges::all(0.),
             on_confirm: None,
             on_dismiss_request: None,
             on_closed: None,
@@ -224,6 +229,20 @@ impl<const VIBRANT: bool> TimeDialog<VIBRANT> {
         self
     }
 
+    /// Restricts the modal scrim, focus-trapped host, and dialog placement to the
+    /// viewport region inset by `insets`.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset while preserving any other edges configured via
+    /// [`Self::viewport_insets`].
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
+        self
+    }
+
     /// Registers a callback invoked with the confirmed [`Time`] when accepted.
     pub fn on_confirm(mut self, confirm: impl Fn(Time, &mut Window, &mut App) + 'static) -> Self {
         self.on_confirm = Some(Rc::new(confirm));
@@ -290,16 +309,30 @@ impl<const VIBRANT: bool> RenderOnce for TimeDialog<VIBRANT> {
                 .container
                 .get_or_insert_with(|| color(theme.colors.color(ColorRole::SurfaceContainer)));
         }
+        let horizontal = is_horizontal_layout(model.mode, self.layout, window.viewport_size());
         let state = self.state.clone();
         let dismiss_state = self.state.clone();
         let close_state = self.state;
         let confirm = self.on_confirm;
         let closed = self.on_closed;
         let dismiss_request = self.on_dismiss_request;
+        let title_override = self.title.or_else(|| {
+            (!VIBRANT).then(|| {
+                let title_text = Text::new(self.name.clone())
+                    .role(TypeRole::LabelMedium)
+                    .when_some(self.colors.title, Text::color_override)
+                    .when(self.colors.title.is_none(), |text| {
+                        text.color(ColorRole::OnSurfaceVariant)
+                    });
+                title_text.into_any_element()
+            })
+        });
         let mut dialog = Dialog::new(self.id, &model.dialog, self.name)
-            .show_title(!VIBRANT || self.title.is_some())
+            .when(!horizontal, |dialog| dialog.width(px(328.)))
+            .show_title(!VIBRANT || title_override.is_some())
             .colors(self.colors)
             .properties(self.properties)
+            .viewport_insets(self.viewport_insets)
             .show_cancel(self.show_dismiss)
             .body(
                 div()
@@ -340,8 +373,10 @@ impl<const VIBRANT: bool> RenderOnce for TimeDialog<VIBRANT> {
                     .is_none_or(|request| request(reason, window, cx))
             })
             .on_closed(move |reason, window, cx| {
+                window.release_pointer();
                 let value = close_state.update(cx, |state, cx| {
                     state.dial_dragging = false;
+                    state.dial_drag_capture = None;
                     state.discard_composition(window, cx);
                     state.sync_wheels(cx);
                     state.value()
@@ -358,7 +393,7 @@ impl<const VIBRANT: bool> RenderOnce for TimeDialog<VIBRANT> {
         if let Some(shape) = self.shape {
             dialog = dialog.shape(shape);
         }
-        if let Some(title) = self.title {
+        if let Some(title) = title_override {
             dialog = dialog.title_content(title);
         }
         if let Some(content) = self.confirm {
@@ -379,7 +414,7 @@ struct TimeOptions {
     format: TimeFormat,
     variant: TimePickerVariant,
     layout: TimePickerLayout,
-    locale: TimePickerLocale,
+    locale: Option<TimePickerLocale>,
 }
 
 /// A button that edits a committed time in a Material dialog.
@@ -395,6 +430,7 @@ pub struct TimePicker {
     colors: DialogColors,
     show_mode_toggle: bool,
     properties: DialogProperties,
+    viewport_insets: LogicalEdges,
     on_dismiss_request: Option<DismissRequest>,
     on_closed: Option<OnClosed>,
     disabled: bool,
@@ -417,7 +453,7 @@ impl TimePicker {
                 format: TimeFormat::default(),
                 variant: TimePickerVariant::default(),
                 layout: TimePickerLayout::default(),
-                locale: TimePickerLocale::default(),
+                locale: None,
             },
             confirm_label: None,
             confirm: None,
@@ -425,6 +461,7 @@ impl TimePicker {
             colors: DialogColors::default(),
             show_mode_toggle: true,
             properties: DialogProperties::default(),
+            viewport_insets: LogicalEdges::all(0.),
             on_dismiss_request: None,
             on_closed: None,
             disabled: false,
@@ -451,7 +488,7 @@ impl TimePicker {
 
     /// Sets the locale formatting, parsing, and labels applied on open.
     pub fn locale(mut self, locale: TimePickerLocale) -> Self {
-        self.options.locale = locale;
+        self.options.locale = Some(locale);
         self
     }
 
@@ -476,6 +513,20 @@ impl TimePicker {
     /// Configures escape and outside-click dismissal behavior for the dialog.
     pub fn properties(mut self, properties: DialogProperties) -> Self {
         self.properties = properties;
+        self
+    }
+
+    /// Restricts the modal scrim, focus-trapped host, and dialog placement to the
+    /// viewport region inset by `insets`.
+    pub fn viewport_insets(mut self, insets: LogicalEdges) -> Self {
+        self.viewport_insets = insets.sanitize();
+        self
+    }
+
+    /// Sets the top viewport inset while preserving any other edges configured via
+    /// [`Self::viewport_insets`].
+    pub fn scrim_top_inset(mut self, inset: Pixels) -> Self {
+        self.viewport_insets.top = non_negative_f32(f32::from(inset));
         self
     }
 
@@ -518,7 +569,7 @@ impl TimePicker {
 }
 
 impl RenderOnce for TimePicker {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let model = self.state.read(cx);
         let open = model.is_open(cx);
         let state = self.state.clone();
@@ -526,19 +577,25 @@ impl RenderOnce for TimePicker {
         let options = self.options;
         let layout = options.layout;
         type PickerOpenAction = Rc<dyn Fn(&mut Window, &mut App)>;
-        let open_picker: PickerOpenAction = Rc::new(move |window, cx| {
-            state.update(cx, |state, cx| {
-                if !state.is_open(cx) {
-                    state.trigger.focus(window, cx);
-                    state.set_segment(TimePickerSegment::Hour, cx);
-                    state.picker_mode = TimePickerVariant::Dial;
-                    state.set_mode(options.variant, window, cx);
-                    state.set_format(options.format, window, cx);
-                    state.set_locale(options.locale.clone(), window, cx);
-                    state.open(options.value, window, cx);
-                }
-            });
-        });
+        let open_picker: PickerOpenAction = Rc::new(ThemeScope::bind_action(
+            move |window, cx| {
+                state.update(cx, |state, cx| {
+                    if !state.is_open(cx) {
+                        state.trigger.focus(window, cx);
+                        state.set_segment(TimePickerSegment::Hour, cx);
+                        state.picker_mode = TimePickerVariant::Dial;
+                        state.set_mode(options.variant, window, cx);
+                        state.set_format(options.format, window, cx);
+                        if let Some(locale) = &options.locale {
+                            state.set_locale(locale.clone(), window, cx);
+                        }
+                        state.open(options.value, window, cx);
+                    }
+                });
+            },
+            window,
+            cx,
+        ));
         let button_open = open_picker.clone();
         let a11y_dismiss_request = self.on_dismiss_request.clone();
         let a11y_closed = self.on_closed.clone();
@@ -547,6 +604,27 @@ impl RenderOnce for TimePicker {
         } else {
             AccessibleAction::Expand
         };
+        let on_expand = ThemeScope::bind_action(
+            move |window, cx| {
+                if open {
+                    if a11y_state.read(cx).is_open(cx) {
+                        let allowed = a11y_dismiss_request
+                            .as_ref()
+                            .is_none_or(|request| request(DialogCloseReason::Cancel, window, cx));
+                        if allowed {
+                            a11y_state.update(cx, |state, cx| state.close(window, cx));
+                            if let Some(closed) = &a11y_closed {
+                                closed(DialogCloseReason::Cancel, window, cx);
+                            }
+                        }
+                    }
+                } else {
+                    open_picker(window, cx);
+                }
+            },
+            window,
+            cx,
+        );
         let trigger_group_id = ElementId::from((self.id.clone(), "trigger-group"));
         let trigger = div()
             .id(trigger_group_id)
@@ -559,21 +637,7 @@ impl RenderOnce for TimePicker {
             .aria_expanded(open)
             .when(!self.disabled, |g| {
                 g.on_a11y_action(expand_action, move |_, window, cx| {
-                    if open {
-                        if a11y_state.read(cx).is_open(cx) {
-                            let allowed = a11y_dismiss_request.as_ref().is_none_or(|request| {
-                                request(DialogCloseReason::Cancel, window, cx)
-                            });
-                            if allowed {
-                                a11y_state.update(cx, |state, cx| state.close(window, cx));
-                                if let Some(closed) = &a11y_closed {
-                                    closed(DialogCloseReason::Cancel, window, cx);
-                                }
-                            }
-                        }
-                    } else {
-                        open_picker(window, cx);
-                    }
+                    on_expand(window, cx);
                 })
             })
             .child(
@@ -588,7 +652,8 @@ impl RenderOnce for TimePicker {
             .style(self.style)
             .colors(self.colors)
             .show_mode_toggle(self.show_mode_toggle)
-            .properties(self.properties);
+            .properties(self.properties)
+            .viewport_insets(self.viewport_insets);
         if let Some(label) = self.confirm_label {
             dialog = dialog.confirm_label(label);
         }
@@ -596,5 +661,55 @@ impl RenderOnce for TimePicker {
         dialog.on_dismiss_request = self.on_dismiss_request;
         dialog.on_closed = self.on_closed;
         div().child(trigger).child(dialog)
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use gpui::{AppContext as _, px};
+    use gpui_material_foundation::MaterialRoot;
+    use gpui_material_theme::{LogicalEdges, MaterialTheme};
+    use jiff::civil::Time;
+
+    use super::*;
+
+    #[gpui::test]
+    fn time_picker_and_dialogs_sanitize_viewport_insets_and_scrim_top_inset(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let state = cx.new(|cx| TimePickerState::new(window, cx));
+            let picker = TimePicker::new("tp", "Time", &state, Time::constant(8, 15, 0, 0))
+                .viewport_insets(LogicalEdges::new(10., -4., 6., f32::NAN))
+                .scrim_top_inset(px(38.));
+            assert_eq!(picker.viewport_insets, LogicalEdges::new(38., 0., 6., 0.));
+
+            let dialog = TimePickerDialog::new("tpd", "Time", &state)
+                .viewport_insets(LogicalEdges::new(8., 12., 16., 20.))
+                .scrim_top_inset(px(40.));
+            assert_eq!(
+                dialog.viewport_insets,
+                LogicalEdges::new(40., 12., 16., 20.)
+            );
+
+            let vibrant = VibrantTimePickerDialog::new("vtpd", "Time", &state)
+                .viewport_insets(LogicalEdges::new(8., 12., 16., 20.))
+                .scrim_top_inset(px(-10.));
+            assert_eq!(
+                vibrant.viewport_insets,
+                LogicalEdges::new(0., 12., 16., 20.)
+            );
+
+            gpui_base::Root::new(cx.new(|_| EmptyView), window, cx)
+        });
+        let _ = cx;
+    }
+
+    struct EmptyView;
+    impl gpui::Render for EmptyView {
+        fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            div()
+        }
     }
 }

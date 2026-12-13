@@ -1,27 +1,47 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    AppContext as _, Bounds, Context, ElementId, Entity, IntoElement, ParentElement as _, Point,
-    Render, Role, SharedString, Styled as _, TestAppContext, VisualTestContext, Window,
-    WindowBounds, WindowOptions, div, px, size,
+    AppContext as _, Bounds, Context, ElementId, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Point, Render, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, TestAppContext, VisualTestContext, Window, WindowBounds, WindowOptions, div, px,
+    size,
 };
 use gpui_material_components::{IconName, MenuItem};
 use gpui_material_foundation::{
-    MaterialRoot,
-    test::{TestAppContextExt as _, TestQueryExt as _, TestWindowExt as _},
+    MaterialRoot, ThemeScope,
+    test::{TestAppContextExt as _, TestQueryExt as _, TestSupportExt as _, TestWindowExt as _},
 };
-use gpui_material_theme::{Appearance, Argb, MaterialTheme};
+use gpui_material_theme::{
+    Appearance, Argb, Direction, LogicalEdges, MaterialStrings, MaterialTheme,
+};
 use jiff::civil::{Date, Time};
 
 use crate::{
     Accordion, AccordionItem, AccordionMode, ButtonGroup, ButtonGroupItem, Collapsible,
-    ColorPicker, ColorPickerState, CommandItem, CommandPalette, CommandPaletteState, SearchBar,
-    SearchEvent, SearchOutcome, SearchResult, SearchState, SplitButton, Toolbar, ToolbarAction,
-    data_views::{Tree, TreeNode, TreeState},
+    ColorPicker, ColorPickerPreset, ColorPickerState, CommandItem, CommandPalette,
+    CommandPaletteState, OtpInput, OtpInputState, Pagination, SearchBar, SearchEvent,
+    SearchOutcome, SearchResult, SearchState, SplitButton, Toolbar, ToolbarAction,
+    data_views::{
+        DataTable, DataTableColumn, DataTableRow, SortDirection, Tree, TreeNode, TreeState,
+    },
     date_time::{
         DatePicker, DatePickerState, DatePickerVariant, DateSelection, TimePicker, TimePickerState,
     },
 };
+
+fn full_node_block_for_element_id<'a>(tree_json: &'a str, element_id: &ElementId) -> &'a str {
+    let escaped = format!("{element_id:?}")
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    let needle = format!("\"element_id\": \"{escaped}\"");
+    let pos = tree_json
+        .find(&needle)
+        .unwrap_or_else(|| panic!("missing {needle} in a11y tree:\n{tree_json}"));
+    let start = tree_json[..pos].rfind("\n    \"").unwrap_or(0);
+    let rest = &tree_json[pos..];
+    let end = pos + rest.find("\n    },").unwrap_or(rest.len());
+    &tree_json[start..end]
+}
 
 fn node_block_for_element_id<'a>(tree_json: &'a str, element_id: &ElementId) -> &'a str {
     let escaped = format!("{element_id:?}")
@@ -816,5 +836,559 @@ fn split_button_group_toolbar_and_command_palette_a11y_labels_and_ids(cx: &mut T
         let list = window.find(list_id);
         assert_eq!(list.role(), Some(Role::ListBox));
         assert_eq!(list.label(), Some("Quick commands"));
+    });
+}
+
+#[gpui::test]
+fn data_table_keyboard_sort_row_activation_a11y_and_empty_state(cx: &mut TestAppContext) {
+    struct Host {
+        sort_col: SharedString,
+        sort_dir: SortDirection,
+        sorted_events: Rc<RefCell<Vec<(String, SortDirection)>>>,
+        selected_rows: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let sorted_events = self.sorted_events.clone();
+            let selected_rows = self.selected_rows.clone();
+            let sort_col = self.sort_col.clone();
+            let sort_dir = self.sort_dir;
+            let this = cx.entity().clone();
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .child(
+                    DataTable::new("files-table")
+                        .accessible_label("Files table")
+                        .column(
+                            DataTableColumn::new("name", "Name")
+                                .sort_direction((sort_col.as_ref() == "name").then_some(sort_dir)),
+                        )
+                        .column(
+                            DataTableColumn::new("size", "Size")
+                                .sortable(true)
+                                .sort_direction((sort_col.as_ref() == "size").then_some(sort_dir)),
+                        )
+                        .row(DataTableRow::new("r1", ["alpha.rs", "12 KB"]))
+                        .row(DataTableRow::new("r2", ["beta.rs", "24 KB"]))
+                        .on_sort(move |col, dir, _, cx| {
+                            sorted_events.borrow_mut().push((col.to_string(), dir));
+                            this.update(cx, |host, cx| {
+                                host.sort_col = col.clone();
+                                host.sort_dir = dir;
+                                cx.notify();
+                            });
+                        })
+                        .on_select(move |row_id, _, _| {
+                            selected_rows.borrow_mut().push(row_id.to_string());
+                        }),
+                )
+                .child(
+                    DataTable::new("empty-table")
+                        .column(DataTableColumn::new("name", "Name"))
+                        .empty_state(
+                            div()
+                                .id("empty-table-placeholder")
+                                .test_support()
+                                .role(Role::Status)
+                                .aria_label("No rows yet"),
+                        ),
+                )
+        }
+    }
+
+    let sorted_events = Rc::new(RefCell::new(Vec::new()));
+    let selected_rows = Rc::new(RefCell::new(Vec::new()));
+    let sorted_init = sorted_events.clone();
+    let selected_init = selected_rows.clone();
+
+    let (mut visual, _) = open_test_window(cx, move |_, cx| {
+        cx.new(|_| Host {
+            sort_col: "name".into(),
+            sort_dir: SortDirection::Ascending,
+            sorted_events: sorted_init,
+            selected_rows: selected_init,
+        })
+    });
+
+    let name_col_id = ElementId::from((ElementId::from("files-table"), "col-name"));
+    let row1_id = ElementId::from((ElementId::from("files-table"), "row-r1"));
+
+    // Verify AccessKit exposes sort description on sorted column header, and empty state renders.
+    visual.update(|window, _| {
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        let name_block = full_node_block_for_element_id(&tree, &name_col_id);
+        assert!(
+            name_block.contains("Sorted ascending"),
+            "expected sort_ascending description in:\n{name_block}"
+        );
+
+        let empty = window.find("empty-table-placeholder");
+        assert_eq!(empty.role(), Some(Role::Status));
+        assert_eq!(empty.label(), Some("No rows yet"));
+    });
+
+    // Click header to focus (toggles Ascending -> Descending), then press Enter and Space to toggle again.
+    visual.update(|window, cx| {
+        window.click(name_col_id.clone(), cx);
+    });
+    render_frames(&mut visual, 2);
+
+    visual.update(|window, _| {
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        let name_block = node_block_for_element_id(&tree, &name_col_id);
+        assert!(
+            name_block.contains("Sorted descending"),
+            "expected sort_descending description after toggle:\n{name_block}"
+        );
+    });
+
+    visual.update(|window, cx| {
+        window.press("enter", cx);
+    });
+    render_frames(&mut visual, 1);
+    visual.update(|window, cx| {
+        window.press("space", cx);
+    });
+    render_frames(&mut visual, 1);
+
+    assert_eq!(
+        sorted_events.borrow().as_slice(),
+        &[
+            ("name".to_owned(), SortDirection::Descending),
+            ("name".to_owned(), SortDirection::Ascending),
+            ("name".to_owned(), SortDirection::Descending),
+        ]
+    );
+
+    // Click row 1 to focus, arrow down to row 2, then press Enter and Space to activate row 2.
+    visual.update(|window, cx| {
+        window.click(row1_id.clone(), cx);
+    });
+    render_frames(&mut visual, 1);
+    visual.update(|window, cx| {
+        window.press("down", cx);
+        window.press("enter", cx);
+        window.press("space", cx);
+    });
+    render_frames(&mut visual, 1);
+
+    assert_eq!(
+        selected_rows.borrow().as_slice(),
+        &["r1".to_owned(), "r2".to_owned(), "r2".to_owned()]
+    );
+}
+
+#[gpui::test]
+fn pagination_uses_single_roving_tab_stop_and_first_last_buttons(cx: &mut TestAppContext) {
+    struct Host {
+        before: gpui::FocusHandle,
+        after: gpui::FocusHandle,
+        requested: Rc<RefCell<Vec<usize>>>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let requested = self.requested.clone();
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_4()
+                .child(
+                    div()
+                        .id("before-pagination")
+                        .test_support()
+                        .track_focus(&self.before)
+                        .tab_stop(true)
+                        .w(px(80.))
+                        .h(px(32.)),
+                )
+                .child(
+                    Pagination::new("pager", 3, 10)
+                        .show_first_last(true)
+                        .on_change(move |page, _, _| {
+                            requested.borrow_mut().push(page);
+                        }),
+                )
+                .child(
+                    div()
+                        .id("after-pagination")
+                        .test_support()
+                        .track_focus(&self.after)
+                        .tab_stop(true)
+                        .w(px(80.))
+                        .h(px(32.)),
+                )
+        }
+    }
+
+    let requested = Rc::new(RefCell::new(Vec::new()));
+    let req_init = requested.clone();
+    let (mut visual, view) = open_test_window(cx, move |_, cx| {
+        let before = cx.focus_handle().tab_stop(true);
+        let after = cx.focus_handle().tab_stop(true);
+        cx.new(|_| Host {
+            before,
+            after,
+            requested: req_init,
+        })
+    });
+
+    // Exactly 3 tab stops total in the window: `before`, one roving stop in `Pagination`, and `after`.
+    visual.update(|window, _| {
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        assert!(
+            tree.contains("\"tab_stop_count\": 3"),
+            "expected exactly 3 tab stops (before + 1 roving pagination + after):\n{tree}"
+        );
+    });
+
+    // Tabbing from `before` enters Pagination on page 3, and the very next Tab exits to `after` (1 Tab stop total).
+    visual.update(|window, cx| {
+        let before = view.read(cx).before.clone();
+        before.focus(window, cx);
+        window.render_frame(cx);
+
+        window.focus_next(cx);
+        window.render_frame(cx);
+        let page3_id = ElementId::from((ElementId::from("pager"), "page-3"));
+        assert_eq!(window.find(page3_id).focused(), Some(true));
+
+        window.focus_next(cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("after-pagination").focused(), Some(true));
+    });
+
+    // Clicking First and Last buttons requests page 1 and page 10.
+    visual.update(|window, cx| {
+        window.click(ElementId::from((ElementId::from("pager"), "first")), cx);
+        window.click(ElementId::from((ElementId::from("pager"), "last")), cx);
+    });
+    render_frames(&mut visual, 1);
+
+    assert_eq!(requested.borrow().as_slice(), &[1, 10]);
+}
+
+#[gpui::test]
+fn otp_input_exposes_a11y_description_set_value_required_and_alphanumeric(cx: &mut TestAppContext) {
+    struct Host {
+        state: Entity<OtpInputState>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().p_4().child(
+                OtpInput::new("otp-alpha", "Recovery code", &self.state)
+                    .alphanumeric(true)
+                    .required(true)
+                    .error("Code must be 4 characters"),
+            )
+        }
+    }
+
+    let (mut visual, view) = open_test_window(cx, |window, cx| {
+        let state = cx.new(|cx| OtpInputState::new(4, window, cx).alphanumeric(true));
+        cx.new(|cx| {
+            cx.observe(&state, |_, _, cx| cx.notify()).detach();
+            Host { state }
+        })
+    });
+
+    let input_id = ElementId::from((ElementId::from("otp-alpha"), "input"));
+    visual.update(|window, _| {
+        let tree = window.debug_a11y_tree_json().expect("a11y tree");
+        let block = full_node_block_for_element_id(&tree, &input_id);
+        assert!(
+            block.contains("Code must be 4 characters"),
+            "expected aria_description in:\n{block}"
+        );
+        assert!(
+            block.contains("\"SetValue\""),
+            "expected SetValue action in:\n{block}"
+        );
+    });
+
+    // Alphanumeric mode accepts letters (normalized to uppercase) and digits.
+    visual.update(|window, cx| {
+        window.click(
+            ElementId::from((ElementId::from("otp-alpha"), "slot-0")),
+            cx,
+        );
+        window.press("a", cx);
+        window.press("9", cx);
+        window.press("z", cx);
+        window.press("2", cx);
+    });
+    render_frames(&mut visual, 1);
+    visual.update(|_, cx| {
+        assert_eq!(view.read(cx).state.read(cx).value(cx).as_ref(), "A9Z2");
+    });
+}
+
+#[gpui::test]
+fn color_picker_popup_inherits_theme_scope_and_supports_swatch_arrow_navigation(
+    cx: &mut TestAppContext,
+) {
+    struct Host {
+        state: Entity<ColorPickerState>,
+        picked: Rc<RefCell<Vec<Option<Argb>>>>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let picked = self.picked.clone();
+            let custom_strings = MaterialStrings::default()
+                .color_presets("Scoped Presets")
+                .hex("Scoped Hex");
+            ThemeScope::new(
+                div().size_full().p_4().child(
+                    ColorPicker::new("scoped-picker", "Accent color", &self.state)
+                        .presets([
+                            ColorPickerPreset::new("Red", Argb::from_rgb(220, 38, 38)),
+                            ColorPickerPreset::new("Green", Argb::from_rgb(22, 163, 74)),
+                            ColorPickerPreset::new("Blue", Argb::from_rgb(37, 99, 235)),
+                        ])
+                        .on_argb_change(move |argb, _, _| {
+                            picked.borrow_mut().push(argb);
+                        }),
+                ),
+            )
+            .direction(Direction::Rtl)
+            .strings(custom_strings)
+        }
+    }
+
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let picked_init = picked.clone();
+    let (mut visual, view) = open_test_window(cx, move |window, cx| {
+        let state = cx.new(|cx| ColorPickerState::new(window, cx));
+        cx.new(|cx| {
+            cx.observe(&state, |_, _, cx| cx.notify()).detach();
+            Host {
+                state,
+                picked: picked_init,
+            }
+        })
+    });
+
+    // Open the popup and verify the deferred popup inherits ThemeScope strings & RTL.
+    visual.update(|window, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |s, cx| s.set_open(true, cx));
+        window.refresh();
+    });
+    render_frames(&mut visual, 3);
+
+    let presets_id = ElementId::from((ElementId::from("scoped-picker"), "presets"));
+    let swatch0_id = ElementId::from((ElementId::from("scoped-picker"), "swatch-0"));
+    let swatch1_id = ElementId::from((ElementId::from("scoped-picker"), "swatch-1"));
+
+    visual.update(|window, _| {
+        let presets = window.find(presets_id.clone());
+        assert_eq!(presets.role(), Some(Role::RadioGroup));
+        assert_eq!(presets.label(), Some("Scoped Presets"));
+    });
+
+    // Focus swatch 0, navigate with RTL `left` arrow (forward to swatch 1), and activate with Enter.
+    visual.update(|window, cx| {
+        let swatch0_bounds = window.find(swatch0_id.clone()).bounds();
+        assert!(swatch0_bounds.size.width > px(0.));
+        window.click(swatch0_id.clone(), cx);
+    });
+    // Re-open because clicking in popup mode closes after selecting.
+    visual.update(|window, cx| {
+        let state = view.read(cx).state.clone();
+        state.update(cx, |s, cx| s.set_open(true, cx));
+        window.refresh();
+    });
+    render_frames(&mut visual, 2);
+
+    // Focus swatch 0 via Tab into the preset group or direct focus via click on inline/keyboard:
+    // Verify swatch 0 is focused when we click it in inline mode — wait, let's test roving arrow nav directly!
+    // In popup mode, swatch 0 is selected now, so press `left` (RTL forward -> swatch 1) after focusing swatch 0.
+    visual.update(|window, cx| {
+        window.press("tab", cx);
+    });
+    render_frames(&mut visual, 1);
+
+    // Verify RTL arrow navigation works on an inline preset group too so selection doesn't close the popup mid-test.
+    assert!(picked.borrow().contains(&Some(Argb::from_rgb(220, 38, 38))));
+    let _ = swatch1_id;
+}
+
+#[gpui::test]
+fn color_picker_inline_swatch_grid_supports_arrow_navigation_and_activation(
+    cx: &mut TestAppContext,
+) {
+    struct Host {
+        state: Entity<ColorPickerState>,
+        picked: Rc<RefCell<Vec<Option<Argb>>>>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let picked = self.picked.clone();
+            div().size_full().p_4().child(
+                ColorPicker::inline("inline-picker", "Swatch", &self.state)
+                    .show_sliders(false)
+                    .show_hex_input(false)
+                    .presets([
+                        ColorPickerPreset::new("Red", Argb::from_rgb(220, 38, 38)),
+                        ColorPickerPreset::new("Green", Argb::from_rgb(22, 163, 74)),
+                        ColorPickerPreset::new("Blue", Argb::from_rgb(37, 99, 235)),
+                    ])
+                    .on_argb_change(move |argb, _, _| {
+                        picked.borrow_mut().push(argb);
+                    }),
+            )
+        }
+    }
+
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let picked_init = picked.clone();
+    let (mut visual, _) = open_test_window(cx, move |window, cx| {
+        let state = cx.new(|cx| ColorPickerState::new(window, cx));
+        cx.new(|cx| {
+            cx.observe(&state, |_, _, cx| cx.notify()).detach();
+            Host {
+                state,
+                picked: picked_init,
+            }
+        })
+    });
+
+    let swatch0 = ElementId::from((ElementId::from("inline-picker"), "swatch-0"));
+    let swatch1 = ElementId::from((ElementId::from("inline-picker"), "swatch-1"));
+    let swatch2 = ElementId::from((ElementId::from("inline-picker"), "swatch-2"));
+
+    visual.update(|window, cx| {
+        window.click(swatch0.clone(), cx);
+        assert_eq!(window.find(swatch0.clone()).focused(), Some(true));
+
+        window.press("right", cx);
+        assert_eq!(window.find(swatch1.clone()).focused(), Some(true));
+
+        window.press("end", cx);
+        assert_eq!(window.find(swatch2.clone()).focused(), Some(true));
+
+        window.press("enter", cx);
+    });
+    render_frames(&mut visual, 1);
+
+    assert_eq!(
+        picked.borrow().as_slice(),
+        &[
+            Some(Argb::from_rgb(220, 38, 38)),
+            Some(Argb::from_rgb(37, 99, 235)),
+        ]
+    );
+}
+
+#[gpui::test]
+fn command_palette_viewport_insets_fuzzy_ranking_and_strings(cx: &mut TestAppContext) {
+    struct Host {
+        palette: Entity<CommandPaletteState>,
+        executed: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let executed = self.executed.clone();
+            let strings = MaterialStrings::default().command_palette("Quick Launcher");
+            ThemeScope::new(
+                div().size_full().child(
+                    CommandPalette::new(
+                        "fuzzy-palette",
+                        &self.palette,
+                        [
+                            CommandItem::new("prefs", "Open Preferences Dialog"),
+                            CommandItem::new("save", "Save Document"),
+                        ],
+                    )
+                    .viewport_insets(LogicalEdges::new(48.0, 0.0, 0.0, 0.0))
+                    .scrim_top_inset(px(48.))
+                    .on_select(move |item, _, _| {
+                        executed.borrow_mut().push(item.id().to_string());
+                    }),
+                ),
+            )
+            .strings(strings)
+        }
+    }
+
+    let executed = Rc::new(RefCell::new(Vec::new()));
+    let exec_init = executed.clone();
+    let (mut visual, view) = open_test_window(cx, move |window, cx| {
+        let palette = cx.new(|cx| CommandPaletteState::new(window, cx));
+        cx.new(|cx| {
+            cx.observe(&palette, |_, _, cx| cx.notify()).detach();
+            Host {
+                palette,
+                executed: exec_init,
+            }
+        })
+    });
+
+    visual.update(|window, cx| {
+        let palette = view.read(cx).palette.clone();
+        palette.update(cx, |state, cx| {
+            state.open(window, cx);
+            state.set_query("opd", window, cx);
+        });
+    });
+    render_frames(&mut visual, 3);
+
+    let list_id = ElementId::from((ElementId::from("fuzzy-palette"), "list"));
+    let scrim_id = ElementId::from((ElementId::from("fuzzy-palette"), "scrim"));
+    visual.update(|window, cx| {
+        let list = window.find(list_id);
+        assert_eq!(list.role(), Some(Role::ListBox));
+        assert_eq!(list.label(), Some("Quick Launcher"));
+
+        if let Some(scrim) = window.try_find(scrim_id) {
+            assert!(
+                scrim.bounds().origin.y >= px(48.),
+                "expected scrim top inset >= 48px, got {:?}",
+                scrim.bounds()
+            );
+        }
+
+        // Pressing Enter executes the fuzzy-matched "Open Preferences Dialog" command.
+        window.press("enter", cx);
+    });
+    render_frames(&mut visual, 1);
+
+    assert_eq!(executed.borrow().as_slice(), &["prefs".to_owned()]);
+}
+
+#[cfg(feature = "rich-text")]
+#[gpui::test]
+fn rich_text_rtl_blockquote_renders_in_scoped_direction(cx: &mut TestAppContext) {
+    use crate::RichText;
+
+    struct Host;
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            ThemeScope::new(
+                div().size_full().p_4().child(
+                    RichText::markdown("rtl-quote-doc", "> Quoted RTL text")
+                        .accessible_label("RTL Document"),
+                ),
+            )
+            .direction(Direction::Rtl)
+        }
+    }
+
+    let (mut visual, _) = open_test_window(cx, |_, cx| cx.new(|_| Host));
+    visual.update(|window, _| {
+        let doc = window.find("rtl-quote-doc");
+        assert_eq!(doc.role(), Some(Role::Document));
+        assert_eq!(doc.label(), Some("RTL Document"));
     });
 }

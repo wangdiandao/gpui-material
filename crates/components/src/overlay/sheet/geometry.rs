@@ -96,10 +96,13 @@ pub(super) fn resolve_geometry(
         Edges::default()
     };
     let available_width = (viewport.width - margins.left - margins.right).max(px(0.));
+    let side_min_width = px(256.).min(side_max_width);
     let target = if bottom {
         requested_extent.min(available.height)
     } else {
-        requested_extent.min(side_max_width).min(available_width)
+        requested_extent
+            .clamp(side_min_width, side_max_width)
+            .min(available_width)
     };
     let extent = if !bottom && !modal {
         px(animate(

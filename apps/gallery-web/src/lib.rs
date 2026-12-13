@@ -10,8 +10,9 @@ use gpui::{
 };
 use gpui_base::Root;
 use gpui_material::{
-    DisplayScrollbar, Surface,
+    DisplayScrollbar, ReduceMotionPreference, Surface,
     foundation::set_material_theme,
+    set_reduce_motion_preference,
     theme::{Appearance, ColorRole, FontFamilies, MaterialTheme, Typography},
 };
 use gpui_material_story::{Story, init_gallery};
@@ -49,6 +50,20 @@ pub fn set_theme(dark: bool) {
     APPLICATION.with(|slot| {
         if let Some(application) = slot.borrow().as_ref() {
             application.update(|cx| apply_theme(dark, cx));
+        }
+    });
+}
+
+#[wasm_bindgen]
+pub fn set_reduce_motion(reduced: bool) {
+    let preference = if reduced {
+        ReduceMotionPreference::Reduce
+    } else {
+        ReduceMotionPreference::Allow
+    };
+    APPLICATION.with(|slot| {
+        if let Some(application) = slot.borrow().as_ref() {
+            application.update(|cx| set_reduce_motion_preference(preference, cx));
         }
     });
 }

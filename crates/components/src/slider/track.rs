@@ -69,12 +69,23 @@ fn render_track_icon(
     .size_full()
 }
 
+pub(super) fn centered_stop_offset(
+    length: Pixels,
+    end_fraction: f32,
+    end_gap: Pixels,
+) -> Option<Pixels> {
+    let center = length * 0.5;
+    let thumb = length * end_fraction;
+    ((thumb - center).abs() >= end_gap + px(2.)).then_some(center)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_track_canvas(
     bounds: Bounds<Pixels>,
     geometry: Geometry,
     first: (f32, Pixels),
     last: (f32, Pixels),
+    centered_thumb: Option<(f32, Pixels)>,
     layout: TrackLayout,
     palette: SliderPalette,
     tick_count: u16,
@@ -148,13 +159,28 @@ fn paint_track_canvas(
             }
         }
     }
+    if show_stops
+        && let Some((end_fraction, end_gap)) = centered_thumb
+        && let Some(center_offset) = centered_stop_offset(length, end_fraction, end_gap)
+    {
+        draw_marker(
+            draw_stop,
+            marker(center_offset, palette.active_tick),
+            window,
+            cx,
+        );
+    }
     if tick_count >= 2 {
         // Skip ticks when they would visually merge instead of iterating every
         // possible value on a fine-grained scale.
         let spacing = f32::from(length) / f32::from(tick_count);
         if spacing >= 6. {
-            for index in 1..tick_count {
-                let offset = length * (f32::from(index) / f32::from(tick_count));
+            for index in 0..tick_count {
+                let offset = if index == 0 {
+                    stop_offset
+                } else {
+                    length * (f32::from(index) / f32::from(tick_count))
+                };
                 if let Some(segment) = segments.iter().find(|segment| {
                     segment.start + px(2.) <= offset && offset <= segment.end - px(2.)
                 }) {
@@ -185,6 +211,7 @@ pub(super) fn render_track_artwork(
     geometry: Geometry,
     first: (f32, Pixels),
     last: (f32, Pixels),
+    centered_thumb: Option<(f32, Pixels)>,
     layout: TrackLayout,
     palette: SliderPalette,
     disabled: bool,
@@ -227,6 +254,7 @@ pub(super) fn render_track_artwork(
                         geometry,
                         first,
                         last,
+                        centered_thumb,
                         layout,
                         palette,
                         tick_count,
@@ -260,5 +288,29 @@ fn draw_marker(draw: Option<&DrawMarker>, marker: SliderMarker, window: &mut Win
             gpui::transparent_black(),
             gpui::BorderStyle::Solid,
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::slider::thumb::value_label_corner_radius;
+
+    #[test]
+    fn centered_stop_dot_shows_at_midpoint_only_when_uncovered_and_value_indicator_is_pill() {
+        let length = px(200.);
+        let end_gap = px(8.);
+        // Covered at or near 0.5 midpoint -> hidden.
+        assert_eq!(centered_stop_offset(length, 0.5, end_gap), None);
+        assert_eq!(centered_stop_offset(length, 0.52, end_gap), None);
+        // Uncovered on either side -> 4 dp dot at 0.5 midpoint.
+        assert_eq!(centered_stop_offset(length, 0.8, end_gap), Some(px(100.)));
+        assert_eq!(centered_stop_offset(length, 0.2, end_gap), Some(px(100.)));
+
+        // Value indicator uses CornerFull pill radius (height / 2).
+        assert_eq!(
+            value_label_corner_radius(gpui::size(px(48.), px(44.))),
+            px(22.)
+        );
     }
 }

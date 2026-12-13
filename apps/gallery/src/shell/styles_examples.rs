@@ -6,8 +6,8 @@ use gpui::{
     canvas, div, px,
 };
 use gpui_material::{
-    Button, ButtonVariant, Chip, ChipVariant, ControlSize, MaterialShape, Shape, Surface, Text,
-    ToggleButton, ToggleButtonVariant,
+    Button, ButtonVariant, Chip, ChipVariant, ControlSize, MaterialShape, MaterialShapeView, Shape,
+    Surface, Text, ToggleButton, ToggleButtonVariant,
     foundation::{animate_with_status, color, window_material_theme},
     theme::{
         ColorRole, CornerRole, Direction, MotionKind, MotionScheme, MotionSpec, MotionSpeed,
@@ -452,14 +452,10 @@ impl StylesExamples {
 
         let selected = self.selected_shape;
         let selected_outline = polygon_fill;
-        let hero_shape = cached_shape_canvas(
-            "style-shape-spotlight",
-            selected,
-            polygon_fill,
-            112.,
-            window,
-            cx,
-        );
+        let hero_shape = MaterialShapeView::new(selected)
+            .id("style-shape-spotlight")
+            .size(px(112.))
+            .container_role(ColorRole::Primary);
         let owner = cx.weak_entity();
         let shape_cards: Vec<_> = MaterialShape::ALL
             .into_iter()
@@ -540,7 +536,7 @@ impl StylesExamples {
                                     )
                                     .child(
                                         Text::new(format!(
-                                            "Shape::material(bounds, MaterialShape::{selected:?})"
+                                            "MaterialShapeView::new(MaterialShape::{selected:?}).size(px(112.))"
                                         ))
                                         .id("spotlight-code")
                                         .role(TypeRole::BodySmall)

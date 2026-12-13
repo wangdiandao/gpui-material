@@ -121,12 +121,18 @@ fn derive_scoped_theme(
     derived
 }
 
+/// Resolves the closest Material scope, then the window and application defaults,
+/// returning a shared [`Rc<MaterialTheme>`] in `O(1)` without cloning the theme.
+pub fn current_material_theme_rc(window: &Window, cx: &App) -> Rc<MaterialTheme> {
+    scoped_theme(window, cx).unwrap_or_else(|| window_theme_handle(window, cx).clone())
+}
+
 /// Resolves the closest Material scope, then the window and application defaults.
 pub fn current_material_theme(
     window: &Window,
     cx: &App,
 ) -> impl Deref<Target = MaterialTheme> + use<> {
-    scoped_theme(window, cx).unwrap_or_else(|| window_theme_handle(window, cx).clone())
+    current_material_theme_rc(window, cx)
 }
 
 /// Resolves the closest [`ThemeScope`] strings override, falling back to the
@@ -288,10 +294,65 @@ impl ThemeScope {
         window: &Window,
         cx: &App,
     ) -> impl Fn(&mut Window, &mut App) + use<F> {
+        Self::bind_cb(action, window, cx)
+    }
+
+    /// Captures the active Material scope (subtree or window override) and wraps
+    /// a callback `Fn(&mut Window, &mut App) -> R` so it executes inside that scope.
+    pub fn bind_cb<R, F: Fn(&mut Window, &mut App) -> R + 'static>(
+        handler: F,
+        window: &Window,
+        cx: &App,
+    ) -> impl Fn(&mut Window, &mut App) -> R + use<R, F> {
         let theme =
             scoped_theme(window, cx).or_else(|| window_override_handle(window, cx).cloned());
         let strings = scoped_strings(window, cx);
-        move |window, cx| with_scope(theme.as_ref(), strings.as_ref(), window, cx, &action)
+        move |window, cx| with_scope(theme.as_ref(), strings.as_ref(), window, cx, &handler)
+    }
+
+    /// Captures the active Material scope (subtree or window override) and wraps
+    /// a single-argument callback `Fn(T, &mut Window, &mut App) -> R` (such as
+    /// value-change or selection callbacks) so it executes inside that scope.
+    pub fn bind_arg<T, R, F: Fn(T, &mut Window, &mut App) -> R + 'static>(
+        handler: F,
+        window: &Window,
+        cx: &App,
+    ) -> impl Fn(T, &mut Window, &mut App) -> R + use<T, R, F> {
+        let theme =
+            scoped_theme(window, cx).or_else(|| window_override_handle(window, cx).cloned());
+        let strings = scoped_strings(window, cx);
+        move |arg, window, cx| {
+            with_scope(
+                theme.as_ref(),
+                strings.as_ref(),
+                window,
+                cx,
+                |window, cx| handler(arg, window, cx),
+            )
+        }
+    }
+
+    /// Captures the active Material scope (subtree or window override) and wraps
+    /// a borrowed-event callback `Fn(&E, &mut Window, &mut App) -> R` (such as
+    /// GPUI's `on_click`, `on_key_down`, or `on_a11y_action` handlers) so it
+    /// executes inside that scope.
+    pub fn bind_event<E: ?Sized, R, F: Fn(&E, &mut Window, &mut App) -> R + 'static>(
+        handler: F,
+        window: &Window,
+        cx: &App,
+    ) -> impl Fn(&E, &mut Window, &mut App) -> R + use<E, R, F> {
+        let theme =
+            scoped_theme(window, cx).or_else(|| window_override_handle(window, cx).cloned());
+        let strings = scoped_strings(window, cx);
+        move |event, window, cx| {
+            with_scope(
+                theme.as_ref(),
+                strings.as_ref(),
+                window,
+                cx,
+                |window, cx| handler(event, window, cx),
+            )
+        }
     }
 }
 
@@ -368,5 +429,185 @@ impl Element for ThemeScope {
                 self.child.paint(window, cx);
             },
         );
+    }
+}
+
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use std::cell::Cell;
+
+    use gpui::{
+        AppContext, Bounds, Context, ParentElement, Render, Styled, WindowBounds, WindowOptions,
+        div, point, px, size,
+    };
+    use gpui_material_theme::{Appearance, ColorRole, Density, Direction, MaterialStrings};
+
+    use super::*;
+    use crate::{
+        MaterialRoot, Surface,
+        test::{TestAppContextExt as _, TestWindowExt as _},
+    };
+
+    struct EmptyView;
+    impl Render for EmptyView {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    #[gpui::test]
+    fn current_material_theme_rc_reuses_rc_and_bind_helpers_preserve_scope(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx));
+        let (handle, _) =
+            cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyView));
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            // App-level Rc clone is O(1) pointer-equal.
+            let app_a = current_material_theme_rc(window, cx);
+            let app_b = current_material_theme_rc(window, cx);
+            assert!(Rc::ptr_eq(&app_a, &app_b));
+            assert_eq!(app_a.layout.direction, Direction::Ltr);
+
+            let mut scoped = MaterialTheme::baseline(Appearance::Dark);
+            scoped.layout.direction = Direction::Rtl;
+            scoped.layout.density = Density::Compact;
+            let scoped_rc = Rc::new(scoped);
+
+            let custom_strings = MaterialStrings {
+                dismiss_overlay: "Fermer".into(),
+                ..Default::default()
+            };
+            let strings_rc = Rc::new(custom_strings);
+
+            let (bound_cb, bound_arg, bound_event) = with_scope(
+                Some(&scoped_rc),
+                Some(&strings_rc),
+                window,
+                cx,
+                |window, cx| {
+                    let active = current_material_theme_rc(window, cx);
+                    assert!(Rc::ptr_eq(&active, &scoped_rc));
+
+                    let cb = ThemeScope::bind_cb(
+                        |window, cx| {
+                            (
+                                current_material_theme_rc(window, cx).layout.direction,
+                                current_material_strings(window, cx).dismiss_overlay.clone(),
+                            )
+                        },
+                        window,
+                        cx,
+                    );
+                    let arg = ThemeScope::bind_arg(
+                        |value: usize, window, cx| {
+                            (value, current_material_theme_rc(window, cx).layout.density)
+                        },
+                        window,
+                        cx,
+                    );
+                    let event = ThemeScope::bind_event(
+                        |label: &str, window, cx| {
+                            (
+                                label.to_owned(),
+                                current_material_theme_rc(window, cx).colors.appearance(),
+                            )
+                        },
+                        window,
+                        cx,
+                    );
+                    (cb, arg, event)
+                },
+            );
+
+            // Outside the scope, the window is back to the default Light/LTR theme.
+            assert_eq!(
+                current_material_theme_rc(window, cx).layout.direction,
+                Direction::Ltr
+            );
+
+            // Invoking bound helpers restores the captured subtree scope and strings.
+            assert_eq!(bound_cb(window, cx), (Direction::Rtl, "Fermer".into()));
+            assert_eq!(bound_arg(42, window, cx), (42, Density::Compact));
+            assert_eq!(
+                bound_event("click", window, cx),
+                ("click".to_owned(), Appearance::Dark)
+            );
+        })
+        .unwrap();
+    }
+
+    #[gpui::test]
+    fn clickable_surface_preserves_theme_scope_inside_on_activate(cx: &mut gpui::TestAppContext) {
+        struct ScopedSurfaceHost {
+            observed_direction: Rc<Cell<Option<Direction>>>,
+            observed_dismiss: Rc<RefCell<Option<String>>>,
+        }
+
+        impl Render for ScopedSurfaceHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let dir_out = self.observed_direction.clone();
+                let str_out = self.observed_dismiss.clone();
+                let strings = MaterialStrings {
+                    dismiss_overlay: "Scoped Dismiss".into(),
+                    ..Default::default()
+                };
+                div().size_full().child(
+                    ThemeScope::new(
+                        Surface::clickable("scoped-btn", "Scoped button", ColorRole::Primary)
+                            .size(px(100.))
+                            .on_activate(move |window, cx| {
+                                dir_out.set(Some(
+                                    current_material_theme_rc(window, cx).layout.direction,
+                                ));
+                                *str_out.borrow_mut() = Some(
+                                    current_material_strings(window, cx)
+                                        .dismiss_overlay
+                                        .to_string(),
+                                );
+                            }),
+                    )
+                    .direction(Direction::Rtl)
+                    .strings(strings),
+                )
+            }
+        }
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::baseline(Appearance::Light), cx));
+        let observed_direction = Rc::new(Cell::new(None));
+        let observed_dismiss = Rc::new(RefCell::new(None));
+        let host_dir = observed_direction.clone();
+        let host_str = observed_dismiss.clone();
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(200.), px(200.)),
+                ))),
+                ..Default::default()
+            },
+            move |_, cx| {
+                cx.new(|_| ScopedSurfaceHost {
+                    observed_direction: host_dir,
+                    observed_dismiss: host_str,
+                })
+            },
+        );
+
+        cx.update_window(handle.into(), |_, window, _| {
+            window.activate_window();
+        })
+        .unwrap();
+        cx.run_until_parked();
+
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window.click_at("scoped-btn", point(px(50.), px(50.)), cx);
+        })
+        .unwrap();
+
+        assert_eq!(observed_direction.get(), Some(Direction::Rtl));
+        assert_eq!(observed_dismiss.borrow().as_deref(), Some("Scoped Dismiss"));
     }
 }

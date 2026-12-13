@@ -942,4 +942,138 @@ mod tests {
             assert_eq!(state.input.read(cx).value(), "rust");
         });
     }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn overlay_search_bar_mounts_slots_inside_56dp_pill_and_view_clear_clears_query(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{
+            Bounds, IntoElement, Modifiers, ParentElement as _, Point, Render, Role, Styled as _,
+            VisualTestContext, WindowBounds, WindowOptions, div, size,
+        };
+        use gpui_base::test_support::find;
+        use gpui_material_components::{Button, Icon};
+        use gpui_material_foundation::{MaterialRoot, test::TestAppContextExt as _};
+        use gpui_material_theme::MaterialTheme;
+
+        struct OverlayHarness {
+            state: Entity<SearchState>,
+        }
+
+        impl Render for OverlayHarness {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(440.)).h(px(500.)).p_4().child(
+                    SearchBar::new("pill-search", "Search docs", &self.state)
+                        .leading(Icon::new(IconName::Search).size(px(24.)))
+                        .trailing(Button::new("avatar-btn", "Me").on_activate(|_, _| {}))
+                        .expanded_view(|view| {
+                            view.popup_options(SearchPopupOptions {
+                                trap_focus: true,
+                                ..Default::default()
+                            })
+                        }),
+                )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            for _ in 0..2 {
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                });
+                cx.run_until_parked();
+            }
+        };
+
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(true);
+        });
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds {
+                origin: Point::default(),
+                size: size(px(800.), px(640.)),
+            })),
+            ..Default::default()
+        };
+        let (handle, harness) = cx.open_material_window(options, |window, cx| {
+            cx.new(|cx| OverlayHarness {
+                state: cx.new(|cx| SearchState::new(window, cx)),
+            })
+        });
+        let mut visual = VisualTestContext::from_window(handle.into(), cx);
+        visual.simulate_accessibility_activation();
+        let cx = &mut visual;
+        draw(cx);
+
+        let trigger_id: ElementId = (ElementId::from("pill-search"), "search-trigger").into();
+        let leading_id: ElementId = (ElementId::from("pill-search"), "leading").into();
+        let trailing_id: ElementId = (ElementId::from("pill-search"), "trailing").into();
+
+        // Collapsed overlay trigger is a 56dp pill with leading & trailing slots mounted INSIDE it.
+        let trigger_center = cx.update(|window, _| {
+            let pill = find(window, &[], &trigger_id).expect("search-trigger pill");
+            let leading = find(window, &[], &leading_id).expect("leading slot");
+            let trailing = find(window, &[], &trailing_id).expect("trailing slot");
+            assert_eq!(pill.role(), Some(Role::Button));
+            assert!(
+                pill.bounds().size.height >= px(56.),
+                "expected >= 56dp pill height, got {:?}",
+                pill.bounds().size.height
+            );
+            assert!(
+                leading.bounds().left() >= pill.bounds().left()
+                    && leading.bounds().right() <= pill.bounds().right(),
+                "expected leading slot {:?} inside pill {:?}",
+                leading.bounds(),
+                pill.bounds()
+            );
+            assert!(
+                trailing.bounds().left() >= pill.bounds().left()
+                    && trailing.bounds().right() <= pill.bounds().right(),
+                "expected trailing slot {:?} inside pill {:?}",
+                trailing.bounds(),
+                pill.bounds()
+            );
+            pill.bounds().center()
+        });
+
+        // Clicking opens docked SearchView with modal focus trap and conditional Clear button.
+        cx.simulate_click(trigger_center, Modifiers::default());
+        draw(cx);
+        let view_id: ElementId = (ElementId::from("pill-search"), "search-view").into();
+        let input_region_id: ElementId = (view_id.clone(), "input-region").into();
+        let clear_id: ElementId = (view_id, "clear-search").into();
+        cx.update(|window, cx| {
+            assert!(harness.read(cx).state.read(cx).is_open());
+            let header = find(window, &[], &input_region_id).expect("search view header");
+            assert!(header.bounds().size.height >= px(56.));
+            assert!(find(window, &[], &clear_id).is_none());
+            let tree = window.debug_a11y_tree_json().expect("a11y tree");
+            assert!(tree.contains("\"role\": \"Dialog\""), "{tree}");
+            assert!(tree.contains("docked-search-trap"), "{tree}");
+        });
+
+        // Setting a query shows the trailing Clear button; clicking it empties the query.
+        cx.update(|window, cx| {
+            let state = harness.read(cx).state.clone();
+            state.update(cx, |s, cx| s.set_query("material", window, cx));
+        });
+        draw(cx);
+        let clear_center = cx.update(|window, _| {
+            find(window, &[], &clear_id)
+                .expect("clear button visible for non-empty query")
+                .bounds()
+                .center()
+        });
+        cx.simulate_click(clear_center, Modifiers::default());
+        draw(cx);
+        cx.update(|window, cx| {
+            assert_eq!(harness.read(cx).state.read(cx).query(), "");
+            assert!(find(window, &[], &clear_id).is_none());
+        });
+    }
 }

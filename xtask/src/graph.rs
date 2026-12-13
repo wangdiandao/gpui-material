@@ -167,7 +167,7 @@ type FeatureCase = (
     Option<&'static [&'static str]>,
 );
 
-fn component_feature_cases() -> [FeatureCase; 29] {
+fn component_feature_cases() -> [FeatureCase; 33] {
     const COMPONENTS: &str = "gpui-material-components";
     const MATERIAL: &str = "gpui-material";
     const EXTRAS: &str = "gpui-material-extras";
@@ -216,6 +216,22 @@ fn component_feature_cases() -> [FeatureCase; 29] {
             MATERIAL,
             Some("command-palette"),
             Some(&["actions", "feedback", "inputs", "surfaces"]),
+        ),
+        (
+            MATERIAL,
+            Some("expressive-groups"),
+            Some(&["actions", "feedback"]),
+        ),
+        (
+            MATERIAL,
+            Some("search"),
+            Some(&["actions", "feedback", "inputs", "surfaces"]),
+        ),
+        (MATERIAL, Some("toolbars"), Some(&["actions", "feedback"])),
+        (
+            MATERIAL,
+            Some("date-time"),
+            Some(&["actions", "feedback", "inputs"]),
         ),
         (EXTRAS, Some("carousel"), None),
         (EXTRAS, Some("data-views"), Some(&[])),

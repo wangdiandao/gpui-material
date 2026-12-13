@@ -1,13 +1,126 @@
+use std::time::Duration;
+
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId,
     InspectorElementId, IntoElement, LayoutId, Pixels, Point, Size, Style, Styled, Window, point,
     px,
 };
+use gpui_base::motion::{
+    Easing, MotionStatus as BaseMotionStatus, Presence, PresencePhase as BasePresencePhase,
+    Transition,
+};
 use gpui_material_theme::{MotionKind, MotionSpec, MotionSpeed};
 
-use crate::{animate, current_material_theme};
+use crate::{MotionStatus, animate, current_material_theme};
 
 const MIN_OVERLAY_SCALE: f32 = 1e-3;
+const MATERIAL_DECELERATE_EASING: Easing = Easing::CubicBezier {
+    x1: 0.0,
+    y1: 0.0,
+    x2: 0.0,
+    y2: 1.0,
+};
+
+/// Lifecycle phase of a sampled overlay presence transition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PresencePhase {
+    /// Overlay is unmounted and should not render.
+    Absent,
+    /// Overlay is transitioning in toward fully visible (`progress -> 1.0`).
+    Entering,
+    /// Overlay is fully visible and settled (`progress == 1.0`).
+    Present,
+    /// Overlay is transitioning out toward unmounted (`progress -> 0.0`).
+    Exiting,
+}
+
+/// Sampled lifecycle and normalized progress for an overlay presence transition.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SampledPresence {
+    /// Current lifecycle phase of the overlay.
+    pub phase: PresencePhase,
+    /// Eased visibility progress in `0.0..=1.0`.
+    pub progress: f32,
+    /// Lifecycle status of the underlying motion channel.
+    pub status: MotionStatus,
+}
+
+impl SampledPresence {
+    /// Unmounted resting state (`Absent`, `progress = 0.0`, `Finished`).
+    pub const ABSENT: Self = Self {
+        phase: PresencePhase::Absent,
+        progress: 0.,
+        status: MotionStatus::Finished,
+    };
+
+    /// Returns `true` while the overlay should remain mounted in the tree
+    /// (`Entering`, `Present`, or `Exiting`).
+    pub const fn should_render(self) -> bool {
+        !matches!(self.phase, PresencePhase::Absent)
+    }
+
+    /// Returns `true` while the overlay is transitioning out.
+    pub const fn is_exiting(self) -> bool {
+        matches!(self.phase, PresencePhase::Exiting)
+    }
+
+    /// Returns `true` while the presence transition is actively animating.
+    pub const fn is_running(self) -> bool {
+        self.status.is_running()
+    }
+}
+
+/// Samples a keyed enter/exit overlay presence transition.
+///
+/// Clamps the transition duration to `0 ms` when `cx.reduce_motion()` is active
+/// and uses Material Standard Decelerate easing (`(0.0, 0.0, 0.0, 1.0)`).
+/// Returns [`SampledPresence::ABSENT`] when closed before first mount or once
+/// fully exited.
+pub fn overlay_presence(
+    id: &ElementId,
+    visible: bool,
+    duration_ms: u64,
+    window: &mut Window,
+    cx: &mut App,
+) -> SampledPresence {
+    let mounted =
+        window.use_keyed_state((id.clone(), "material-presence-mounted"), cx, |_, _| false);
+    let was_mounted = *mounted.read(cx);
+    if !visible && !was_mounted {
+        return SampledPresence::ABSENT;
+    }
+    let effective_duration = if cx.reduce_motion() {
+        Duration::ZERO
+    } else {
+        Duration::from_millis(duration_ms)
+    };
+    let sample = Presence::new((id.clone(), "material-presence"), visible)
+        .transition(Transition::new(effective_duration).easing(MATERIAL_DECELERATE_EASING))
+        .sample(window, cx);
+    let render = visible || sample.progress > 0.;
+    if was_mounted != render {
+        mounted.update(cx, |mounted, _| *mounted = render);
+    }
+    if !render {
+        return SampledPresence::ABSENT;
+    }
+    let phase = match sample.phase {
+        BasePresencePhase::Absent => PresencePhase::Absent,
+        BasePresencePhase::Entering => PresencePhase::Entering,
+        BasePresencePhase::Present => PresencePhase::Present,
+        BasePresencePhase::Exiting => PresencePhase::Exiting,
+    };
+    let status = match sample.status {
+        BaseMotionStatus::Idle => MotionStatus::Idle,
+        BaseMotionStatus::Delayed | BaseMotionStatus::Running => MotionStatus::Running,
+        BaseMotionStatus::Finished => MotionStatus::Finished,
+    };
+    SampledPresence {
+        phase,
+        progress: sample.progress.clamp(0., 1.),
+        status,
+    }
+}
 
 /// Sanitizes an overlay scale factor so zero, negative, or non-finite scales cannot
 /// produce division-by-zero layout sizes or degenerate transforms.

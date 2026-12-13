@@ -5,14 +5,120 @@ use std::{
 
 use gpui::{
     Anchor, AnyElement, App, Bounds, ContentMask, Div, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, InteractiveElement, IntoElement, LayoutId, Pixels, RenderOnce, Role,
-    ScrollHandle, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, WindowId,
-    accesskit::Action, div, point,
+    InspectorElementId, InteractiveElement, IntoElement, LayoutId, Pixels, Point, RenderOnce, Role,
+    ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement, Styled, Window,
+    WindowId, accesskit::Action, div, point, px, size,
 };
 use gpui_base::TestSupportExt as _;
-use gpui_material_theme::Direction;
+use gpui_material_theme::{Direction, LogicalEdges};
 
-use crate::{current_material_strings, current_material_theme, scrim_color};
+use crate::{
+    ThemeScope, current_material_strings, current_material_theme, resolve_edges,
+    sanitize_non_negative_px, scrim_color,
+};
+
+/// Unified z-order priority table for Material overlay surfaces.
+///
+/// Prevents layering collisions between modal sheets, dialogs, snackbars,
+/// search scrims, menus (including nested submenus), FAB menus, tooltips,
+/// and slider value indicators.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ZLayer(pub usize);
+
+impl ZLayer {
+    /// Base deferred priority for modal sheets (`10..40`).
+    pub const SHEET_BASE: usize = 10;
+    /// Base deferred priority for modal dialogs (`40..80`).
+    pub const DIALOG_BASE: usize = 40;
+    /// Deferred priority for snackbars (`80`).
+    pub const SNACKBAR: Self = Self(80);
+    /// Deferred priority for search scrims (`95`), below menus and above snackbars.
+    pub const SEARCH_SCRIM: Self = Self(95);
+    /// Base deferred priority for menus, dropdowns, and nested submenus (`100..120`).
+    pub const MENU_BASE: usize = 100;
+    /// Deferred priority for floating action button menus (`120`).
+    pub const FAB_MENU: Self = Self(120);
+    /// Deferred priority for tooltips (`160`), above menus and modals.
+    pub const TOOLTIP: Self = Self(160);
+    /// Deferred priority for slider value indicators (`180`).
+    pub const VALUE_INDICATOR: Self = Self(180);
+
+    /// Resolves a z-layer offset from `base` using saturating addition.
+    pub const fn layer_priority(base: usize, layer: usize) -> Self {
+        Self(base.saturating_add(layer))
+    }
+
+    /// Resolves the z-layer for a modal sheet at nesting `layer`.
+    pub const fn sheet(layer: usize) -> Self {
+        Self::layer_priority(Self::SHEET_BASE, layer)
+    }
+
+    /// Resolves the z-layer for a modal dialog at nesting `layer`.
+    pub const fn dialog(layer: usize) -> Self {
+        Self::layer_priority(Self::DIALOG_BASE, layer)
+    }
+
+    /// Resolves the z-layer for a menu or submenu at `depth`.
+    pub const fn menu(depth: usize) -> Self {
+        Self::layer_priority(Self::MENU_BASE, depth)
+    }
+
+    /// Returns the raw GPUI `deferred` priority value.
+    pub const fn priority(self) -> usize {
+        self.0
+    }
+}
+
+impl From<ZLayer> for usize {
+    fn from(layer: ZLayer) -> Self {
+        layer.0
+    }
+}
+
+/// Physical presentation rectangle resolved from window viewport size and logical insets.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InsetViewport {
+    /// Top-left origin of the inset viewport in window coordinates.
+    pub origin: Point<Pixels>,
+    /// Remaining width and height after subtracting insets, clamped to non-negative pixels.
+    pub size: Size<Pixels>,
+}
+
+impl InsetViewport {
+    /// Returns an un-inset viewport covering `viewport` from `(0, 0)`,
+    /// clamping negative or non-finite dimensions to zero.
+    pub fn full(viewport: Size<Pixels>) -> Self {
+        Self {
+            origin: point(px(0.), px(0.)),
+            size: size(
+                sanitize_non_negative_px(viewport.width),
+                sanitize_non_negative_px(viewport.height),
+            ),
+        }
+    }
+}
+
+/// Resolves sanitized logical viewport insets against `viewport` for `direction`.
+pub fn resolve_inset_viewport(
+    viewport: Size<Pixels>,
+    insets: LogicalEdges,
+    direction: Direction,
+) -> InsetViewport {
+    let edges = resolve_edges(insets, direction);
+    let vw = sanitize_non_negative_px(viewport.width);
+    let vh = sanitize_non_negative_px(viewport.height);
+    let left = sanitize_non_negative_px(edges.left);
+    let top = sanitize_non_negative_px(edges.top);
+    let right = sanitize_non_negative_px(edges.right);
+    let bottom = sanitize_non_negative_px(edges.bottom);
+    InsetViewport {
+        origin: point(left.min(vw), top.min(vh)),
+        size: size(
+            (vw - left - right).max(px(0.)),
+            (vh - top - bottom).max(px(0.)),
+        ),
+    }
+}
 
 type ScrimClick = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -64,11 +170,23 @@ impl Scrim {
         self
     }
 
+    /// Ergonomic alias for [`Self::accessibility_label`], matching the dominant
+    /// `.accessible_label(...)` convention across Material widgets.
+    pub fn accessible_label(self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label(label)
+    }
+
     /// Blocks pointer input behind the scrim and handles click or accessibility activation.
     /// Keep keyboard dismissal and focus management in the foreground surface.
     pub fn on_click(mut self, on_click: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(on_click));
         self
+    }
+
+    /// Ergonomic alias for [`Self::on_click`], matching the dominant
+    /// `.on_activate(...)` convention across interactive Material widgets.
+    pub fn on_activate(self, on_activate: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_click(on_activate)
     }
 }
 
@@ -86,6 +204,11 @@ impl RenderOnce for Scrim {
             .bg(fill);
         match self.on_click {
             Some(on_click) => {
+                let on_click: ScrimClick = Rc::new(ThemeScope::bind_action(
+                    move |window, cx| on_click(window, cx),
+                    window,
+                    cx,
+                ));
                 let on_accessibility_click = on_click.clone();
                 let label = self.accessibility_label.unwrap_or_else(|| {
                     SharedString::from(current_material_strings(window, cx).dismiss_overlay.clone())
@@ -543,6 +666,79 @@ impl Element for TooltipSuppressionScope {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn z_layer_constants_ordering_and_priority_helpers() {
+        assert_eq!(ZLayer::SHEET_BASE, 10);
+        assert_eq!(ZLayer::DIALOG_BASE, 40);
+        assert_eq!(ZLayer::SNACKBAR.priority(), 80);
+        assert_eq!(ZLayer::SEARCH_SCRIM.priority(), 95);
+        assert_eq!(ZLayer::MENU_BASE, 100);
+        assert_eq!(ZLayer::FAB_MENU.priority(), 120);
+        assert_eq!(ZLayer::TOOLTIP.priority(), 160);
+        assert_eq!(ZLayer::VALUE_INDICATOR.priority(), 180);
+
+        assert!(ZLayer::sheet(0) < ZLayer::dialog(0));
+        assert!(ZLayer::dialog(0) < ZLayer::SNACKBAR);
+        assert!(ZLayer::SNACKBAR < ZLayer::SEARCH_SCRIM);
+        assert!(ZLayer::SEARCH_SCRIM < ZLayer::menu(0));
+        assert!(ZLayer::menu(0) < ZLayer::FAB_MENU);
+        assert!(ZLayer::FAB_MENU < ZLayer::TOOLTIP);
+        assert!(ZLayer::TOOLTIP < ZLayer::VALUE_INDICATOR);
+
+        assert_eq!(ZLayer::sheet(3).priority(), 13);
+        assert_eq!(ZLayer::dialog(2).priority(), 42);
+        assert_eq!(ZLayer::menu(4).priority(), 104);
+        assert_eq!(
+            ZLayer::layer_priority(ZLayer::MENU_BASE, 5),
+            ZLayer::menu(5)
+        );
+        assert_eq!(ZLayer::layer_priority(usize::MAX, 1).priority(), usize::MAX);
+        assert_eq!(usize::from(ZLayer::TOOLTIP), 160);
+    }
+
+    #[test]
+    fn inset_viewport_resolves_logical_edges_and_clamps_invalid_sizes() {
+        let viewport = size(px(800.), px(600.));
+        assert_eq!(
+            InsetViewport::full(viewport),
+            InsetViewport {
+                origin: point(px(0.), px(0.)),
+                size: viewport,
+            }
+        );
+        assert_eq!(
+            InsetViewport::full(size(px(-10.), px(f32::NAN))),
+            InsetViewport {
+                origin: point(px(0.), px(0.)),
+                size: size(px(0.), px(0.)),
+            }
+        );
+
+        let insets = LogicalEdges::new(10., 20., 30., 40.);
+        let ltr = resolve_inset_viewport(viewport, insets, Direction::Ltr);
+        assert_eq!(ltr.origin, point(px(40.), px(10.)));
+        assert_eq!(ltr.size, size(px(740.), px(560.)));
+
+        let rtl = resolve_inset_viewport(viewport, insets, Direction::Rtl);
+        assert_eq!(rtl.origin, point(px(20.), px(10.)));
+        assert_eq!(rtl.size, size(px(740.), px(560.)));
+
+        // Over-large insets clamp cleanly to zero remaining area.
+        let huge = LogicalEdges::new(900., 500., 900., 500.);
+        let clamped = resolve_inset_viewport(viewport, huge, Direction::Ltr);
+        assert_eq!(clamped.origin, point(px(500.), px(600.)));
+        assert_eq!(clamped.size, size(px(0.), px(0.)));
+    }
+
+    #[test]
+    fn scrim_alias_builders_mirror_primary_builders() {
+        let scrim = Scrim::new("alias-scrim")
+            .accessible_label("Close sheet")
+            .on_activate(|_, _| {});
+        assert_eq!(scrim.accessibility_label.as_deref(), Some("Close sheet"));
+        assert!(scrim.on_click.is_some());
+    }
 
     #[test]
     fn logical_anchor_mirrors_horizontal_sides_in_rtl_only() {

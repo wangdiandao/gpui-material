@@ -1,8 +1,8 @@
 #![cfg(feature = "dynamic-color")]
 
 use gpui_material_theme::{
-    Appearance, Argb, ColorRole, ColorScheme, DynamicVariant, MaterialTheme, SpecVersion,
-    ThemePreset, TokenValue, token,
+    Appearance, Argb, ColorRole, ColorScheme, ContrastLevel, DynamicVariant, MaterialTheme,
+    SpecVersion, ThemePreset, TokenValue, token,
 };
 use material_color_utils::{
     hct::hct_color::Hct, palettes::tonal_palette::TonalPalette, utils::color_utils,
@@ -140,6 +140,31 @@ fn dynamic_variants_resolve_supported_specs_and_harmonized_status() {
         ThemePreset::Baseline.colors(Light),
         ColorScheme::baseline(Light)
     );
+    assert_eq!(
+        ThemePreset::Expressive.colors(Light),
+        ColorScheme::from_seed_with(
+            Argb::from_u32(0xff67_50a4),
+            Light,
+            0.0,
+            Expressive,
+            Spec2025,
+        )
+    );
+    assert_eq!(
+        ColorScheme::baseline_with_contrast(Light, ContrastLevel::Standard),
+        ColorScheme::baseline(Light)
+    );
+    let medium = ThemePreset::medium_contrast(Light);
+    assert_eq!(
+        medium,
+        ColorScheme::baseline_with_contrast(Light, ContrastLevel::Medium)
+    );
+    assert_eq!(
+        medium,
+        ThemePreset::TonalSpot.colors_with_contrast(Light, ContrastLevel::Medium.value())
+    );
+    assert_ne!(medium, ThemePreset::HighContrast.colors(Light));
+    assert_ne!(medium, ThemePreset::TonalSpot.colors(Light));
     assert_ne!(
         ThemePreset::Ocean.colors(Light),
         ThemePreset::Forest.colors(Light)

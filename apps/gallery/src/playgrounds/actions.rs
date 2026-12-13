@@ -60,6 +60,7 @@ fn parse_fab_color(value: &str) -> FabColor {
     match value {
         "Secondary" => FabColor::Secondary,
         "Tertiary" => FabColor::Tertiary,
+        "Surface" => FabColor::Surface,
         _ => FabColor::Primary,
     }
 }
@@ -768,7 +769,7 @@ pub static FAB: Playground = Playground {
             Control::Choice {
                 id: "color",
                 label: "Color",
-                options: &["Primary", "Secondary", "Tertiary"],
+                options: &["Primary", "Secondary", "Tertiary", "Surface"],
                 default: 0,
             },
             Control::Choice {
@@ -826,7 +827,7 @@ pub static FAB_MENU: Playground = Playground {
                 Control::Choice {
                     id: "color",
                     label: "Color",
-                    options: &["Primary", "Secondary", "Tertiary"],
+                    options: &["Primary", "Secondary", "Tertiary", "Surface"],
                     default: 0,
                 },
             ],
@@ -897,7 +898,7 @@ pub static EXTENDED_FAB: Playground = Playground {
                 Control::Choice {
                     id: "color",
                     label: "Color",
-                    options: &["Primary", "Secondary", "Tertiary"],
+                    options: &["Primary", "Secondary", "Tertiary", "Surface"],
                     default: 0,
                 },
                 Control::Choice {

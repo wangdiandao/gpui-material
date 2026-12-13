@@ -25,7 +25,9 @@ mod generated {
 #[cfg(feature = "dynamic-color")]
 pub use color::contrast_ratio_of_tones;
 pub use color::{
-    Appearance, AppearanceMode, Argb, ColorPair, ColorScheme, ColorSpec, Elevation, StateLayer,
+    Appearance, AppearanceMode, Argb, ColorPair, ColorScheme, ColorSpec, ContrastLevel,
+    DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY, DISABLED_FILLED_CONTAINER_OPACITY,
+    Elevation, SELECTION_HIGHLIGHT_OPACITY, StateLayer,
 };
 #[cfg(feature = "dynamic-color")]
 pub use dynamic_color::{

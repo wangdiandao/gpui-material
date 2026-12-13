@@ -5,22 +5,24 @@ use gpui::{
     ElementId, Entity, EventEmitter, FocusHandle, Hsla, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollStrategy, SharedString,
     StatefulInteractiveElement, StyleRefinement, Styled, Subscription, UniformListScrollHandle,
-    Window, canvas, div, prelude::FluentBuilder, px, radians, transparent_black,
+    Window, div, prelude::FluentBuilder, px, radians, transparent_black,
 };
 use gpui_base::{
     StyledExt as _, TestSupportExt as _, Tree as BaseTree, TreeEntry, TreeEvent as BaseTreeEvent,
     TreeItem as BaseTreeItem, TreeState as BaseTreeState,
     actions::{Confirm, SelectDown, SelectLeft, SelectRight, SelectUp},
 };
-use gpui_material_components::{
-    DisplayScrollbar, DisplayScrollbarFade, DisplayScrollbarStyle, Icon, IconName, Text,
-};
+use gpui_material_components::{DisplayScrollbarFade, DisplayScrollbarStyle, Icon, IconName, Text};
 use gpui_material_foundation::{
-    FocusRingPlacement, InteractionFeedback, color,
-    control_feedback::{activate_feedback, feedback_target, ripple_state},
-    current_material_strings, current_material_theme,
+    FocusRingPlacement, ThemeScope, apply_corner_shape, color,
+    control_feedback::{activate_feedback, feedback_overlay, feedback_target, ripple_state},
+    current_material_strings, current_material_theme_rc, is_activation_key,
 };
-use gpui_material_theme::{ColorRole, CornerRole, CornerShape, Density, Direction, TypeRole};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, DISABLED_CONTENT_OPACITY, Density, Direction, TypeRole,
+};
+
+use super::interactive_scrollbar;
 
 const DEFAULT_ROW_HEIGHT: f32 = 40.0;
 const MIN_ROW_HEIGHT: f32 = 32.0;
@@ -318,7 +320,7 @@ impl TreeColors {
                 .unwrap_or_else(|| tone(ColorRole::OnSecondaryContainer)),
             disabled_content: self
                 .disabled_content
-                .unwrap_or_else(|| tone(ColorRole::OnSurface).opacity(0.38)),
+                .unwrap_or_else(|| tone(ColorRole::OnSurface).opacity(DISABLED_CONTENT_OPACITY)),
             focus_ring: tone(ColorRole::Secondary),
         }
     }
@@ -849,8 +851,8 @@ pub struct Tree {
     shape: Option<CornerShape>,
     colors: TreeColors,
     show_scrollbar: bool,
-    scrollbar_style: DisplayScrollbarStyle,
-    scrollbar_fade: DisplayScrollbarFade,
+    scrollbar_style: Option<DisplayScrollbarStyle>,
+    scrollbar_fade: Option<DisplayScrollbarFade>,
     accessible_label: Option<SharedString>,
     render_row: Option<CustomRowRenderer>,
     on_select: Option<SelectHandler>,
@@ -870,8 +872,8 @@ impl Tree {
             shape: None,
             colors: TreeColors::default(),
             show_scrollbar: true,
-            scrollbar_style: DisplayScrollbarStyle::default(),
-            scrollbar_fade: DisplayScrollbarFade::default(),
+            scrollbar_style: None,
+            scrollbar_fade: None,
             accessible_label: None,
             render_row: None,
             on_select: None,
@@ -909,21 +911,21 @@ impl Tree {
         self
     }
 
-    /// Shows or hides the Material [`DisplayScrollbar`] overlay (defaults to `true`).
+    /// Shows or hides the Material interactive [`gpui_material_components::Scrollbar`] overlay (defaults to `true`).
     pub fn show_scrollbar(mut self, show: bool) -> Self {
         self.show_scrollbar = show;
         self
     }
 
-    /// Customizes the [`DisplayScrollbar`] dimensions and colors.
+    /// Customizes the scrollbar dimensions and colors.
     pub fn scrollbar_style(mut self, style: DisplayScrollbarStyle) -> Self {
-        self.scrollbar_style = style;
+        self.scrollbar_style = Some(style);
         self
     }
 
-    /// Customizes the [`DisplayScrollbar`] auto-hide fade behavior.
+    /// Customizes the scrollbar auto-hide fade behavior.
     pub fn scrollbar_fade(mut self, fade: DisplayScrollbarFade) -> Self {
-        self.scrollbar_fade = fade;
+        self.scrollbar_fade = Some(fade);
         self
     }
 
@@ -978,17 +980,15 @@ impl Styled for Tree {
 
 impl RenderOnce for Tree {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = current_material_theme(window, cx).clone();
+        let theme = current_material_theme_rc(window, cx);
         let strings = current_material_strings(window, cx).clone();
         let direction = theme.layout.direction;
         let rtl = direction == Direction::Rtl;
         let density = theme.layout.density;
-        let reduced_motion = cx.reduce_motion();
         let colors = self.colors.resolve(&theme.colors);
         let row_height = tree_row_height(density, self.row_height);
         let indent = self.indent;
         let shape = self.shape.unwrap_or_else(|| CornerRole::Medium.shape());
-        let radii = shape.radii(100.0, 100.0, direction);
 
         let (base_entity, container_focus, visible_count, scroll_handle, icons) = {
             let state = self.state.read(cx);
@@ -1003,9 +1003,36 @@ impl RenderOnce for Tree {
         let tree_focused = container_focus.contains_focused(window, cx);
         let focus_visible = tree_focused && window.last_input_was_keyboard();
 
-        let on_select = self.on_select;
-        let on_activate = self.on_activate;
-        let on_toggle = self.on_toggle;
+        let on_select: Option<SelectHandler> = self.on_select.map(|handler| {
+            let bound = ThemeScope::bind_event(
+                move |id: &SharedString, window, cx| handler(id, window, cx),
+                window,
+                cx,
+            );
+            Rc::new(bound) as SelectHandler
+        });
+        let on_activate: Option<ActivateHandler> = self.on_activate.map(|handler| {
+            let bound = ThemeScope::bind_event(
+                move |id: &SharedString, window, cx| handler(id, window, cx),
+                window,
+                cx,
+            );
+            Rc::new(bound) as ActivateHandler
+        });
+        let on_toggle: Option<ToggleHandler> = self.on_toggle.map(|handler| {
+            let bound = ThemeScope::bind_arg(
+                move |(id, expanded): (SharedString, bool), window, cx| {
+                    handler(&id, expanded, window, cx)
+                },
+                window,
+                cx,
+            );
+            Rc::new(
+                move |id: &SharedString, expanded: bool, window: &mut Window, cx: &mut App| {
+                    bound((id.clone(), expanded), window, cx);
+                },
+            ) as ToggleHandler
+        });
 
         let row_state = self.state.clone();
         let row_select = on_select.clone();
@@ -1219,28 +1246,15 @@ impl RenderOnce for Tree {
                         .into_any_element()
                 };
 
-                let pill_shape = CornerRole::Full.shape();
-                let prepaint_feedback = feedback.clone();
-                let paint_feedback = feedback.clone();
-                let feedback_layer = canvas(
-                    move |bounds, window, _| {
-                        prepaint_feedback
-                            .borrow_mut()
-                            .set_rounded_shape(bounds, pill_shape, direction, window);
-                    },
-                    move |_, _, window, cx| {
-                        let state = paint_feedback.borrow();
-                        let Some(shape) = state.shape() else {
-                            return;
-                        };
-                        let now = cx.background_executor().now();
-                        InteractionFeedback::new(interaction, text_color, colors.focus_ring)
-                            .focus_ring_placement(FocusRingPlacement::Inset)
-                            .paint(shape, state.ripple(), now, reduced_motion, window);
-                    },
+                let feedback_layer = feedback_overlay(
+                    feedback.clone(),
+                    CornerRole::Full.shape(),
+                    direction,
+                    interaction,
+                    text_color,
+                    colors.focus_ring,
                 )
-                .absolute()
-                .inset_0();
+                .focus_ring_placement(FocusRingPlacement::Inset);
 
                 let pill = div()
                     .id(row_elem_id)
@@ -1315,129 +1329,131 @@ impl RenderOnce for Tree {
             .accessible_label
             .unwrap_or_else(|| SharedString::from(strings.navigation.as_ref().to_owned()));
 
-        let mut container = div()
-            .id(self.id.clone())
-            .test_support()
-            .role(Role::Region)
-            .accessibility_id(self.id.to_string())
-            .when(!default_label.trim().is_empty(), |el| {
-                el.aria_label(default_label)
-            })
-            .track_focus(&container_focus)
-            .tab_stop(false)
-            .relative()
-            .w_full()
-            .h(natural_height)
-            .py(px(CONTAINER_PADDING_Y))
-            .bg(colors.container)
-            .border_1()
-            .border_color(colors.border)
-            .rounded_tl(px(radii[0]))
-            .rounded_tr(px(radii[1]))
-            .rounded_br(px(radii[2]))
-            .rounded_bl(px(radii[3]))
-            .overflow_hidden()
-            .capture_action(move |_: &SelectUp, window, cx| {
+        let mut container = apply_corner_shape(
+            div()
+                .id(self.id.clone())
+                .test_support()
+                .role(Role::Region)
+                .accessibility_id(self.id.to_string())
+                .when(!default_label.trim().is_empty(), |el| {
+                    el.aria_label(default_label)
+                })
+                .track_focus(&container_focus)
+                .tab_stop(false)
+                .relative()
+                .w_full()
+                .h(natural_height)
+                .py(px(CONTAINER_PADDING_Y))
+                .bg(colors.container)
+                .border_1()
+                .border_color(colors.border)
+                .overflow_hidden(),
+            shape,
+            direction,
+        )
+        .capture_action(move |_: &SelectUp, window, cx| {
+            cx.stop_propagation();
+            let selected = act_up_state.update(cx, |state, cx| state.step_selection(false, cx));
+            if let (Some(id), Some(handler)) = (selected, &act_up_select) {
+                handler(&id, window, cx);
+            }
+        })
+        .capture_action(move |_: &SelectDown, window, cx| {
+            cx.stop_propagation();
+            let selected = act_down_state.update(cx, |state, cx| state.step_selection(true, cx));
+            if let (Some(id), Some(handler)) = (selected, &act_down_select) {
+                handler(&id, window, cx);
+            }
+        })
+        .capture_action(move |_: &SelectLeft, window, cx| {
+            cx.stop_propagation();
+            let (selected, toggled) = act_left_state.update(cx, |state, cx| {
+                if rtl {
+                    state.handle_expand_key(cx)
+                } else {
+                    state.handle_collapse_key(cx)
+                }
+            });
+            if let (Some(id), Some(handler)) = (selected, &act_left_select) {
+                handler(&id, window, cx);
+            }
+            if let (Some((id, expanded)), Some(handler)) = (toggled, &act_left_toggle) {
+                handler(&id, expanded, window, cx);
+            }
+        })
+        .capture_action(move |_: &SelectRight, window, cx| {
+            cx.stop_propagation();
+            let (selected, toggled) = act_right_state.update(cx, |state, cx| {
+                if rtl {
+                    state.handle_collapse_key(cx)
+                } else {
+                    state.handle_expand_key(cx)
+                }
+            });
+            if let (Some(id), Some(handler)) = (selected, &act_right_select) {
+                handler(&id, window, cx);
+            }
+            if let (Some((id, expanded)), Some(handler)) = (toggled, &act_right_toggle) {
+                handler(&id, expanded, window, cx);
+            }
+        })
+        .capture_action(move |_: &Confirm, window, cx| {
+            cx.stop_propagation();
+            let (activated, toggled) =
+                act_confirm_state.update(cx, |state, cx| state.handle_activate_key(cx));
+            if let (Some(id), Some(handler)) = (activated, &act_confirm_activate) {
+                handler(&id, window, cx);
+            }
+            if let (Some((id, expanded)), Some(handler)) = (toggled, &act_confirm_toggle) {
+                handler(&id, expanded, window, cx);
+            }
+        })
+        .capture_key_down(move |event: &KeyDownEvent, window, cx| {
+            if event.keystroke.modifiers.modified() {
+                return;
+            }
+            if is_activation_key(event) && event.keystroke.key == "space" {
                 cx.stop_propagation();
-                let selected = act_up_state.update(cx, |state, cx| state.step_selection(false, cx));
-                if let (Some(id), Some(handler)) = (selected, &act_up_select) {
-                    handler(&id, window, cx);
-                }
-            })
-            .capture_action(move |_: &SelectDown, window, cx| {
-                cx.stop_propagation();
-                let selected =
-                    act_down_state.update(cx, |state, cx| state.step_selection(true, cx));
-                if let (Some(id), Some(handler)) = (selected, &act_down_select) {
-                    handler(&id, window, cx);
-                }
-            })
-            .capture_action(move |_: &SelectLeft, window, cx| {
-                cx.stop_propagation();
-                let (selected, toggled) = act_left_state.update(cx, |state, cx| {
-                    if rtl {
-                        state.handle_expand_key(cx)
-                    } else {
-                        state.handle_collapse_key(cx)
-                    }
-                });
-                if let (Some(id), Some(handler)) = (selected, &act_left_select) {
-                    handler(&id, window, cx);
-                }
-                if let (Some((id, expanded)), Some(handler)) = (toggled, &act_left_toggle) {
-                    handler(&id, expanded, window, cx);
-                }
-            })
-            .capture_action(move |_: &SelectRight, window, cx| {
-                cx.stop_propagation();
-                let (selected, toggled) = act_right_state.update(cx, |state, cx| {
-                    if rtl {
-                        state.handle_collapse_key(cx)
-                    } else {
-                        state.handle_expand_key(cx)
-                    }
-                });
-                if let (Some(id), Some(handler)) = (selected, &act_right_select) {
-                    handler(&id, window, cx);
-                }
-                if let (Some((id, expanded)), Some(handler)) = (toggled, &act_right_toggle) {
-                    handler(&id, expanded, window, cx);
-                }
-            })
-            .capture_action(move |_: &Confirm, window, cx| {
-                cx.stop_propagation();
+                window.prevent_default();
                 let (activated, toggled) =
-                    act_confirm_state.update(cx, |state, cx| state.handle_activate_key(cx));
-                if let (Some(id), Some(handler)) = (activated, &act_confirm_activate) {
+                    key_state.update(cx, |state, cx| state.handle_activate_key(cx));
+                if let (Some(id), Some(handler)) = (activated, &key_activate) {
                     handler(&id, window, cx);
                 }
-                if let (Some((id, expanded)), Some(handler)) = (toggled, &act_confirm_toggle) {
+                if let (Some((id, expanded)), Some(handler)) = (toggled, &key_toggle) {
                     handler(&id, expanded, window, cx);
                 }
-            })
-            .capture_key_down(move |event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers.modified() {
-                    return;
+                return;
+            }
+            match event.keystroke.key.as_str() {
+                "home" => {
+                    cx.stop_propagation();
+                    let selected = key_state.update(cx, |state, cx| state.jump_selection(true, cx));
+                    if let (Some(id), Some(handler)) = (selected, &key_select) {
+                        handler(&id, window, cx);
+                    }
                 }
-                match event.keystroke.key.as_str() {
-                    "home" => {
-                        cx.stop_propagation();
-                        let selected =
-                            key_state.update(cx, |state, cx| state.jump_selection(true, cx));
-                        if let (Some(id), Some(handler)) = (selected, &key_select) {
-                            handler(&id, window, cx);
-                        }
+                "end" => {
+                    cx.stop_propagation();
+                    let selected =
+                        key_state.update(cx, |state, cx| state.jump_selection(false, cx));
+                    if let (Some(id), Some(handler)) = (selected, &key_select) {
+                        handler(&id, window, cx);
                     }
-                    "end" => {
-                        cx.stop_propagation();
-                        let selected =
-                            key_state.update(cx, |state, cx| state.jump_selection(false, cx));
-                        if let (Some(id), Some(handler)) = (selected, &key_select) {
-                            handler(&id, window, cx);
-                        }
-                    }
-                    "space" => {
-                        cx.stop_propagation();
-                        let (activated, toggled) =
-                            key_state.update(cx, |state, cx| state.handle_activate_key(cx));
-                        if let (Some(id), Some(handler)) = (activated, &key_activate) {
-                            handler(&id, window, cx);
-                        }
-                        if let (Some((id, expanded)), Some(handler)) = (toggled, &key_toggle) {
-                            handler(&id, expanded, window, cx);
-                        }
-                    }
-                    _ => {}
                 }
-            })
-            .child(base_tree);
+                _ => {}
+            }
+        })
+        .child(base_tree);
 
         if self.show_scrollbar {
-            container = container.child(
-                DisplayScrollbar::new((self.id, "scrollbar"), Axis::Vertical, &scroll_handle)
-                    .style(self.scrollbar_style)
-                    .fade(self.scrollbar_fade),
-            );
+            container = container.child(interactive_scrollbar(
+                (self.id, "scrollbar"),
+                Axis::Vertical,
+                &scroll_handle,
+                self.scrollbar_style,
+                self.scrollbar_fade,
+            ));
         }
 
         container.refine_style(&self.style)

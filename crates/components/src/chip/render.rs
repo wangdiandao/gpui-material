@@ -1,8 +1,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, Bounds, Div, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Pixels, RenderOnce, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_material_foundation::{InteractionSource, current_material_theme};
 use gpui_material_theme::{Direction, LogicalEdges, TypeRole, TypographyEmphasis};
@@ -13,7 +13,7 @@ use crate::{Icon, IconName};
 use super::{
     Chip, ChipVariant,
     palette::{build_chip_layout, build_chip_style, resolve_palette},
-    split::{measure_height, render_split_chip, split_action_style},
+    split::{measure_bounds, render_split_chip, split_action_style},
 };
 
 #[allow(clippy::too_many_arguments)]
@@ -75,7 +75,7 @@ fn build_primary_content(
     filter_mark: f32,
     split: bool,
     direction: Direction,
-    visual_height: &Rc<Cell<Pixels>>,
+    visual_bounds: &Rc<Cell<Option<Bounds<Pixels>>>>,
 ) -> AnyElement {
     let content = div()
         .relative()
@@ -105,7 +105,7 @@ fn build_primary_content(
         }
     }));
     if split {
-        content = content.child(measure_height(visual_height.clone()));
+        content = content.child(measure_bounds(visual_bounds.clone()));
     }
     content.into_any_element()
 }
@@ -232,7 +232,8 @@ impl RenderOnce for Chip {
         } else {
             (trailing, None)
         };
-        let visual_height = Rc::new(Cell::new(px(density.visual_size(style.height))));
+        let min_visual_height = px(density.visual_size(style.height));
+        let visual_bounds = Rc::new(Cell::new(None));
         let content = build_primary_content(
             leading,
             trailing,
@@ -242,7 +243,7 @@ impl RenderOnce for Chip {
             filter_mark,
             split,
             direction,
-            &visual_height,
+            &visual_bounds,
         );
         let primary = ActionControl {
             id: ElementId::from((self.id.clone(), "activate")),
@@ -286,7 +287,8 @@ impl RenderOnce for Chip {
                 layout,
                 palette,
                 self.elevations,
-                visual_height,
+                min_visual_height,
+                visual_bounds,
                 tracker,
                 window,
                 cx,

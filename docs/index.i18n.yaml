@@ -1,13 +1,13 @@
 # Section fingerprints for the English and Chinese pages.
-/documentation-index:
-  en: "dbae247a9e9cf1c7"
-  zh: "ce99abece6de51b4"
-/documentation-index/getting-started-and-components:
-  en: "8562d0c0a0b4a3c3"
-  zh: "b3efb65129a11a08"
-/documentation-index/theme-and-architecture:
-  en: "14863c78997435e1"
-  zh: "ed3966d9e849bc7d"
-/documentation-index/development-and-releases:
-  en: "814eefb64f80c171"
-  zh: "e8b8db8cc1a12189"
+/documentation:
+  en: "92f15f2fd425cfab"
+  zh: "a09bf7ae011b1e82"
+/documentation/guides:
+  en: "21fddc1706ac1f60"
+  zh: "fb234260344057fa"
+/documentation/theme-and-architecture:
+  en: "4afb70b615d00c35"
+  zh: "df70d96f17a8a7a0"
+/documentation/development:
+  en: "17c4b1c5bfa4a315"
+  zh: "3489f69003b8e9a5"

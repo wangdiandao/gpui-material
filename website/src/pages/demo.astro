@@ -20,8 +20,8 @@ const bindings = root + 'wasm/material-gallery.js';
         if (window.parent !== window) {
           try { hostTheme = window.parent.document.documentElement; } catch {}
         }
-        const dark = hostTheme.classList.contains('mdui-theme-dark')
-          || (!hostTheme.classList.contains('mdui-theme-light')
+        const dark = hostTheme.classList.contains('theme-dark')
+          || (!hostTheme.classList.contains('theme-light')
             && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.classList.toggle('dark', dark);
       } catch {}
@@ -42,8 +42,8 @@ const bindings = root + 'wasm/material-gallery.js';
       if (embedded) {
         try { hostTheme = window.parent.document.documentElement; } catch {}
       }
-      const isDark = () => hostTheme.classList.contains('mdui-theme-dark')
-        || (!hostTheme.classList.contains('mdui-theme-light') && preference.matches);
+      const isDark = () => hostTheme.classList.contains('theme-dark')
+        || (!hostTheme.classList.contains('theme-light') && preference.matches);
 
       document.documentElement.lang = zh ? 'zh-CN' : 'en';
       if (zh) document.title = document.documentElement.dataset.titleZh!;

@@ -1,16 +1,16 @@
 # Section fingerprints for the English and Chinese pages.
 /design-sources:
-  en: "981a85c75ae92309"
-  zh: "f64c7b2670bb94fb"
+  en: "c16b295737840514"
+  zh: "26b6447f83b6339d"
 /design-sources/source-precedence:
-  en: "b4cf0d558c4cb217"
-  zh: "f6826e44309d630f"
+  en: "96cc699dd1de1454"
+  zh: "66651c00acbfcc64"
 /design-sources/material-specification:
-  en: "792ca760a9a10808"
-  zh: "66bb25c3a3c8a7ad"
+  en: "2140677eaa272215"
+  zh: "fc9112485912356b"
 /design-sources/source-code-and-algorithm-references:
-  en: "a10ae246c76a77b1"
-  zh: "8cd965f9cbe8429f"
+  en: "2605d37f52902eb2"
+  zh: "17499e299ed69db3"
 /design-sources/gpui-and-base:
-  en: "2fa25004035117c5"
-  zh: "3993410570a1fc2e"
+  en: "8c27d785227ad32d"
+  zh: "a66931099789f148"

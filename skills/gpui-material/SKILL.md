@@ -23,7 +23,7 @@ Import controls and window setup from `gpui_material`, and use `gpui` and `gpui_
 | [Architecture and dependencies](../../docs/architecture.md) | Deciding crate boundaries, state ownership, Base integration, or public API shape. |
 | [Cookbook](../../docs/cookbook.md) | Looking for end-to-end recipes for forms, theming, layouts, focus, custom controls, and slim builds. |
 | [Development and verification](../../docs/development.md) | Changing the library or Gallery and selecting the applicable checks and performance tools. |
-| [Downstream integration](../../docs/integration.md) | Adding the facade, starting a window, enabling features, or migrating an application. |
+| [Quick start](../../docs/integration.md) | Adding the facade, starting a window, Material Symbols, platforms, and UI testing. |
 
 ### Coding guide map
 
@@ -77,7 +77,7 @@ fn main() {
 
 - **Controlled value** — build `Switch::new("reminders", "Enable reminders", self.reminders_enabled)` in `render` and update the owner from `.on_change(...)`.
 - **Retained editor** — create an `Entity<TextFieldState>` once with `cx.new(|cx| TextFieldState::new(window, cx))` and render `TextField::new("name", "Name", &self.name)`.
-- **Theme** — use `gpui_material::material_theme(cx)` for the application theme, `gpui_material::foundation::window_material_theme(window, cx)` for the effective window theme, and `ThemeScope` for subtree overrides. See [theme overrides](../../docs/integration.md#api-and-migration).
+- **Theme** — use `gpui_material::material_theme(cx)` for the application theme, `gpui_material::foundation::window_material_theme(window, cx)` for the effective window theme, and `ThemeScope` for subtree overrides. See [theme overrides](../../docs/cookbook.md#per-window-and-subtree-overrides).
 - **Overlays** — retain a `DialogState` entity for `Dialog`, `Sheet`, or anchored `Menu`, and mount a `SnackbarHost` entity for queued messages. See the [overlay Gallery stories](../../apps/gallery/src/stories/overlay_examples.rs).
 
 ## Component Catalog

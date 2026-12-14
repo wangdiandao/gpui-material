@@ -5,7 +5,7 @@ import Home from '../Home.astro';
 import NavigationList from '../NavigationList.astro';
 import Preview from '../Preview.astro';
 import { components } from '../../component/catalog.mjs';
-import { api, componentIndex, copy, groups, guides, packageVersion, pagePath, sidebar } from '../site.mjs';
+import { api, componentIndex, copy, docPager, groups, guides, packageVersion, pagePath, sidebar } from '../site.mjs';
 import { repository } from '../markdown.mjs';
 
 export function getStaticPaths() {
@@ -35,25 +35,26 @@ const isCatalog = route === 'component';
 const hasPreview = Boolean(component?.story);
 const catalogAnchors = { basic: ['actions', 'content'], form: ['input'], layout: ['navigation'] };
 const componentSections = component ? [
+  ...(hasPreview ? [{ slug: 'examples', text: t.examples }] : []),
+  { slug: 'usage', text: t.usage },
   { slug: 'import', text: t.imports },
   ...(component.feature ? [{ slug: 'cargo-feature', text: t.feature, depth: 3 }] : []),
-  { slug: 'usage', text: t.usage },
-  ...(hasPreview ? [
-    { slug: 'examples', text: t.examples },
-    { slug: 'browser-preview', text: t.preview, depth: 3 },
-  ] : []),
-  { slug: 'references', text: t.references },
 ] : [];
 const toc = isCatalog
   ? Object.entries(groups).map(([group, label]) => ({ slug: `${group}-components`, text: label[lang], depth: 2 }))
-  : component ? componentSections : headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+  : component
+    ? componentSections
+    : headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
 const title = component?.title ?? headings[0]?.text ?? (isCatalog ? t.overview : '');
 const codeThemes = { light: 'github-light', dark: 'github-dark' };
-const featureCode = component?.feature ? `[dependencies]\ngpui-material = { version = "${packageVersion}", features = ["${component.feature}"] }` : '';
+const featureCode = component?.feature
+  ? `[dependencies]\ngpui-material = { version = "${packageVersion}", features = ["${component.feature}"] }`
+  : '';
 const componentApi = component?.feature
   ? `https://docs.rs/crate/gpui-material/latest/features#${component.feature}`
   : api + (component?.api ?? '');
 const source = component ? `${repository}/blob/main/${component.source}` : '';
+const pager = guide ? docPager(lang, route) : { prev: null, next: null };
 ---
 <Layout {lang} {route} {title} description={component?.description[lang]}>
   {isHome ? (
@@ -63,71 +64,199 @@ const source = component ? `${repository}/blob/main/${component.source}` : '';
       <aside class="sidebar" data-pagefind-ignore>
         <NavigationList label={t.menu} sections={sidebar(lang, route.split('/')[0])} {route} {lang} />
       </aside>
-      <main id="main" class="article" data-pagefind-body>
-        {Content && <Content />}
-        {isCatalog && <>
-          <h1>{title}</h1>
-          <p class="lede">{t.catalogIntro}</p>
-          <p id="optional">{t.catalogFeatures}</p>
-          {Object.entries(groups).map(([group, label]) => (
-            <section class="component-family" aria-labelledby={`${group}-components`}>
-              {catalogAnchors[group]?.map((anchor) => <span id={anchor} aria-hidden="true"></span>)}
-              <h2 id={`${group}-components`}>{label[lang]}</h2>
-              <mdui-list class="catalog-list">
-                {componentIndex.filter((item) => item.group === group).map((item) => (
-                  <mdui-list-item href={pagePath(`component/${item.slug}`, lang)} rounded>
-                    <strong>{item.title}</strong>
-                    <span class="catalog-description"> — {item.description[lang]}</span>
-                    {item.feature && <code class="catalog-feature">{item.feature}</code>}
-                  </mdui-list-item>
+
+      <main id="main" class:list={['article', { 'article-wide': isCatalog }]} data-pagefind-body>
+        {Content && (
+          <>
+            <div class="prose">
+              <Content />
+            </div>
+            {(pager.prev || pager.next) && (
+              <nav class="doc-pager" aria-label={lang === 'zh' ? '页面导航' : 'Pagination'} data-pagefind-ignore>
+                {pager.prev ? (
+                  <a class="pager-card pager-prev" href={pagePath(pager.prev.route, lang)}>
+                    <span class="pager-dir">{t.prevPage}</span>
+                    <span class="pager-title">← {pager.prev.label}</span>
+                  </a>
+                ) : <span></span>}
+                {pager.next && (
+                  <a class="pager-card pager-next" href={pagePath(pager.next.route, lang)}>
+                    <span class="pager-dir">{t.nextPage}</span>
+                    <span class="pager-title">{pager.next.label} →</span>
+                  </a>
+                )}
+              </nav>
+            )}
+          </>
+        )}
+
+        {isCatalog && (
+          <div class="catalog-page">
+            <div class="catalog-header">
+              <div class="catalog-title-row">
+                <h1>{title}</h1>
+                <span class="count-pill">{componentIndex.length}</span>
+              </div>
+              <p class="lede">{t.catalogIntro}</p>
+              <p class="catalog-subnote" id="optional">{t.catalogOptionalNote}</p>
+            </div>
+
+            <div class="catalog-controls" data-pagefind-ignore>
+              <input
+                type="search"
+                id="catalog-filter"
+                class="catalog-input"
+                placeholder={t.catalogFilter}
+                aria-label={t.catalogFilter}
+                autocomplete="off"
+              />
+              <div class="filter-pills" role="group" aria-label={t.components}>
+                <button type="button" class="filter-pill active" data-group-filter="all">{t.catalogAll}</button>
+                {Object.entries(groups).map(([group, label]) => (
+                  <button type="button" class="filter-pill" data-group-filter={group}>{label[lang]}</button>
                 ))}
-              </mdui-list>
-            </section>
-          ))}
-        </>}
-        {component && <>
-          <p class="breadcrumb">
-            <a href={pagePath('component', lang)}>{t.overview}</a> <span aria-hidden="true">/</span>
-            <a href={pagePath('component', lang) + `#${component.group}-components`}>{groups[component.group][lang]}</a>
-          </p>
-          <h1>{title}</h1>
-          <p class="lede">{component.description[lang]}</p>
-          <h2 id="import">{t.imports}</h2>
-          <Code code={component.imports} lang="rust" themes={codeThemes} />
-          {component.feature && <>
-            <h3 id="cargo-feature">{t.feature}</h3>
-            <Code code={featureCode} lang="toml" themes={codeThemes} />
-          </>}
-          <h2 id="usage">{t.usage}</h2>
-          <p>{component.usage[lang]}</p>
-          <Code code={component.code} lang="rust" themes={codeThemes} />
-          {hasPreview && <>
-            <h2 id="examples">{t.examples}</h2>
-            <h3 id="browser-preview">{t.preview}</h3>
-            <mdui-card class="preview-card" variant="filled">
-              <p>{t.previewNote}</p>
-              <Preview {lang} story={component.story} title={title} />
-              {component.relatedStory && <>
-                <h4>{component.relatedStory.title[lang]}</h4>
-                <Preview {lang} story={component.relatedStory.id} title={component.relatedStory.title[lang]} />
-              </>}
-            </mdui-card>
-          </>}
-          <h2 id="references">{t.references}</h2>
-          <div class="article-links">
-            <mdui-button variant="tonal" href={componentApi}>{component.feature ? t.feature : t.api} <span slot="end-icon" aria-hidden="true">↗</span></mdui-button>
-            <mdui-button variant="outlined" href={source}>{t.source} <span slot="end-icon" aria-hidden="true">↗</span></mdui-button>
+              </div>
+            </div>
+
+            <p id="catalog-empty" class="catalog-empty" hidden>{t.catalogEmpty}</p>
+
+            {Object.entries(groups).map(([group, label]) => {
+              const items = componentIndex.filter((item) => item.group === group);
+              return (
+                <section class="component-family" data-family={group} aria-labelledby={`${group}-components`}>
+                  {catalogAnchors[group]?.map((anchor) => <span id={anchor} aria-hidden="true"></span>)}
+                  <div class="family-head">
+                    <h2 id={`${group}-components`}>{label[lang]}</h2>
+                    <span class="family-count">{items.length}</span>
+                  </div>
+                  <div class="catalog-grid">
+                    {items.map((item) => (
+                      <a
+                        class="catalog-card"
+                        href={pagePath(`component/${item.slug}`, lang)}
+                        data-search={`${item.title} ${item.slug} ${item.feature ?? ''} ${item.description[lang]}`.toLowerCase()}
+                      >
+                        <div class="catalog-card-top">
+                          <strong>{item.title}</strong>
+                          {item.feature && <code class="feature-badge">{item.feature}</code>}
+                        </div>
+                        <p>{item.description[lang]}</p>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
-        </>}
+        )}
+
+        {component && (
+          <div class="component-page">
+            <p class="breadcrumb">
+              <a href={pagePath('component', lang)}>{t.overview}</a>
+              <span aria-hidden="true">/</span>
+              <a href={pagePath('component', lang) + `#${component.group}-components`}>{groups[component.group][lang]}</a>
+            </p>
+
+            <div class="component-header">
+              <div class="component-title-row">
+                <h1>{title}</h1>
+                {component.feature && <code class="feature-badge">{component.feature}</code>}
+              </div>
+              <p class="lede">{component.description[lang]}</p>
+              <div class="component-meta-links">
+                <a class="meta-link" href={componentApi}>{component.feature ? t.feature : t.api} <span aria-hidden="true">↗</span></a>
+                <a class="meta-link" href={source}>{t.source} <span aria-hidden="true">↗</span></a>
+              </div>
+            </div>
+
+            {hasPreview && (
+              <section class="component-section">
+                <div class="preview-stage">
+                  <div class="preview-stage-bar">
+                    <h2 id="examples">{t.preview}</h2>
+                    <span class="stage-badge">{t.previewBadge}</span>
+                  </div>
+                  <Preview {lang} story={component.story} title={title} />
+                  {component.relatedStory && (
+                    <div class="related-preview">
+                      <h3>{component.relatedStory.title[lang]}</h3>
+                      <Preview {lang} story={component.relatedStory.id} title={component.relatedStory.title[lang]} />
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
+
+            <section class="component-section">
+              <h2 id="usage">{t.usage}</h2>
+              <p class="usage-copy">{component.usage[lang]}</p>
+              <Code code={component.code} lang="rust" themes={codeThemes} />
+            </section>
+
+            <section class="component-section">
+              <h2 id="import">{t.imports}</h2>
+              <Code code={component.imports} lang="rust" themes={codeThemes} />
+              {component.feature && (
+                <>
+                  <h3 id="cargo-feature">{t.feature}</h3>
+                  <Code code={featureCode} lang="toml" themes={codeThemes} />
+                </>
+              )}
+            </section>
+          </div>
+        )}
       </main>
+
       {toc.length > 0 && (
         <aside class="toc" data-pagefind-ignore>
           <nav aria-label={t.onThisPage}>
-            <p>{t.onThisPage}</p>
-            {toc.map(({ slug, text, depth }) => <a href={`#${slug}`} class:list={{ nested: depth === 3 }}>{text}</a>)}
+            <p class="toc-title">{t.onThisPage}</p>
+            {toc.map(({ slug, text, depth }) => (
+              <a href={`#${slug}`} class:list={{ nested: depth === 3 }}>{text}</a>
+            ))}
           </nav>
         </aside>
       )}
     </div>
   )}
 </Layout>
+
+{isCatalog && (
+  <script>
+    const input = document.querySelector<HTMLInputElement>('#catalog-filter');
+    const pills = document.querySelectorAll<HTMLButtonElement>('[data-group-filter]');
+    const families = document.querySelectorAll<HTMLElement>('[data-family]');
+    const empty = document.querySelector<HTMLElement>('#catalog-empty');
+    let activeGroup = 'all';
+
+    const applyFilter = () => {
+      const q = (input?.value ?? '').trim().toLowerCase();
+      let totalVisible = 0;
+
+      for (const family of families) {
+        const groupMatch = activeGroup === 'all' || family.dataset.family === activeGroup;
+        let familyVisible = 0;
+        for (const card of family.querySelectorAll<HTMLElement>('.catalog-card')) {
+          const textMatch = !q || (card.dataset.search ?? '').includes(q);
+          const show = groupMatch && textMatch;
+          card.hidden = !show;
+          if (show) familyVisible += 1;
+        }
+        family.hidden = familyVisible === 0;
+        totalVisible += familyVisible;
+      }
+
+      if (empty) empty.hidden = totalVisible > 0;
+    };
+
+    input?.addEventListener('input', applyFilter);
+    for (const pill of pills) {
+      pill.addEventListener('click', () => {
+        activeGroup = pill.dataset.groupFilter ?? 'all';
+        for (const item of pills) item.classList.toggle('active', item === pill);
+        applyFilter();
+      });
+    }
+  </script>
+)}

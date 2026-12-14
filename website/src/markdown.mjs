@@ -15,10 +15,25 @@ export function sitePath(base, route = '') {
   return `/${[base, route].map((part) => part.replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')}`.replace(/\/?$/, '/');
 }
 
+function isLanguageSwitcher(node) {
+  if (node?.type !== 'paragraph' || !Array.isArray(node.children)) return false;
+  const text = node.children
+    .map((child) => (child.type === 'text' ? child.value : child.children?.map((c) => c.value ?? '').join('') ?? ''))
+    .join('')
+    .trim();
+  return text === 'English | 中文';
+}
+
 export function remarkRepositoryLinks({ base }) {
   return (tree, file) => {
     if (!file.path) return;
     const source = relative(repositoryRoot, resolve(file.path)).split(sep).join('/');
+
+    // Strip the GitHub-only "English | 中文" switcher line; the site header provides locale switching.
+    if (Array.isArray(tree.children)) {
+      const idx = tree.children.findIndex(isLanguageSwitcher);
+      if (idx !== -1 && idx <= 2) tree.children.splice(idx, 1);
+    }
 
     visit(tree, ['link', 'definition', 'image'], (node) => {
       if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(node.url)) return;

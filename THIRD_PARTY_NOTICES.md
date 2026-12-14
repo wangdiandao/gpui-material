@@ -20,8 +20,6 @@ The Foundation crate uses [polymorpher 0.1.4](https://crates.io/crates/polymorph
 
 The extras crate's `date-time` feature uses [chrono 0.4.45](https://crates.io/crates/chrono/0.4.45) for Gregorian calendar arithmetic and local date and time values. Chrono is available under MIT or Apache-2.0.
 
-The documentation website uses [MDUI 2.1.5](https://www.npmjs.com/package/mdui/v/2.1.5) for Material Design 3 web components. The site redistributes the [license from the MDUI package](website/public/licenses/mdui.txt) and publishes the frontend bundle's dependency licenses.
-
 The browser Gallery bundles the [IBM Plex Sans Regular subset from GPUI Kit v0.9.1](https://github.com/longbridge/gpui-kit/blob/v0.9.1/crates/story-web/fonts/IBMPlexSans-Regular.ttf) unchanged for GPUI's system UI font. It is distributed under [SIL Open Font License 1.1](website/public/licenses/gallery-fonts.txt).
 
 The symbols companion crate distributes the catalog and derived Material Symbols Outlined, Rounded, and Sharp TrueType fonts from the same Google revision. The derived fonts retain the catalog's glyphs, FILL and weight, with fixed grade and optical size. [Source, modifications, and checksums](crates/design-symbols/assets/manifest.toml) · [Apache-2.0 license copy](crates/design-symbols/assets/LICENSE)

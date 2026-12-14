@@ -1,52 +1,43 @@
 # Section fingerprints for the English and Chinese pages.
 /cookbook:
-  en: "95bd21dbd25f894b"
-  zh: "af57861f3d29af14"
-/cookbook/application-setup-and-state-ownership:
-  en: "91d10e7ba182954f"
-  zh: "5489fe25998ccee5"
+  en: "5dd6a6e9b62d37bb"
+  zh: "d1efa4f957f645f8"
+/cookbook/state-ownership:
+  en: "ec12efc69e85bad7"
+  zh: "a9dbd6301de629b0"
 /cookbook/forms-and-validation:
-  en: "a98e06c4f926efef"
-  zh: "94b8d4e5d55b83d5"
-/cookbook/theming-dark-mode-dynamic-color-and-local-overrides:
-  en: "e0ac7ec32a98eb13"
-  zh: "8d6daeb18ec47433"
-/cookbook/theming-dark-mode-dynamic-color-and-local-overrides/switching-light-dark-and-dynamic-themes:
-  en: "4e097c6100676b3e"
-  zh: "a4b364ea1a2cd84b"
-/cookbook/theming-dark-mode-dynamic-color-and-local-overrides/following-system-appearance-and-reduced-motion:
-  en: "22121951db0c881c"
-  zh: "1c9e21ad4b854877"
-/cookbook/theming-dark-mode-dynamic-color-and-local-overrides/semantic-tones:
-  en: "51f48c8e1bb2b813"
-  zh: "a9facf99e33786f0"
-/cookbook/theming-dark-mode-dynamic-color-and-local-overrides/per-window-and-subtree-overrides:
-  en: "464b9b464c03e550"
-  zh: "afc5263a35aad8cc"
-/cookbook/layouts-adaptive-navigation-and-overlays:
-  en: "722b96fc9cc0d4ac"
-  zh: "dab7cbdd842b0adb"
-/cookbook/layouts-adaptive-navigation-and-overlays/scaffold-and-adaptive-navigation:
-  en: "6541a1c74993d7b1"
-  zh: "a51c9539872ee24e"
-/cookbook/layouts-adaptive-navigation-and-overlays/dialogs-sheets-menus-and-snackbars:
-  en: "f670b31d392fa1fb"
-  zh: "a72e9d4127efa231"
-/cookbook/focus-keyboard-navigation-interaction-observation-and-accessibility:
-  en: "84c838841879e497"
-  zh: "ebf3e022de87b768"
-/cookbook/focus-keyboard-navigation-interaction-observation-and-accessibility/focus-handles-and-roving-focus:
-  en: "56ccbe2fe29d4510"
-  zh: "95770b25a95f2e0a"
-/cookbook/focus-keyboard-navigation-interaction-observation-and-accessibility/observing-interaction-state-with-interactionsource:
-  en: "1040159ab20b7fa4"
-  zh: "600e00f4956db769"
-/cookbook/focus-keyboard-navigation-interaction-observation-and-accessibility/rtl-mirroring-reduced-motion-and-localized-default-labels:
-  en: "6ecae8915d9626a6"
-  zh: "7f4827547299b76a"
-/cookbook/building-custom-material-controls:
-  en: "8bdfa73f7db30f4d"
-  zh: "7a0e2338cc37e8c1"
+  en: "11a5de212d22565d"
+  zh: "6c44bc9ac9fc72a4"
+/cookbook/theming-and-local-overrides:
+  en: "b10c0781e7c72638"
+  zh: "edd5224d61aa3574"
+/cookbook/theming-and-local-overrides/dynamic-color-and-presets:
+  en: "d3aed31e6c7044c4"
+  zh: "f38af012a8e87517"
+/cookbook/theming-and-local-overrides/system-appearance-and-reduced-motion:
+  en: "e8eb28d997f33d22"
+  zh: "9af9c2592b3e98e4"
+/cookbook/theming-and-local-overrides/semantic-tones:
+  en: "52d814533cb555a4"
+  zh: "03b8ca6ec4126916"
+/cookbook/theming-and-local-overrides/per-window-and-subtree-overrides:
+  en: "ae7b2f62a2bd7d3a"
+  zh: "27c2491e747cd80e"
+/cookbook/adaptive-layouts-and-overlays:
+  en: "0645cb00cc5fe1fd"
+  zh: "31cc5ced2481343a"
+/cookbook/adaptive-layouts-and-overlays/scaffold-and-adaptive-navigation:
+  en: "d2131100b6db0125"
+  zh: "ad8100e07fc78ddc"
+/cookbook/adaptive-layouts-and-overlays/dialogs-sheets-and-menus:
+  en: "91ec88547b014df0"
+  zh: "3851a4b0fdb3e535"
+/cookbook/focus-interaction-and-localization:
+  en: "0d2bb8b75a72dd7c"
+  zh: "94cb6ec6c493a547"
+/cookbook/custom-material-controls:
+  en: "4ef15dc964ca1041"
+  zh: "c1bd157aef5df6d7"
 /cookbook/feature-flags-and-slim-builds:
-  en: "d8f5b0e3dee33ee9"
-  zh: "70f10f264f352f22"
+  en: "f93ad65f1c7dfc73"
+  zh: "0cc72fd37005d7d3"

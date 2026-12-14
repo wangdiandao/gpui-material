@@ -11,8 +11,8 @@ export const components = [
       zh: "用有文本标签的按钮执行命令。",
     },
     usage: {
-      en: "Use on_activate for pointer, keyboard, and accessibility activation. Filled is the default variant. Set disabled when the command is unavailable, or loading(true) to show an inline circular spinner while suppressing activation and preserving width.",
-      zh: "用 on_activate 统一处理指针、键盘和无障碍激活。默认是 Filled。命令不可用时设置 disabled，忙碌中设置 loading(true) 在保留宽度的同时显示内联环形指示器并屏蔽激活。",
+      en: "Use on_activate for pointer, keyboard, and accessibility events. Use loading(true) for a width-preserving busy state.",
+      zh: "用 on_activate 处理点击与键盘激活；忙碌时用 loading(true) 显示内联加载并保持宽度。",
     },
     imports: "use gpui_material::Button;",
     code: `Button::new("save", "Save")
@@ -253,12 +253,12 @@ use gpui_material::{Icon, IconName};`,
     source: "crates/foundation/src/surface.rs",
     api: "struct.Surface.html",
     description: {
-      en: "Compose a themed background or a clickable, selectable, or checked surface.",
-      zh: "构建主题背景，或可点击、可选及可勾选的表面。",
+      en: "Themed background or interactive clickable, selectable, or toggleable surface.",
+      zh: "主题背景，或可点击、可选、可切换的表面。",
     },
     usage: {
-      en: "Use new for a passive background or clickable, selectable, and toggleable for named controls. Keep selected and checked values in the caller. Set shape, border, content color, elevation, and feedback for each surface.",
-      zh: "用 new 创建静态背景，或用 clickable、selectable、toggleable 创建带名称的控件。由调用方保存选中和勾选状态。可分别设置形状、描边、内容颜色、层级和反馈。",
+      en: "Use new for passive containers, or clickable / selectable / toggleable for interactive controls.",
+      zh: "静态背景用 new；交互控件用 clickable、selectable 或 toggleable。",
     },
     imports: `use gpui::ParentElement as _;
 use gpui_material::{Surface, Text, theme::ColorRole};`,
@@ -296,8 +296,8 @@ use gpui_material::{Card, CardVariant, Text};`,
       zh: "展示带标题、辅助文本和操作的列表行。",
     },
     usage: {
-      en: "Build rows with unique, stable IDs. Use ListItem::on_activate for a row action, or group ListItem, SwitchTile, CheckboxTile, RadioTile, SliderTile, and ChoiceTile inside ListSection::segmented for M3E grouped corners and unified vertical roving focus.",
-      zh: "给每行提供唯一且稳定的 ID。用 ListItem::on_activate 处理行操作，或在 ListSection::segmented 中混排 ListItem、SwitchTile、CheckboxTile、RadioTile、SliderTile 与 ChoiceTile 以获得 M3E 分组圆角和统一纵向漫游焦点。",
+      en: "Give rows stable IDs. Group ListItem and settings tiles in ListSection::segmented for M3E corners and roving focus.",
+      zh: "每行使用稳定 ID；放入 ListSection::segmented 可自动获得分组圆角与纵向漫游焦点。",
     },
     imports: "use gpui_material::{List, ListItem};",
     code: `List::new("projects").items([
@@ -412,8 +412,8 @@ Scaffold::new("project", content).snackbar(self.host.clone())`,
       zh: "编辑单行、多行或带掩码的文本字段。",
     },
     usage: {
-      en: "Create and retain a TextFieldState entity. Subscribe to TextFieldEvent on it to react to edits, use clearable(true) for a built-in trailing clear button, and use validate or TextFieldMaskPattern on the state for filtering and structured formatting. Use TextAreaState with TextField::multiline, and a dedicated masked state with TextField::secure and visibility_toggle or TextFieldObfuscationMode.",
-      zh: "创建并保留 TextFieldState 实体，通过订阅 TextFieldEvent 响应编辑，使用 clearable(true) 自动添加尾部清除按钮，并在状态上使用 validate 或 TextFieldMaskPattern 进行过滤和结构化格式化。多行输入使用 TextAreaState 和 TextField::multiline，密码输入使用独立的掩码状态搭配 TextField::secure 与 visibility_toggle 或 TextFieldObfuscationMode。",
+      en: "Retain a TextFieldState entity (or TextAreaState for multiline). Use clearable(true), validate, or TextField::secure as needed.",
+      zh: "持有 TextFieldState（多行用 TextAreaState），按需开启 clearable(true)、validate 或 TextField::secure。",
     },
     imports: "use gpui_material::{TextField, TextFieldState, TextFieldVariant};",
     code: `// In the owning view's constructor
@@ -917,12 +917,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/avatar.rs",
     api: "struct.Avatar.html",
     description: {
-      en: "Represent a person or entity with initials, an icon, an image, or custom content, or stack members in an AvatarGroup.",
-      zh: "用首字母、图标、图片或自定义内容展示用户或实体头像，或通过 AvatarGroup 展示重叠头像堆叠。",
+      en: "Avatars for initials, icons, or images, plus overlapping stacks.",
+      zh: "支持首字母、图标与图片的头像及叠放头像组。",
     },
     usage: {
-      en: "Choose Avatar::initials, Avatar::icon, Avatar::image, or Avatar::custom. Configure size with AvatarSize and shape with AvatarShape. Use AvatarGroup::new with max_visible, overlap, and ring_width to stack avatars with a +N overflow indicator.",
-      zh: "按需选用 Avatar::initials、Avatar::icon、Avatar::image 或 Avatar::custom。通过 AvatarSize 与 AvatarShape 调整尺寸和形状；使用 AvatarGroup::new 搭配 max_visible、overlap 和 ring_width 构建带 +N 溢出计数的重叠堆叠。",
+      en: "Use Avatar::initials, icon, image, or custom; stack members in AvatarGroup with max_visible.",
+      zh: "按需选用 Avatar::initials / icon / image / custom；用 AvatarGroup 和 max_visible 叠放。",
     },
     imports: "use gpui_material::{Avatar, AvatarGroup, AvatarSize};",
     code: `AvatarGroup::new("team", [
@@ -940,12 +940,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/empty_view.rs",
     api: "struct.EmptyView.html",
     description: {
-      en: "Present a centered Material 3 Expressive empty-state layout with an optional shape backdrop, copy, and actions.",
-      zh: "呈现居中的 Material 3 Expressive 空状态布局，包含可选形状衬底、说明文案与操作按钮。",
+      en: "Centered empty-state layout with icon backdrop, copy, and actions.",
+      zh: "居中空状态布局，含图形衬底、说明与操作。",
     },
     usage: {
-      en: "Pass a stable ID and title to EmptyView::new. Attach icon (rendered inside a decorative MaterialShape Surface backdrop) or visual, add supporting text, and supply primary_action / secondary_action buttons.",
-      zh: "向 EmptyView::new 传入稳定 ID 与标题。可配置带装饰性 MaterialShape 衬底的 icon 或自定义 visual，补充 supporting 文案，并提供 primary_action / secondary_action 操作按钮。",
+      en: "Pass an ID and title, then attach icon or visual, supporting text, and primary_action.",
+      zh: "传入 ID 与标题，按需附加 icon、supporting 文案与 primary_action。",
     },
     imports: "use gpui_material::{Button, EmptyView, Icon, IconName};",
     code: `EmptyView::new("no-projects", "No projects yet")
@@ -960,12 +960,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/drop_target.rs",
     api: "struct.DropTarget.html",
     description: {
-      en: "Accept external OS files or typed in-app drag payloads with Material drop feedback.",
-      zh: "接收外部系统文件或应用内强类型拖拽载荷，并提供 Material 拖放反馈。",
+      en: "Accept OS files or typed in-app drag payloads.",
+      zh: "接收系统文件或应用内类型化拖放载荷。",
     },
     usage: {
-      en: "Use DropTarget::files for gpui::ExternalPaths or DropTarget::new::<T> for typed in-app payloads. Supply can_drop to validate hovered payloads and on_drop to handle accepted drops.",
-      zh: "外部文件拖放使用 DropTarget::files（gpui::ExternalPaths），应用内载荷使用 DropTarget::new::<T>。通过 can_drop 校验悬停载荷，并在 on_drop 中处理接收结果。",
+      en: "Use DropTarget::files for ExternalPaths or DropTarget::new::<T> for in-app payloads with on_drop.",
+      zh: "外部文件用 DropTarget::files，应用内数据用 DropTarget::new::<T> 并绑定 on_drop。",
     },
     imports: "use gpui_material::DropTarget;",
     code: `DropTarget::files("upload-zone")
@@ -981,12 +981,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     api: "struct.SwitchTile.html",
     story: "list",
     description: {
-      en: "Combine a settings list row and a synchronized Switch into a single focus stop.",
-      zh: "将设置列表行与同步开关封装为单一焦点的快捷设置项。",
+      en: "Settings list row paired with a Switch.",
+      zh: "集成开关的设置列表行。",
     },
     usage: {
-      en: "Pass the controlled boolean state to new and update your application state inside on_change. The entire row activates with pointer, keyboard, or accessibility actions without double-toggling.",
-      zh: "将受控布尔状态传给 new，并在 on_change 中更新应用状态。整行支持指针、键盘和无障碍激活且不会重复触发。",
+      en: "Pass the controlled bool and update it in on_change; the entire row activates as one focus stop.",
+      zh: "传入受控布尔值并在 on_change 中更新，整行共享单一焦点与点击区。",
     },
     imports: "use gpui_material::SwitchTile;",
     code: `SwitchTile::new("auto-save", "Auto-save", auto_save)
@@ -1001,12 +1001,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     api: "struct.ChoiceTile.html",
     story: "list",
     description: {
-      en: "Display the active setting value in a list row and choose from an anchored Material menu.",
-      zh: "在设置列表行展示当前选中值，并通过锚定 Material 菜单切换选项。",
+      en: "Settings row with an anchored option menu.",
+      zh: "带锚定选项菜单的设置列表行。",
     },
     usage: {
-      en: "Supply stable ChoiceOption entries and the currently selected option ID. Apply the chosen ID in on_select; focus returns to the row when the menu closes.",
-      zh: "提供带稳定 ID 的 ChoiceOption 列表与当前选中 ID，在 on_select 中应用新值；菜单关闭后焦点自动回到设置行。",
+      en: "Pass ChoiceOption entries and the active ID; apply updates in on_select.",
+      zh: "传入 ChoiceOption 列表与当前选中 ID，在 on_select 中应用新值。",
     },
     imports: "use gpui_material::{ChoiceOption, ChoiceTile};",
     code: `ChoiceTile::new(
@@ -1028,12 +1028,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/navigation/bottom_app_bar.rs",
     api: "struct.BottomAppBar.html",
     description: {
-      en: "Place secondary icon actions and an optional trailing FAB in a bottom bar.",
-      zh: "在底部栏中排列次要图标操作与可选的尾侧悬浮操作按钮。",
+      en: "Bottom action strip with optional trailing FAB.",
+      zh: "含图标操作与可选尾侧 FAB 的底部栏。",
     },
     usage: {
-      en: "Mount BottomAppBar directly or inside Scaffold::bottom_bar. Add leading IconButton actions with action/actions and an optional trailing Fab with fab. Attach AppBarScrollState to hide on scroll.",
-      zh: "可直接放置或传入 Scaffold::bottom_bar。用 action/actions 添加起始侧图标按钮，用 fab 放置尾侧悬浮按钮，并可绑定 AppBarScrollState 实现滚动隐藏。",
+      en: "Mount directly or in Scaffold::bottom_bar with action() and optional fab().",
+      zh: "直接放置或传给 Scaffold::bottom_bar，通过 action() 与 fab() 配置按钮。",
     },
     imports: "use gpui_material::{BottomAppBar, Fab, Icon, IconButton, IconName};",
     code: `BottomAppBar::new("editor-bottom-bar")
@@ -1048,12 +1048,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/navigation/drawer.rs",
     api: "struct.NavigationDrawer.html",
     description: {
-      en: "Present top-level destinations in a permanent standard panel or a modal drawer.",
-      zh: "在常驻标准面板或模态抽屉中呈现顶层导航目的地。",
+      en: "Docked or modal side drawer for top-level navigation.",
+      zh: "用于顶层导航的停靠或模态侧边抽屉。",
     },
     usage: {
-      en: "Build destinations with NavigationItems, sections, headers, and dividers. Use NavigationDrawerMode::Standard for a docked 360 dp drawer or Modal with a retained DialogState for scrim and focus restoration.",
-      zh: "使用 NavigationItems、分组、标题和分隔线组织导航项。Standard 模式呈现 360 dp 停靠抽屉，Modal 模式搭配持久化的 DialogState 提供遮罩与回焦。",
+      en: "Supply NavigationItems; use Standard for a docked panel or Modal with DialogState.",
+      zh: "传入 NavigationItems；Standard 为停靠抽屉，Modal 配合 DialogState 使用。",
     },
     imports: "use gpui_material::{Icon, IconName, NavigationDrawer, NavigationItem, NavigationItems};",
     code: `NavigationDrawer::new(
@@ -1099,12 +1099,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/banner.rs",
     api: "struct.Banner.html",
     description: {
-      en: "Display an in-flow Material 3 banner or callout with semantic tones, actions, and optional dismissal.",
-      zh: "展示支持语义色板、操作按钮与可选关闭按钮的流式 Material 3 横幅提示。",
+      en: "In-flow semantic callout banner with actions and dismiss.",
+      zh: "支持语义色板与操作按钮的页面内横幅。",
     },
     usage: {
-      en: "Keep visibility in application state and pass a stable ID and message to Banner::new. Set tone for semantic palettes, add up to two actions, and attach on_dismiss for a trailing close button.",
-      zh: "由应用持有显示状态，向 Banner::new 传入稳定 ID 与正文。通过 tone 选用语义色板，添加最多两个操作按钮，并可用 on_dismiss 附加尾部关闭按钮。",
+      en: "Pass an ID and message; customize with tone, up to two actions, and on_dismiss.",
+      zh: "传入 ID 与内容，按需配置 tone、最多两个操作按钮和 on_dismiss。",
     },
     imports: "use gpui_material::{Banner, Icon, IconName, SemanticTone};",
     code: `Banner::new("sync-banner", "Workspace sync paused while offline.")
@@ -1120,12 +1120,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/chip/group.rs",
     api: "struct.ChipGroup.html",
     description: {
-      en: "Organize controlled filter or input chips with roving focus and wrapping or horizontal scrolling.",
-      zh: "以漫游焦点与换行或横向滚动布局组织受控筛选或输入标签组。",
+      en: "Controlled chip group with wrapping or horizontal scroll.",
+      zh: "支持换行或横向滚动的受控标签组。",
     },
     usage: {
-      en: "Pass ChipGroupItem entries to ChipGroup::new. Choose Single, SingleRequired, or Multiple via selection + on_change, or use single_select for required single-choice groups.",
-      zh: "向 ChipGroup::new 传入 ChipGroupItem 列表。通过 selection 和 on_change 选择单选、必选单选或多选模式，或用 single_select 快速创建必选单选组。",
+      en: "Pass ChipGroupItem entries with selection + on_change (or single_select).",
+      zh: "传入 ChipGroupItem 列表，配合 selection + on_change 或 single_select 使用。",
     },
     imports: "use gpui_material::{ChipGroup, ChipGroupItem, ChipGroupSelection};",
     code: `ChipGroup::new(
@@ -1147,12 +1147,12 @@ TimePicker::new("reminder", "Reminder time", &self.picker, self.time)
     source: "crates/components/src/skeleton.rs",
     api: "struct.Skeleton.html",
     description: {
-      en: "Render animated Material 3 loading placeholders with zero offscreen frames and reduced-motion support.",
-      zh: "渲染具备离屏零帧调度与低动效静态回退的 Material 3 骨架屏加载占位。",
+      en: "Animated loading placeholders with 0 fps offscreen pause.",
+      zh: "离屏零帧调度的骨架屏加载占位。",
     },
     usage: {
-      en: "Compose Skeleton::rect, text_line, circle, and shape (for MaterialShape polygons) while content loads. Placeholders pause offscreen and fall back to a static tint under reduced motion.",
-      zh: "在数据加载期间组合使用 Skeleton::rect、text_line、circle 与 shape（支持 MaterialShape 多边形）。占位在离屏时自动暂停，在低动效下保持静态填充。",
+      en: "Use Skeleton::rect, text_line, circle, or shape while content loads.",
+      zh: "加载期间组合使用 Skeleton::rect、text_line、circle 或 shape。",
     },
     imports: `use gpui::px;
 use gpui_material::Skeleton;`,
@@ -1165,12 +1165,12 @@ use gpui_material::Skeleton;`,
     source: "crates/components/src/navigation/breadcrumbs.rs",
     api: "struct.Breadcrumbs.html",
     description: {
-      en: "Navigate hierarchical desktop paths with automatic middle-segment overflow into a Material menu.",
-      zh: "提供桌面端层级路径导航，并在空间不足时自动将中间路径折叠至 Material 菜单。",
+      en: "Hierarchical path trail with automatic middle collapse.",
+      zh: "自动折叠中间路径的层级面包屑导航。",
     },
     usage: {
-      en: "Pass ordered BreadcrumbItem entries to Breadcrumbs::new and handle ancestor navigation in on_select. Middle segments collapse automatically when constrained by max_items or available width.",
-      zh: "向 Breadcrumbs::new 传入有序的 BreadcrumbItem 列表，在 on_select 中处理上级跳转。受 max_items 或可用宽度限制时，中间路径会自动折叠进溢出菜单。",
+      en: "Pass BreadcrumbItem entries and handle navigation in on_select.",
+      zh: "传入有序的 BreadcrumbItem，在 on_select 中处理跳转。",
     },
     imports: "use gpui_material::{BreadcrumbItem, Breadcrumbs};",
     code: `Breadcrumbs::new(
@@ -1191,12 +1191,12 @@ use gpui_material::Skeleton;`,
     feature: "window-chrome",
     story: null,
     description: {
-      en: "Render a cross-platform client-drawn window title bar with drag regions and platform caption controls.",
-      zh: "渲染支持拖动区域与平台窗口控制按钮的跨平台自绘标题栏。",
+      en: "Cross-platform custom window title bar and caption controls.",
+      zh: "跨平台自绘窗口标题栏与控制按钮。",
     },
     usage: {
-      en: "Open the window with title_bar_window_options() and place TitleBar at the top of the root view. Provide an explicit title or omit it to mirror the live window title, and attach optional leading, content, or trailing slots.",
-      zh: "使用 title_bar_window_options() 打开窗口，并将 TitleBar 放在根视图顶部。可传入自定义标题或省略以跟随窗口标题，并可附加 leading、content 或 trailing 插槽。",
+      en: "Configure the window with title_bar_window_options() and mount TitleBar at the root top.",
+      zh: "用 title_bar_window_options() 打开窗口，并在根视图顶部挂载 TitleBar。",
     },
     imports: "use gpui_material::window_chrome::TitleBar;",
     code: `TitleBar::new("main-title-bar")
@@ -1209,12 +1209,12 @@ use gpui_material::Skeleton;`,
     source: "crates/extras/src/data_views.rs",
     feature: "data-views",
     description: {
-      en: "Present sortable data tables, virtualized hierarchical trees, and variable-size virtual lists with Material 3 Expressive styling.",
-      zh: "以 Material 3 Expressive 风格展示可排序数据表、虚拟化层级树和可变尺寸虚拟列表。",
+      en: "Sortable data tables, virtualized trees, and virtual lists.",
+      zh: "可排序数据表、虚拟化层级树与虚拟列表。",
     },
     usage: {
-      en: "Enable the data-views feature and import DataTable, Tree, and VirtualList from gpui_material::data_views. Keep sorting and row selection in application state, retain TreeState for hierarchical trees, and pair VirtualList with VirtualListScrollHandle.",
-      zh: "启用 data-views 特性并从 gpui_material::data_views 导入 DataTable、Tree 与 VirtualList。由应用持有排序与行选中状态，为层级树保留 TreeState，并为 VirtualList 搭配 VirtualListScrollHandle。",
+      en: "Import from gpui_material::data_views; keep sort/selection in view state and retain TreeState.",
+      zh: "从 gpui_material::data_views 导入；由应用持有排序与选中态，树组件保留 TreeState。",
     },
     imports:
       "use gpui_material::data_views::{ColumnAlignment, DataTable, DataTableCell, DataTableColumn, DataTableRow, SortDirection};",
@@ -1240,12 +1240,12 @@ use gpui_material::Skeleton;`,
     api: "struct.Collapsible.html",
     feature: "disclosure",
     description: {
-      en: "Reveal or hide supplementary details inside a Material 3 disclosure container.",
-      zh: "在 Material 3 可展开/收起容器中揭示或隐藏补充内容。",
+      en: "Expandable container for supplementary content.",
+      zh: "用于展开或收起补充内容的折叠容器。",
     },
     usage: {
-      en: "Pass the controlled open flag to Collapsible::new and update it from on_open_change. Customize the header with supporting text, leading or trailing slots, bordered and divider toggles, and content padding.",
-      zh: "将受控展开状态传入 Collapsible::new，并在 on_open_change 中更新。可通过 supporting、leading、trailing、bordered、divider 和 content_padding 自定义外观。",
+      en: "Pass the controlled open bool and update it via on_open_change.",
+      zh: "传入受控展开状态并在 on_open_change 中更新。",
     },
     imports: "use gpui_material::{Collapsible, Text};",
     code: `Collapsible::new("release-notes", "Release notes", true)
@@ -1261,12 +1261,12 @@ use gpui_material::Skeleton;`,
     api: "struct.Accordion.html",
     feature: "disclosure",
     description: {
-      en: "Expand and collapse grouped sections in Standard or Segmented Material 3 layouts.",
-      zh: "以 Standard 或 Segmented 样式组织可展开与收起的分组内容。",
+      en: "Grouped collapsible sections in Standard or Segmented style.",
+      zh: "支持 Standard 与 Segmented 样式的折叠手风琴。",
     },
     usage: {
-      en: "Pass ordered AccordionItem entries and the expanded item IDs to Accordion::new. Choose Single, SingleRequired, or Multiple via mode, and Standard or Segmented via variant. Enabled triggers support vertical roving focus.",
-      zh: "向 Accordion::new 传入有序的 AccordionItem 列表和当前展开 ID。通过 mode 选择单选、必选单选或多选，通过 variant 选择 Standard 或 Segmented 样式，并支持纵向漫游焦点。",
+      en: "Pass AccordionItem entries and expanded IDs; choose Single, SingleRequired, or Multiple.",
+      zh: "传入 AccordionItem 与展开 ID，通过 mode 切换单选或多选。",
     },
     imports: "use gpui_material::{Accordion, AccordionItem, AccordionMode, AccordionVariant, Text};",
     code: `Accordion::new(
@@ -1291,12 +1291,12 @@ use gpui_material::Skeleton;`,
     api: "struct.Pagination.html",
     feature: "disclosure",
     description: {
-      en: "Navigate multi-page desktop collections with active page pills and ellipsis truncation.",
-      zh: "使用当前页高亮胶囊和省略号截断浏览多页桌面内容。",
+      en: "Page bar with active pills and ellipsis truncation.",
+      zh: "带当前页胶囊与省略截断的分页条。",
     },
     usage: {
-      en: "Pass the 1-based current page and total page count to Pagination::new, and apply requested changes from on_change. Previous and next buttons disable automatically at boundaries and mirror in RTL.",
-      zh: "向 Pagination::new 传入从 1 开始的当前页与总页数，并在 on_change 中应用切页请求。上一页/下一页按钮在边界自动禁用并在 RTL 中镜像。",
+      en: "Pass 1-based page and total count, and update state in on_change.",
+      zh: "传入从 1 开始的当前页与总页数，在 on_change 中更新。",
     },
     imports: "use gpui_material::Pagination;",
     code: `Pagination::new("results-pages", 5, 12)
@@ -1311,12 +1311,12 @@ use gpui_material::Skeleton;`,
     api: "struct.CommandPalette.html",
     feature: "command-palette",
     description: {
-      en: "Filter and execute grouped desktop commands in a Ctrl/Cmd+K modal palette.",
-      zh: "在桌面端 Ctrl/Cmd+K 风格模态面板中过滤并执行分组命令。",
+      en: "Ctrl/Cmd+K modal command palette with grouped search.",
+      zh: "支持分组筛选的 Ctrl/Cmd+K 模态命令面板。",
     },
     usage: {
-      en: "Retain a CommandPaletteState entity and call open or toggle from a shortcut or button. Supply typed CommandItem or CommandGroup lists, navigate with Up, Down, Home, and End, execute with Enter, and dismiss with Escape.",
-      zh: "保留 CommandPaletteState 实体，并在快捷键或按钮中调用 open 或 toggle。传入 CommandItem 或 CommandGroup 列表，支持上下、Home、End 导航，Enter 执行，Escape 关闭并恢复焦点。",
+      en: "Retain CommandPaletteState, call open/toggle from a shortcut, and pass CommandGroup items.",
+      zh: "持有 CommandPaletteState，由快捷键触发 open/toggle 并传入分组命令。",
     },
     imports: "use gpui_material::{CommandGroup, CommandItem, CommandPalette, CommandPaletteState, IconName};",
     code: `let palette = cx.new(|cx| CommandPaletteState::new(window, cx));
@@ -1342,12 +1342,12 @@ CommandPalette::grouped(
     api: "struct.NumberInput.html",
     feature: "specialized-inputs",
     description: {
-      en: "Edit bounded numeric values with decrement and increment steppers and keyboard Up/Down stepping.",
-      zh: "通过加减步进按钮与键盘上下键编辑带范围限制的数值。",
+      en: "Bounded numeric input with stepper buttons.",
+      zh: "带范围限制与步进按钮的数值输入框。",
     },
     usage: {
-      en: "Retain a NumberInputState entity configured with bounds, step, and optional decimal precision. Choose Filled or Outlined variants and Split, Trailing, or None stepper layouts.",
-      zh: "持久化持有配置了上下限、步长和可选小数精度的 NumberInputState 实体。按需选择 Filled 或 Outlined 外观以及 Split、Trailing 或 None 步进按钮布局。",
+      en: "Retain NumberInputState with bounds and step; choose Filled or Outlined and stepper layout.",
+      zh: "持有配置了范围与步长的 NumberInputState，按需选择样式与步进布局。",
     },
     imports: "use gpui_material::{NumberInput, NumberInputState, NumberInputStepper};",
     code: `let state = cx.new(|cx| {
@@ -1367,12 +1367,12 @@ NumberInput::outlined("quantity", "Quantity", &state)
     api: "struct.OtpInput.html",
     feature: "specialized-inputs",
     description: {
-      en: "Capture fixed-length verification codes with segmented slots, masking, paste, and slot cursor navigation.",
-      zh: "以分段槽位采集定长验证码，支持掩码、剪贴板粘贴与槽位光标导航。",
+      en: "Segmented verification code input with paste and masking.",
+      zh: "支持粘贴与掩码的分段验证码输入框。",
     },
     usage: {
-      en: "Retain an OtpInputState entity with the desired slot count. Supports Outlined or Filled slots, optional separator dashes, masked bullets, Ctrl/Cmd+V paste, and LTR-safe numeric slot order in RTL windows.",
-      zh: "持久化持有指定长度的 OtpInputState 实体。支持 Outlined/Filled 槽位、可选分隔短横线、圆点掩码、Ctrl/Cmd+V 粘贴，以及在 RTL 窗口中保持自左向右的数字槽位顺序。",
+      en: "Retain OtpInputState with the slot count; supports separators, masking, and paste.",
+      zh: "持有指定长度的 OtpInputState，支持分隔符、掩码与剪贴板粘贴。",
     },
     imports: "use gpui_material::{OtpInput, OtpInputState};",
     code: `let state = cx.new(|cx| OtpInputState::new(6, window, cx));
@@ -1387,12 +1387,12 @@ OtpInput::new("verify-code", "Verification code", &state)
     api: "struct.ColorPicker.html",
     feature: "specialized-inputs",
     description: {
-      en: "Choose colors with Material 3 swatch presets, HSLA sliders, and live hex synchronized with Argb.",
-      zh: "通过 Material 3 预设色板、HSLA 滑块与实时十六进制输入选色，并与 Argb 无缝衔接。",
+      en: "Swatches, HSV area, HSLA sliders, and hex color picker.",
+      zh: "色板、HSV 色区、HSLA 滑块与十六进制取色器。",
     },
     usage: {
-      en: "Retain a ColorPickerState entity and render either an inline panel or a popover trigger. Read state.argb(cx) to feed picked colors straight into MaterialTheme::from_seed when dynamic-color is enabled.",
-      zh: "持久化持有 ColorPickerState 实体，可渲染为常驻内联面板或可关闭弹出触发器。通过 state.argb(cx) 可将选中色直接传给 dynamic-color 的 MaterialTheme::from_seed。",
+      en: "Retain ColorPickerState as inline or popover; pass state.argb(cx) into MaterialTheme::from_seed.",
+      zh: "持有 ColorPickerState（内联或弹出）；可将 state.argb(cx) 直接传给 MaterialTheme::from_seed。",
     },
     imports: `use gpui_material::{ColorPicker, ColorPickerState};
 use gpui_material::theme::Argb;`,
@@ -1410,12 +1410,12 @@ ColorPicker::inline("seed-color", "Seed color", &state)`,
     api: "struct.SelectableText.html",
     feature: "rich-text",
     description: {
-      en: "Render Material 3 typography that supports pointer drag selection and keyboard copy.",
-      zh: "渲染支持指针拖拽选区与键盘复制的 Material 3 排版文本。",
+      en: "Themed text with drag selection and copy.",
+      zh: "支持拖拽选区与复制的主题文本。",
     },
     usage: {
-      en: "Use any Material type-role shorthand with color roles, wrapping, and PrimaryContainer selection highlights. Attach a shared SelectableTextGroup with document_order for multi-paragraph selection.",
-      zh: "可使用全部 Material 排版快捷构造器、语义色板、自动换行与 PrimaryContainer 选区高亮；搭配共享的 SelectableTextGroup 与 document_order 实现跨段落选区。",
+      en: "Use any TypeRole shorthand; attach SelectableTextGroup for multi-paragraph selection.",
+      zh: "使用任意排版快捷构造器，跨段落选区可绑定共享 SelectableTextGroup。",
     },
     imports: "use gpui_material::SelectableText;",
     code: `SelectableText::body_large(
@@ -1431,12 +1431,12 @@ ColorPicker::inline("seed-color", "Seed color", &state)`,
     api: "struct.RichText.html",
     feature: "rich-text",
     description: {
-      en: "Render Markdown and HTML with Material 3 typography, code surfaces, links, blockquotes, and ThemeScope support.",
-      zh: "以 Material 3 排版体系、代码块表面、链接、引用与 ThemeScope 投影渲染 Markdown 和 HTML。",
+      en: "Themed Markdown and HTML viewer with ThemeScope support.",
+      zh: "支持主题投影的 Markdown 与 HTML 富文本视图。",
     },
     usage: {
-      en: "Use RichText::markdown or RichText::html for stateless documents, or retain a RichTextState entity for incremental streaming with push_str, selection inspection, and max_lines clamping.",
-      zh: "静态内容可直接使用 RichText::markdown 或 RichText::html；流式追加、选区读取或行数截断状态检测可持久化持有 RichTextState 实体。",
+      en: "Use RichText::markdown or html for static docs, or retain RichTextState for streaming.",
+      zh: "静态内容用 RichText::markdown 或 html；流式追加请持有 RichTextState。",
     },
     imports: "use gpui_material::RichText;",
     code: `RichText::markdown(

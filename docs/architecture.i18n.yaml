@@ -1,16 +1,16 @@
 # Section fingerprints for the English and Chinese pages.
 /architecture-and-dependencies:
-  en: "162ebc56f12ae285"
-  zh: "1dda3aa16b339ad4"
+  en: "998e413b6d9969f4"
+  zh: "cf35ec98ae679086"
 /architecture-and-dependencies/crate-dependency-direction:
-  en: "19fd54a5ed434c00"
-  zh: "44a65fd95c9654cc"
+  en: "d6dfee2380f68e6f"
+  zh: "b60e82026afec6af"
 /architecture-and-dependencies/state-and-theme:
-  en: "e0d55f04b4db1372"
-  zh: "9e20509d6139dcb0"
+  en: "e9931aaac407cb5b"
+  zh: "a4823d0b396e5d25"
 /architecture-and-dependencies/dependency-policy:
-  en: "f04654cafc97d038"
-  zh: "df45b987cd90a893"
+  en: "d0ac4411fb1b02ab"
+  zh: "bdeae869cdb2b87a"
 /architecture-and-dependencies/desktop-adapter-boundaries:
-  en: "544c0c46d162248a"
-  zh: "33ca326b14ac6c3c"
+  en: "e7e51e608a97d236"
+  zh: "06156b8d35d9cf82"

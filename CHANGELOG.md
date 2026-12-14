@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-14
+
+Changes since [v0.6.0](https://github.com/wangdiandao/gpui-material/releases/tag/v0.6.0).
+
 ### Breaking API and migration
 
 - **Breaking (GPUI & Base pins)**: Upgrade `gpui-base` from `0.13.0` to `1.0.0` (GPUI Kit v1.0.0) and migrate the GPUI runtime from the `gpui-pre` `0.3.16` snapshots to the official standalone `gpui = "=0.3.0"`, `gpui_platform = "=0.3.0"`, and `gpui_platform_web = "=0.3.0"` crates.
@@ -19,6 +23,12 @@ See [versioning and releases](docs/release.md) for the release process.
 
 - Switch Gallery's main story pane, left component catalog sidebar, `List` story files viewport, and `gpui-material-gallery-web` embedded story container to interactive `Scrollbar` overlays so scrollbars can be dragged and clicked to jump.
 - Size Gallery's top and compact-drawer section `Tabs` with `TabsWidth::FitContent` instead of hardcoded equal-share widths so the `Components` label no longer truncates with an ellipsis.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.6.0...v0.7.0`](https://github.com/wangdiandao/gpui-material/compare/v0.6.0...v0.7.0)
 
 ## 0.6.0 - 2026-12-13
 

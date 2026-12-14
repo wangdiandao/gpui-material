@@ -11,19 +11,20 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.16" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = "0.6.0"
 
 # Recommended for smooth dev-build rendering (see practices.md for the full list).
 [profile.dev.package]
+gpui = { opt-level = 3 }
 gpui-base = { opt-level = 3 }
-gpui-pre = { opt-level = 3 }
-gpui-pre-d3d11 = { opt-level = 3 }
-gpui-pre-platform = { opt-level = 3 }
-gpui-pre-windows = { opt-level = 3 }
-gpui-pre-macos = { opt-level = 3 }
-gpui-pre-linux = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui_platform_apple = { opt-level = 3 }
+gpui_platform_linux = { opt-level = 3 }
+gpui_platform_macos = { opt-level = 3 }
+gpui_platform_windows = { opt-level = 3 }
+gpui_renderer_d3d11 = { opt-level = 3 }
 ```
 
 ## `src/main.rs`

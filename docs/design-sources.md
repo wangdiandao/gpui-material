@@ -58,15 +58,16 @@ Geometry and color algorithms are cross-checked against the pinned upstream suit
 
 ## GPUI and Base
 
-[GPUI Kit v0.13.0][kit-release] and the crates.io `gpui-base` metadata both point to [`24bbe05a8345e463355792e6d070f2269aec2e7a`][kit]. The [pinned workspace manifest][kit-manifest] and release package metadata establish the versions below.
+[GPUI Kit v1.0.0][kit-release] and the crates.io `gpui-base` metadata both point to [`9c586e3a6ee147841a75aed97a33dcc8f47a870f`][kit]. The [pinned workspace manifest][kit-manifest] and release package metadata establish the versions below.
 
 | Cargo package | Exact version | crates.io SHA-256 |
 | --- | --- | --- |
-| `gpui-base` | `=0.13.0` | `32a77e3d0a9fd6527d9616a1ede22460a8e7f94b5ce3b4873aa2c7aa2c823856` |
-| `gpui-pre` (Rust import `gpui`) | `=0.3.16` | `1187be100b89c72fde97a3cff45523ea097e8bce74e798d9395f96fdda0ff01c` |
-| `gpui-pre-platform` (Rust import `gpui_platform`) | `=0.3.16` | `8e0c044806b0e1237ef734a5d173290c9460373799c1c4fc2d8f2490eb3138c3` |
+| `gpui-base` | `=1.0.0` | `4c7a05a747520b5773fdb405b8b22aec17148831864905274dae850125d58783` |
+| `gpui` | `=0.3.0` | `92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c` |
+| `gpui_platform` | `=0.3.0` | `7efcdfacb024cdf0e542353fb81900d74208ccf616cae844d9e7442a106d42d1` |
+| `gpui_platform_web` (WASM host `gpui_web`) | `=0.3.0` | `2d7d976cfb355527f06b3b5733649b0f0403dbf4187b8fb4c28bd2ce835cf5fa` |
 
-Both `gpui-pre` packages set `package.metadata.gpui-pre.zed-rev` to [`344bcda06a42124147911e689684d48a8853ef6b`][zed]. Use exact versions from the same upstream source so Cargo resolves a single GPUI core and platform package identity. In this Base version, `Theme` implements app `Global`. [GPUI Kit release PR][gpui-publish] · [Theme access in theme.rs][base-theme]
+The official standalone GPUI `0.3.0` packages are published from [`zed-industries/gpui` `v0.3.0`][gpui-repo] ([`531fd5df2f7fb9c6f8406f885c5254dfa5755ba9`][gpui-rev]). Use exact versions from the same upstream source so Cargo resolves a single GPUI core and platform package identity. In this Base version, `Theme` implements app `Global`. [GPUI Kit release PR][gpui-publish] · [Theme access in theme.rs][base-theme]
 
 [compose]: https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3/1.5.0-rc01/material3-1.5.0-rc01-sources.jar
 [android]: https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0-rc01/material3-android-1.5.0-rc01-sources.jar
@@ -82,9 +83,10 @@ Both `gpui-pre` packages set `package.metadata.gpui-pre.zed-rev` to [`344bcda06a
 [compose-tree]: https://github.com/androidx/androidx/tree/1f549b6f5ba84cb3553be9c79110c4c5f6413039/compose/material3
 [adaptive-release]: https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive#1.3.0
 [shapes-release]: https://developer.android.com/jetpack/androidx/releases/graphics#graphics-shapes-1.1.0
-[kit-release]: https://github.com/longbridge/gpui-kit/releases/tag/v0.13.0
-[kit]: https://github.com/longbridge/gpui-kit/tree/24bbe05a8345e463355792e6d070f2269aec2e7a
-[kit-manifest]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/Cargo.toml
-[zed]: https://github.com/zed-industries/zed/commit/344bcda06a42124147911e689684d48a8853ef6b
-[gpui-publish]: https://github.com/longbridge/gpui-kit/pull/4409
-[base-theme]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/crates/base/src/theme.rs
+[kit-release]: https://github.com/longbridge/gpui-kit/releases/tag/v1.0.0
+[kit]: https://github.com/longbridge/gpui-kit/tree/9c586e3a6ee147841a75aed97a33dcc8f47a870f
+[kit-manifest]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/Cargo.toml
+[gpui-repo]: https://github.com/zed-industries/gpui/tree/v0.3.0
+[gpui-rev]: https://github.com/zed-industries/gpui/commit/531fd5df2f7fb9c6f8406f885c5254dfa5755ba9
+[gpui-publish]: https://github.com/longbridge/gpui-kit/pull/4775
+[base-theme]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/crates/base/src/theme.rs

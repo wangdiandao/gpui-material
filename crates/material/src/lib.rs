@@ -60,13 +60,12 @@ pub use gpui_material_components::{
     SplitAxis, SplitPane, SplitPaneState, SwipeToDismiss, SwipeToDismissState, SwipeToDismissValue,
 };
 #[cfg(feature = "selection")]
-#[allow(deprecated)]
 pub use gpui_material_components::{
     Checkbox, CheckboxColors, CheckboxState, CheckboxStateColors, Chip, ChipColors, ChipGroup,
     ChipGroupItem, ChipGroupSelection, ChipGroupWidth, ChipStateColors, ChipVariant, Radio,
     RadioColors, RadioGroup, RangeThumb, Slider, SliderColors, SliderEvent, SliderKind,
-    SliderMarker, SliderScale, SliderState, SliderThumbStyle, SliderTrackStyle, SliderValue,
-    Switch, SwitchColors, SwitchStateColors,
+    SliderMarker, SliderState, SliderThumbStyle, SliderTrackStyle, SliderValue, Switch,
+    SwitchColors, SwitchStateColors,
 };
 #[cfg(feature = "settings-tiles")]
 pub use gpui_material_components::{

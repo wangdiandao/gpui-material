@@ -10,12 +10,12 @@
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.16" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = "0.6.0"
 ```
 
-应用直接使用 Base 时也应固定 `gpui-base = "=0.13.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
+应用直接使用 Base 时也应固定 `gpui-base = "=1.0.0"`。从源码集成时，使用 `{ path = "../gpui-material/crates/material" }` 并固定检出提交。升级后运行 `cargo tree -d` 检查是否存在重复包版本。
 
 ```rust
 use gpui::{AppContext, Context, IntoElement, QuitMode, Render, Window, WindowOptions};
@@ -89,6 +89,8 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 应用通过[公开门面](../crates/material/src/lib.rs)集成，包括已记录的 `foundation` 和 `theme` 路径。`gpui-material` 默认启用 `full`，编译全部核心组件分组（`display`、`actions`、`selection`、`inputs`、`surfaces`、`settings-tiles`、`feedback`、`navigation`）。如需极致裁剪，可设置 `default-features = false` 并按需列出特性（例如 `features = ["display"]` 仅启用基础展示原语、`features = ["actions", "inputs"]` 仅编译所选分组，或 `features = ["window-chrome"]` / `features = ["carousel"]` 完全不编译 `gpui-material-components` 及其内嵌 SVG）。按 [README 中的特性名](../README.zh.md)启用可选组件系列，每个可选组件系列仅激活其依赖的核心分组。`date-time` 的 API 及重导出的 `jiff::civil::{Date, Time, Weekday}` 位于 `gpui_material::date_time` 下。`dynamic-color` 和 `serde` 转发到纯主题 crate。公开签名中的 GPUI 和 Base 类型遵循固定的上游版本；刻意保留的 Base 与第三方互操作边界清单见[依赖规则](architecture.zh.md#dependency-policy)。Gallery 模块和工作区 crate 的内部组织可能调整。
 
+升级至包含 GPUI Kit 1.0.0 的下一版本时，请将直接使用的 GPUI 依赖从 `gpui-pre` / `gpui-pre-platform` `=0.3.16` 切换为官方独立包 `gpui = "=0.3.0"` 与 `gpui_platform = "=0.3.0"`，并将直接使用的 Base 同步至 `gpui-base = "=1.0.0"`。`gpui-material` 与 `gpui-material-components` 已移除已弃用的 `SliderScale` 重导出；请改用 `gpui_base::ValueMapping` 配合 `SliderState::mapping`。
+
 升级至 0.6.0 时，现有的 GPUI（`0.3.16`）/ Base（`0.13.0`）版本要求与 Rust `1.100.0` MSRV 保持兼容。`gpui-material` 门面现改用显式特性门控重导出以替代通配符 `pub use gpui_material_components::*`（不再于门面根路径暴露内部 `button_composition` 与 `init_components`——请改为在启动时调用一次 `gpui_material::init(theme, cx)`）。同时需留意三项默认行为调整：`ThemePreset::Expressive` 默认采用 `SpecVersion::Spec2025`、确定态波浪形 `LinearProgress`/`CircularProgress` 默认启用 M3E 连续波浪流动（可通过 `.animate_determinate_wave(false)` 关闭），且 `Tabs` 与 `Pagination` 默认开启弹簧滑动激活指示器。完整新增组件（`Popover`、`MenuBar`、`SplitPane`、`Combobox`）、升级版 `DataTable` 与 `ColorPicker`、系统高对比度同步及无障碍改进见[变更日志](../CHANGELOG.md)。
 
 升级至 0.5.2 时，请将直接使用的 GPUI 同步至 `0.3.16`、Base 同步至 `0.13.0`。跟随 `gpui-pre 0.3.16`，`MaterialRoot::open_window` 与 `Dialog::open_window` 现已改为异步打开窗口（返回 `gpui::Task<gpui::Result<...>>` 且构建闭包须满足 `'static`）：请 `.await` 返回任务或调用 `.detach_and_log_err(cx)`（丢弃未完成任务会取消窗口创建）。在无头 UI 测试（`test-support`）中，可使用 `TestAppContextExt::open_material_window` 同步打开窗口并直接获取 `(WindowHandle<Root>, Entity<V>)`。
@@ -129,7 +131,7 @@ Search 和 dropdown 的虚拟化无需调用方迁移。结果和选项的 ID �
 
 ```toml
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.16", features = ["test-support"] }
+gpui = { version = "=0.3.0", features = ["test-support"] }
 gpui-material = { version = "0.6.0", features = ["test-support"] }
 ```
 

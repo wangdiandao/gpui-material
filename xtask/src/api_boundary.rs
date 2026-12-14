@@ -33,7 +33,7 @@ const ALLOWLIST: [(&str, &str); 7] = [
     ),
     (
         "crates/components/src/slider.rs",
-        "pub use gpui_base::slider::{SliderEvent, SliderScale, SliderState, SliderValue};",
+        "pub use gpui_base::slider::{SliderEvent, SliderState, SliderValue};",
     ),
     (
         "crates/extras/src/date_time.rs",

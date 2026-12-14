@@ -1,6 +1,6 @@
 # Development practices
 
-Practical patterns for wiring controls, writing custom elements, optimizing rendering and frame pacing, and testing `gpui-material` applications on GPUI 0.3.16 and GPUI Base 0.13.0.
+Practical patterns for wiring controls, writing custom elements, optimizing rendering and frame pacing, and testing `gpui-material` applications on official GPUI 0.3.0 and GPUI Base 1.0.0.
 
 ## Handling controls and state
 
@@ -34,9 +34,9 @@ Practical patterns for wiring controls, writing custom elements, optimizing rend
 - Wrap callbacks launched from a `ThemeScope` (such as opening a dialog or running an async action) with `ThemeScope::bind_action` so the scoped theme stays intact.
 - Prefer `Icon::new(IconName::...)` for Material Symbols—they are embedded unchanged, inherit slot font size and foreground color, and need no runtime font loading. For multi-color custom SVGs (like a brand logo), wrap `Image::from_bytes(ImageFormat::Svg, bytes)` in a `static LazyLock<Arc<Image>>` and render with `gpui::img(...)` instead of re-allocating bytes in `render`.
 
-## Custom elements and GPUI 0.3.16 patterns
+## Custom elements and GPUI 0.3.0 patterns
 
-- **Asynchronous `open_window`**: GPUI 0.3.16 makes `App::open_window` (and `MaterialRoot::open_window` / `Dialog::open_window`) asynchronous, returning `Task<Result<...>>` with a `'static` builder. `.await` the task or call `.detach_and_log_err(cx)` (dropping a pending task cancels the window). In headless UI tests, use `TestAppContextExt::open_material_window`.
+- **Asynchronous `open_window`**: GPUI 0.3.0 makes `App::open_window` (and `MaterialRoot::open_window` / `Dialog::open_window`) asynchronous, returning `Task<Result<...>>` with a `'static` builder. `.await` the task or call `.detach_and_log_err(cx)` (dropping a pending task cancels the window). In headless UI tests, use `TestAppContextExt::open_material_window`.
 - **Blanket `IntoElement`**: GPUI 0.3.14+ provides a blanket `impl<E: Element> IntoElement for E`. Do not write a manual `impl IntoElement` for custom `Element` types.
 - **Opaque curve `Path` and `Shape`**: `gpui::Path` is now an opaque curve-based primitive (`PathBuilder::fill()` / `PathBuilder::stroke(width)`), and `StrokeOptions` is configured via struct literal (`StrokeOptions { line_width: 2., ..StrokeOptions::default() }`). Use `gpui_material::foundation::Shape` when you need both smooth curve painting (`paint`, `paint_stroke`) and geometric queries or clipping (`contains`, `hit_test`, `intersects_bounds`, `clip_rect`, `clip_disc`, `clip_convex_polygon`, `clip_shape`, `exterior_mask`).
 - **`WindowBounds::centered`**: takes an explicit `Option<DisplayId>` as its first argument (`WindowBounds::centered(None, size, cx)`).
@@ -54,15 +54,16 @@ Unoptimized Rust builds make single-threaded UI draw and DirectX/Metal/WGPU scen
 debug = 0
 
 [profile.dev.package]
+gpui = { opt-level = 3 }
 gpui-base = { opt-level = 3 }
-gpui-pre = { opt-level = 3 }
-gpui-pre-d3d11 = { opt-level = 3 }
-gpui-pre-linux = { opt-level = 3 }
-gpui-pre-macos = { opt-level = 3 }
-gpui-pre-platform = { opt-level = 3 }
-gpui-pre-sum-tree = { opt-level = 3 }
-gpui-pre-wgpu = { opt-level = 3 }
-gpui-pre-windows = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui_platform_apple = { opt-level = 3 }
+gpui_platform_linux = { opt-level = 3 }
+gpui_platform_macos = { opt-level = 3 }
+gpui_platform_windows = { opt-level = 3 }
+gpui_renderer_d3d11 = { opt-level = 3 }
+gpui_renderer_wgpu = { opt-level = 3 }
+gpui_sum_tree = { opt-level = 3 }
 lyon_geom = { opt-level = 3 }
 lyon_path = { opt-level = 3 }
 resvg = { opt-level = 3 }
@@ -87,7 +88,7 @@ ttf-parser = { opt-level = 3 }
 - **Skip no-op notifications**: compare new state against current state before calling `cx.notify()`.
 - **Avoid per-frame allocations in `render`**: cache static images (`LazyLock<Arc<Image>>`), reuse `ShapePolygon` / `ShapeMorph` across frames, and avoid formatting unchanged strings or rebuilding large option lists on every draw.
 
-### 4. Windows 11 high-refresh-rate notes (`gpui-pre-windows`)
+### 4. Windows 11 high-refresh-rate notes (`gpui_platform_windows`)
 
 - On Windows, GPUI renders via D3D11 + DirectComposition (`DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL`, `Present(0, 0)`) and paces frames from a `VSyncProvider` thread calling `DwmFlush()` → `RedrawWindow(RDW_INVALIDATE)` → `WM_PAINT`.
 - If a Release build shows low CPU draw (< 2 ms) yet stays below 120 FPS on a high-refresh monitor:

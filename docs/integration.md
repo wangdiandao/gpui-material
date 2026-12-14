@@ -10,12 +10,12 @@ Add the facade from crates.io. Match GPUI package identities exactly so the faca
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.16" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = "0.6.0"
 ```
 
-An application that uses Base directly should also pin `gpui-base = "=0.13.0"`. For a source integration, use `{ path = "../gpui-material/crates/material" }` and pin the checkout commit. After an upgrade, run `cargo tree -d` to check for duplicate package versions.
+An application that uses Base directly should also pin `gpui-base = "=1.0.0"`. For a source integration, use `{ path = "../gpui-material/crates/material" }` and pin the checkout commit. After an upgrade, run `cargo tree -d` to check for duplicate package versions.
 
 ```rust
 use gpui::{AppContext, Context, IntoElement, QuitMode, Render, Window, WindowOptions};
@@ -87,6 +87,8 @@ To follow operating-system appearance and reduced-motion preferences without man
 
 The supported application entry point is the [public facade](../crates/material/src/lib.rs), including its documented `foundation` and `theme` paths. By default `gpui-material` enables `full`, which compiles all core component groups (`display`, `actions`, `selection`, `inputs`, `surfaces`, `settings-tiles`, `feedback`, and `navigation`). To compile a minimal slice, set `default-features = false` and list only the required features (for example, `features = ["display"]` for lightweight display primitives, `features = ["actions", "inputs"]` for selected core groups, or `features = ["window-chrome"]` / `features = ["carousel"]` without compiling `gpui-material-components` or its embedded SVGs at all). Enable optional families at the facade with the [feature names in the README](../README.md); each optional family activates only the core groups it uses. `date-time` exposes its API and `jiff::civil::{Date, Time, Weekday}` re-exports under `gpui_material::date_time`. `dynamic-color` and `serde` forward to the pure theme crate. GPUI and Base types in public signatures follow the pinned upstream versions; see [dependency policy](architecture.md#dependency-policy) for the explicit list of intentional Base/third-party interop boundaries. Gallery modules and the internal organization of the workspace crates may change.
 
+When upgrading to the next release (GPUI Kit 1.0.0), switch direct GPUI dependencies from `gpui-pre` / `gpui-pre-platform` `=0.3.16` to the official standalone `gpui = "=0.3.0"` and `gpui_platform = "=0.3.0"` crates, and align direct Base imports with `gpui-base = "=1.0.0"`. The deprecated `SliderScale` re-export has been removed from `gpui-material` and `gpui-material-components`; use `gpui_base::ValueMapping` with `SliderState::mapping` instead.
+
 When upgrading to 0.6.0, existing GPUI (`0.3.16`) and Base (`0.13.0`) pins and the Rust `1.100.0` MSRV remain compatible. `gpui-material` now uses explicit feature-gated re-exports instead of `pub use gpui_material_components::*` (removing internal `button_composition` and `init_components` from the facade root—call `gpui_material::init(theme, cx)` once at startup instead). Note three default behavior refinements: `ThemePreset::Expressive` now defaults to `SpecVersion::Spec2025`, determinate wavy `LinearProgress`/`CircularProgress` default to continuous M3E wave flow (opt out via `.animate_determinate_wave(false)`), and `Tabs` and `Pagination` enable spring-animated sliding active indicators by default. See the [changelog](../CHANGELOG.md) for all new components (`Popover`, `MenuBar`, `SplitPane`, `Combobox`), upgraded `DataTable` and `ColorPicker`, OS high-contrast sync, and accessibility improvements.
 
 When upgrading to 0.5.2, align direct GPUI imports with `0.3.16` and Base imports with `0.13.0`. Following `gpui-pre 0.3.16`, `MaterialRoot::open_window` and `Dialog::open_window` now open windows asynchronously (returning `gpui::Task<gpui::Result<...>>` and requiring a `'static` builder): `.await` the returned task or call `.detach_and_log_err(cx)` (dropping a pending task cancels the window). In headless UI tests (`test-support`), use `TestAppContextExt::open_material_window` to open a window synchronously and receive `(WindowHandle<Root>, Entity<V>)`.
@@ -127,7 +129,7 @@ Enable `test-support` only under `[dev-dependencies]` so production builds carry
 
 ```toml
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.16", features = ["test-support"] }
+gpui = { version = "=0.3.0", features = ["test-support"] }
 gpui-material = { version = "0.6.0", features = ["test-support"] }
 ```
 

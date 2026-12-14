@@ -927,3 +927,218 @@ fn playground_responsive_layout_tabs_and_overview_grid_invariants(cx: &mut TestA
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn gallery_scrollbars_are_interactive_for_story_pane_and_catalog(cx: &mut TestAppContext) {
+    use gpui::{
+        Bounds, InputEvent as _, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
+        MouseUpEvent, Pixels, ScrollDelta, ScrollEvent, TouchPhase, point,
+    };
+    use gpui_material::test::painted_quads;
+
+    cx.update(|cx| {
+        init_gallery(cx);
+        cx.set_reduce_motion(true);
+    });
+    let handle = open_gallery_sync(cx, false, Story::Introduction, false);
+    cx.simulate_window_resize(handle.into(), size(px(1040.), px(640.)));
+
+    let drag_scrollbar =
+        |window: &mut gpui::Window, cx: &mut gpui::App, region_bounds: Bounds<Pixels>| {
+            let theme = window_material_theme(window, cx);
+            let thumb_color = color(theme.colors.color(ColorRole::OnSurfaceVariant)).opacity(0.38);
+            let active_thumb_color =
+                color(theme.colors.color(ColorRole::OnSurfaceVariant)).opacity(0.72);
+
+            window.dispatch_event(
+                ScrollEvent {
+                    position: region_bounds.center(),
+                    delta: ScrollDelta::Pixels(point(px(0.), px(-24.))),
+                    touch_phase: TouchPhase::Moved,
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.render_frame(cx);
+            let scale = window.scale_factor();
+
+            let thumb_bounds = painted_quads(window)
+                .into_iter()
+                .filter_map(|quad| {
+                    let bounds = Bounds::new(
+                        point(
+                            px(quad.bounds.origin.x.0 / scale),
+                            px(quad.bounds.origin.y.0 / scale),
+                        ),
+                        size(
+                            px(quad.bounds.size.width.0 / scale),
+                            px(quad.bounds.size.height.0 / scale),
+                        ),
+                    );
+                    (quad.background == thumb_color.into()
+                        && region_bounds.contains(&bounds.center())
+                        && bounds.size.width == px(4.))
+                    .then_some(bounds)
+                })
+                .next()
+                .expect("interactive scrollbar thumb should paint inside overflowing region");
+
+            let start = thumb_bounds.center();
+            let end = point(start.x, start.y + px(140.));
+
+            window.dispatch_event(
+                MouseDownEvent {
+                    position: start,
+                    button: MouseButton::Left,
+                    modifiers: Modifiers::none(),
+                    click_count: 1,
+                    first_mouse: false,
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.render_frame(cx);
+            assert!(
+                painted_quads(window)
+                    .iter()
+                    .any(|quad| quad.background == active_thumb_color.into()),
+                "pressing scrollbar thumb should enter active state"
+            );
+            window.dispatch_event(
+                MouseMoveEvent {
+                    position: end,
+                    pressed_button: Some(MouseButton::Left),
+                    modifiers: Modifiers::none(),
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.dispatch_event(
+                MouseUpEvent {
+                    position: end,
+                    button: MouseButton::Left,
+                    modifiers: Modifiers::none(),
+                    click_count: 1,
+                }
+                .to_platform_input(),
+                cx,
+            );
+            window.render_frame(cx);
+        };
+
+    // 1. Main story pane scrollbar drags the story content downward.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+        let pane_bounds = find(
+            window,
+            &[],
+            &(ElementId::from("gallery-story-pane"), "introduction").into(),
+        )
+        .expect("story pane")
+        .bounds();
+        let card_id: ElementId = (ElementId::from("overview-card"), "button").into();
+        let before_y = find(window, &[], &card_id)
+            .expect("overview card before drag")
+            .bounds()
+            .origin
+            .y;
+
+        drag_scrollbar(window, cx, pane_bounds);
+
+        let after_y = find(window, &[], &card_id)
+            .expect("overview card after drag")
+            .bounds()
+            .origin
+            .y;
+        assert!(
+            after_y < before_y - px(80.),
+            "dragging main gallery scrollbar must scroll story content: before={before_y:?}, after={after_y:?}"
+        );
+    })
+    .unwrap();
+
+    // 2. Left component catalog list scrollbar drags the catalog list downward.
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        let catalog_bounds = find(window, &[], &"component-catalog".into())
+            .expect("component catalog")
+            .bounds();
+        let intro_id: ElementId = (ElementId::from("gallery-story"), "introduction").into();
+        let before_y = find(window, &[], &intro_id)
+            .expect("overview catalog row before drag")
+            .bounds()
+            .origin
+            .y;
+
+        drag_scrollbar(window, cx, catalog_bounds);
+
+        let scrolled_far = match find(window, &[], &intro_id) {
+            None => true,
+            Some(row) => row.bounds().origin.y < before_y - px(80.),
+        };
+        assert!(
+            scrolled_far,
+            "dragging catalog scrollbar must scroll component catalog list downward"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui::test]
+fn section_tabs_fit_components_label_across_expanded_and_compact_widths(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        init_gallery(cx);
+        cx.set_reduce_motion(true);
+    });
+    let handle = open_gallery_sync(cx, false, Story::Introduction, false);
+
+    let assert_components_tab_fits = |window: &mut gpui::Window,
+                                      cx: &mut gpui::App,
+                                      prefix: &'static str| {
+        let theme = window_material_theme(window, cx);
+        let shaped = shape_text(
+            "Components",
+            TypeRole::TitleSmall.style(TypographyEmphasis::Baseline),
+            &theme.typography,
+            1.0,
+            color(theme.colors.color(ColorRole::OnSurface)),
+            window,
+            cx,
+        )
+        .expect("shaped Components tab label");
+        // Tab chrome adds 16 px horizontal padding on each side plus 2 px focus border on each side.
+        let min_untruncated_width = shaped.line().width + px(36.);
+        let tab = find(window, &[], &(ElementId::from(prefix), "components").into())
+            .expect("Components section tab");
+        assert!(
+            tab.bounds().size.width >= min_untruncated_width,
+            "{prefix} Components tab is too narrow and would truncate: width={:?}, min={min_untruncated_width:?}",
+            tab.bounds().size.width
+        );
+        assert!(
+            tab.bounds().right() <= window.viewport_size().width,
+            "{prefix} Components tab must fit inside viewport"
+        );
+    };
+
+    for viewport in [size(px(1280.), px(820.)), size(px(900.), px(760.))] {
+        cx.simulate_window_resize(handle.into(), viewport);
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.activate_window();
+            window.render_frame(cx);
+            assert_components_tab_fits(window, cx, "top-section");
+        })
+        .unwrap();
+    }
+
+    // Compact single-pane drawer should also keep the Components tab untruncated.
+    cx.simulate_window_resize(handle.into(), size(px(360.), px(640.)));
+    click(cx, handle, "browse-components".into());
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_components_tab_fits(window, cx, "drawer-section");
+    })
+    .unwrap();
+}

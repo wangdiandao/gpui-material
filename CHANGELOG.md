@@ -4,6 +4,11 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Gallery
+
+- Switch Gallery's main story pane, left component catalog sidebar, `List` story files viewport, and `gpui-material-gallery-web` embedded story container to interactive `Scrollbar` overlays so scrollbars can be dragged and clicked to jump.
+- Size Gallery's top and compact-drawer section `Tabs` with `TabsWidth::FitContent` instead of hardcoded equal-share widths so the `Components` label no longer truncates with an ellipsis.
+
 ## 0.6.0 - 2026-12-13
 
 Changes since [v0.5.3](https://github.com/wangdiandao/gpui-material/releases/tag/v0.5.3).

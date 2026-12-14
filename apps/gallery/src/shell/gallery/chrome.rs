@@ -8,7 +8,7 @@ use gpui::{
 use gpui_base::TestSupportExt;
 use gpui_material::{
     ContrastPreference, ControlSize, Icon, IconButton, IconName, IconToggleButton, NavigationItem,
-    NavigationItems, TabVariant, Tabs, TabsColors, Text, ThemeScope, ToggleButton,
+    NavigationItems, TabVariant, Tabs, TabsColors, TabsWidth, Text, ThemeScope, ToggleButton,
     ToggleButtonVariant, Tooltip, current_contrast,
     foundation::{Surface, color, window_material_theme},
     theme::{Appearance, ColorRole, ContrastLevel, CornerShape, Density, Direction, TypeRole},
@@ -31,7 +31,6 @@ impl Gallery {
     pub(super) fn render_section_tabs(
         &self,
         id_prefix: &'static str,
-        window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let active_section = section_of(self.current);
@@ -52,15 +51,11 @@ impl Gallery {
                     this.navigate(first_of(section), window, cx);
                 });
             });
-        let tabs_width = if f32::from(window.viewport_size().width) >= 960. {
-            px(324.)
-        } else {
-            px(216.)
-        };
-        div().w(tabs_width).flex_none().child(
+        div().max_w_full().min_w_0().flex_none().child(
             ThemeScope::new(
                 Tabs::new(items)
                     .variant(TabVariant::Secondary)
+                    .width(TabsWidth::FitContent)
                     .colors(TabsColors {
                         container: Some(transparent_black()),
                         divider: Some(transparent_black()),
@@ -71,7 +66,12 @@ impl Gallery {
         )
     }
 
-    fn render_brand(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    fn render_brand(
+        &self,
+        show_title: bool,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> impl IntoElement {
         let theme = window_material_theme(window, cx);
         let rtl = theme.layout.direction == Direction::Rtl;
         let owner = cx.weak_entity();
@@ -98,12 +98,14 @@ impl Gallery {
                 .size(px(28.))
                 .object_fit(ObjectFit::Contain),
         )
-        .child(
-            Text::new("GPUI Material")
-                .id("brand-title")
-                .role(TypeRole::TitleSmall)
-                .emphasized(true),
-        )
+        .when(show_title, |brand| {
+            brand.child(
+                Text::new("GPUI Material")
+                    .id("brand-title")
+                    .role(TypeRole::TitleSmall)
+                    .emphasized(true),
+            )
+        })
     }
 
     pub(super) fn render_app_bar(
@@ -116,6 +118,7 @@ impl Gallery {
     ) -> impl IntoElement {
         let theme = window_material_theme(window, cx);
         let rtl = theme.layout.direction == Direction::Rtl;
+        let show_brand_title = f32::from(window.viewport_size().width) >= 960.;
         let (label, icon) = if show_catalog {
             ("Hide components", IconName::LeftPanelClose)
         } else {
@@ -152,8 +155,8 @@ impl Gallery {
                         label,
                     ))
                     .when(!single_pane, |left| {
-                        left.child(self.render_brand(window, cx))
-                            .child(self.render_section_tabs("top-section", window, cx))
+                        left.child(self.render_brand(show_brand_title, window, cx))
+                            .child(self.render_section_tabs("top-section", cx))
                     }),
             )
             .child(

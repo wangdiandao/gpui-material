@@ -66,7 +66,7 @@ fn text_field_clearable_shows_when_editable_nonempty_clears_and_keeps_focus(
     let editable = cx.read_entity(&view, |v, _| v.editable.clone());
 
     let clear_id = |id: &'static str| ElementId::from((ElementId::from(id), "clear-button"));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);
@@ -247,10 +247,10 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
     let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| FocusHarness::new(window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(560.), px(760.)));
+    cx.simulate_window_resize(window, size(px(560.), px(760.)));
 
     let draw = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.activate_window();
             window.refresh();
             window.draw(cx).clear(cx);
@@ -259,7 +259,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
         cx.run_until_parked();
     };
     let click = |cx: &mut TestAppContext, position| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.dispatch_event(
                 MouseDownEvent {
                     button: MouseButton::Left,
@@ -289,7 +289,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
         cx.run_until_parked();
     };
     let is_focused = |cx: &mut TestAppContext, state: &Entity<TextFieldState>| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             state
                 .read(cx)
                 .presentation()
@@ -325,7 +325,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
         blank_center,
         outside_btn_center,
     ) = cx
-        .update_window(window.into(), |_, window, _| {
+        .update_window(window, |_, window, _| {
             let p = find(window, &[], &"primary".into()).unwrap();
             let s = find(window, &[], &"secondary".into()).unwrap();
             let sec = find(window, &[], &"secure".into()).unwrap();
@@ -397,7 +397,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
     assert_eq!(primary_blurs.get(), 0);
 
     // 4. Dragging from inside the editor out to blank space keeps focus.
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.dispatch_event(
             MouseDownEvent {
                 button: MouseButton::Left,
@@ -453,7 +453,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
     click(cx, outside_btn_center);
     assert!(!is_focused(cx, &secondary));
     assert!(
-        cx.update_window(window.into(), |_, window, _| outside_btn.is_focused(window))
+        cx.update_window(window, |_, window, _| outside_btn.is_focused(window))
             .unwrap()
     );
 
@@ -475,7 +475,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
 
     // 10. Open ExposedDropdown keeps editor focus when clicking an option, and blurs on outside blank click.
     let combo_toggle = cx
-        .update_window(window.into(), |_, window, _| {
+        .update_window(window, |_, window, _| {
             let combo = find(window, &[], &(ElementId::from("combo"), "combobox").into()).unwrap();
             find(
                 window,
@@ -493,7 +493,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
     let combo_editor = cx.update(|cx| {
         assert!(dropdown.read(cx).is_open());
         let combo_input = cx
-            .update_window(window.into(), |_, window, _| {
+            .update_window(window, |_, window, _| {
                 let combo =
                     find(window, &[], &(ElementId::from("combo"), "combobox").into()).unwrap();
                 find(
@@ -509,7 +509,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
         dropdown.clone()
     });
     let beta_center = cx
-        .update_window(window.into(), |_, window, _| {
+        .update_window(window, |_, window, _| {
             let options = find(window, &[], &(ElementId::from("combo"), "options").into()).unwrap();
             find(window, options.path(), &"beta".into())
                 .unwrap()
@@ -525,7 +525,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
         Some(ElementId::from("beta"))
     );
     assert_eq!(
-        cx.update_window(window.into(), |_, window, _| {
+        cx.update_window(window, |_, window, _| {
             let combo = find(window, &[], &(ElementId::from("combo"), "combobox").into()).unwrap();
             find(
                 window,
@@ -549,7 +549,7 @@ fn text_field_focus_boundaries_outside_blur_trailing_controls_and_disable(cx: &m
     draw(cx);
     assert!(!cx.update(|cx| dropdown.read(cx).is_open()));
     assert_eq!(
-        cx.update_window(window.into(), |_, window, _| {
+        cx.update_window(window, |_, window, _| {
             let combo = find(window, &[], &(ElementId::from("combo"), "combobox").into()).unwrap();
             find(
                 window,

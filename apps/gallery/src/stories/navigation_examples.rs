@@ -938,9 +938,9 @@ mod tests {
         let (window, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|cx| NavigationExamples::new(Story::Tabs, cx))
         });
-        cx.simulate_window_resize(window.into(), size(px(480.), px(520.)));
+        cx.simulate_window_resize(window, size(px(480.), px(520.)));
         let tab = |cx: &mut TestAppContext, row: &'static str, id: &'static str| {
-            cx.update_window(window.into(), |_, window, cx| {
+            cx.update_window(window, |_, window, cx| {
                 window.refresh();
                 window.draw(cx).clear(cx);
                 find(window, &[], &(ElementId::from(row), id).into()).unwrap()
@@ -949,7 +949,7 @@ mod tests {
         };
         let click = |cx: &mut TestAppContext, row, id| {
             let position = tab(cx, row, id).bounds().center();
-            cx.update_window(window.into(), |_, window, cx| {
+            cx.update_window(window, |_, window, cx| {
                 window.dispatch_event(
                     gpui::MouseDownEvent {
                         button: gpui::MouseButton::Left,
@@ -976,7 +976,7 @@ mod tests {
             cx.run_until_parked();
         };
         let activate = |cx: &mut TestAppContext, key: &'static str| {
-            cx.update_window(window.into(), |_, window, cx| {
+            cx.update_window(window, |_, window, cx| {
                 let keystroke = gpui::Keystroke::parse(key).unwrap();
                 window.dispatch_event(
                     gpui::KeyDownEvent {
@@ -997,7 +997,7 @@ mod tests {
         assert_eq!(first.selected(), Some(true));
         assert_eq!(tab(cx, "fixed-primary", "favorites").disabled(), Some(true));
         click(cx, "fixed-primary", "inbox");
-        cx.simulate_keystrokes(window.into(), "right");
+        cx.simulate_keystrokes(window, "right");
         assert_eq!(tab(cx, "fixed-primary", "archive").focused(), Some(true));
         assert_eq!(tab(cx, "fixed-primary", "inbox").selected(), Some(true));
         activate(cx, "enter");
@@ -1009,10 +1009,10 @@ mod tests {
             set_material_theme(theme, cx);
         });
         tab(cx, "fixed-primary", "archive");
-        cx.simulate_keystrokes(window.into(), "right");
+        cx.simulate_keystrokes(window, "right");
         assert_eq!(tab(cx, "fixed-primary", "inbox").focused(), Some(true));
         click(cx, "scroll-tabs", "archive");
-        cx.simulate_keystrokes(window.into(), "end");
+        cx.simulate_keystrokes(window, "end");
         let last = tab(cx, "scroll-tabs", "info");
         assert_eq!(last.focused(), Some(true));
         assert!(last.visible());

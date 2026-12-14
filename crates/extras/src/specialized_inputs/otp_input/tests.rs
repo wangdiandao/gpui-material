@@ -112,13 +112,13 @@ fn otp_input_exposes_a11y_role_value_and_handles_keyboard_paste_and_masked_modes
             }
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(640.), px(480.)));
+    cx.simulate_window_resize(handle, size(px(640.), px(480.)));
 
     let part = |parent: &'static str, suffix: &'static str| -> ElementId {
         (ElementId::from(parent), suffix).into()
     };
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 

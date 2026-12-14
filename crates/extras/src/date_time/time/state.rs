@@ -716,7 +716,7 @@ mod tests {
                     }
                 })
             });
-        let window: gpui::AnyWindowHandle = handle.into();
+        let window: gpui::AnyWindowHandle = handle;
         let state = cx.read_entity(&fixture, |f, _| f.state.clone());
         let initial = Time::constant(15, 25, 0, 0);
         cx.update_window(window, |_, window, cx| {

@@ -124,7 +124,7 @@ fn all_35_material_shapes_construct_and_render_cleanly(cx: &mut gpui::TestAppCon
         |_, cx| cx.new(|_| AllShapesHost),
     );
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -183,7 +183,7 @@ fn static_shape_view_renders_custom_size_stroke_elevation_rotation_and_centered_
         |_, cx| cx.new(|_| StaticHost),
     );
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -253,14 +253,14 @@ fn animated_shape_advances_when_visible_and_respects_reduced_motion(cx: &mut gpu
         move |_, cx| cx.new(|_| AnimatedHost { motion: host_slot }),
     );
 
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         window.activate_window();
     })
     .unwrap();
     cx.run_until_parked();
 
     let (initial_angle, initial_scale, initial_frames) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             assert!(window.is_window_active());
             assert!(window.is_visible());
             window.render_frame(cx);
@@ -290,7 +290,7 @@ fn animated_shape_advances_when_visible_and_respects_reduced_motion(cx: &mut gpu
 
     cx.executor().advance_clock(Duration::from_secs(1));
     let (advanced_angle, advanced_scale, advanced_frames) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let state = motion_slot.borrow().clone().unwrap();
             let snapshot = state.read(cx);
@@ -315,7 +315,7 @@ fn animated_shape_advances_when_visible_and_respects_reduced_motion(cx: &mut gpu
     cx.update(|cx| cx.set_reduce_motion(true));
     cx.executor().advance_clock(Duration::from_secs(1));
     let (reduced_angle, reduced_scale, reduced_frames) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let state = motion_slot.borrow().clone().unwrap();
             let snapshot = state.read(cx);
@@ -379,13 +379,13 @@ fn offscreen_animated_shape_gates_animation_frames_via_is_bounds_visible(
         move |_, cx| cx.new(|_| OffscreenHost { motion: host_slot }),
     );
 
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         window.activate_window();
     })
     .unwrap();
     cx.run_until_parked();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(window.is_window_active());
         assert!(window.is_visible());
         window.render_frame(cx);
@@ -394,7 +394,7 @@ fn offscreen_animated_shape_gates_animation_frames_via_is_bounds_visible(
 
     cx.executor().advance_clock(Duration::from_secs(2));
     let (visible, frame_requests, elapsed) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let state = motion_slot
                 .borrow()

@@ -69,7 +69,6 @@ fn context_menu_positions_at_cursor_repositions_preserves_enter_supports_keyboar
             disabled: false,
         })
     });
-    let window = window.into();
     let frame = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             window.refresh();

@@ -452,7 +452,7 @@ mod tests {
         cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
         let (handle, _) =
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Probe));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.draw(cx).clear(cx);
             let r1 = find(window, &[], &"r1".into()).expect("r1 snapshot");
             let r2 = find(window, &[], &"r2".into()).expect("r2 snapshot");

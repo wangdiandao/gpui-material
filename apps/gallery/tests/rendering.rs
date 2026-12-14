@@ -17,11 +17,10 @@ mod rendering {
     use std::{borrow::Cow, ops::Range};
 
     use gpui::{
-        App, AppContext, AssetSource, Bounds, Context, Entity, IntoElement, ParentElement, Pixels,
-        Point, Render, Result, SharedString, Size, Styled, Window, WindowBounds, WindowHandle,
-        WindowOptions, div, px, size,
+        AnyWindowHandle, App, AppContext, AssetSource, Bounds, Context, Entity, IntoElement,
+        ParentElement, Pixels, Point, Render, Result, SharedString, Size, Styled, Window,
+        WindowBounds, WindowOptions, div, px, size,
     };
-    use gpui_base::Root;
     use gpui_material::{
         Button, Checkbox, CheckboxState, CircularProgress, Icon, IconName, ListItem,
         LoadingIndicator, MaterialRoot, MaterialShape, MaterialTheme, Surface, TextField,
@@ -75,7 +74,9 @@ mod rendering {
                 "screenshots must have identical dimensions"
             );
             self.rgba
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .zip(other.rgba.chunks_exact(4))
                 .filter(|(pa, pb)| pa != pb)
                 .count()
@@ -84,7 +85,9 @@ mod rendering {
         fn mean_luma(&self) -> f64 {
             let total: f64 = self
                 .rgba
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|px| {
                     0.299 * f64::from(px[0]) + 0.587 * f64::from(px[1]) + 0.114 * f64::from(px[2])
                 })
@@ -130,7 +133,7 @@ mod rendering {
 
     struct SceneSession<'a, V> {
         backend: &'a mut SessionBackend,
-        handle: WindowHandle<Root>,
+        handle: AnyWindowHandle,
         view: Entity<V>,
     }
 
@@ -142,7 +145,7 @@ mod rendering {
 
         fn update_window<R>(&mut self, f: impl FnOnce(&mut Window, &mut App) -> R) -> R {
             self.backend
-                .update_window(self.handle.into(), |_, window, cx| f(window, cx))
+                .update_window(self.handle, |_, window, cx| f(window, cx))
                 .expect("update offscreen window")
         }
 
@@ -164,7 +167,7 @@ mod rendering {
         fn capture_rgba(&mut self) -> RgbaFrame {
             let image = self
                 .backend
-                .update_window(self.handle.into(), |_, window, cx| {
+                .update_window(self.handle, |_, window, cx| {
                     window.render_frame(cx);
                     window.render_to_image()
                 })
@@ -285,14 +288,14 @@ mod rendering {
             // Resize the hidden HWND before capturing so DirectXRenderer matches `viewport`
             // without ever showing the window (`SetWindowPos` runs on the foreground queue).
             self.cx
-                .update_window(handle.into(), |_, window, _| {
+                .update_window(handle, |_, window, _| {
                     window.resize(viewport);
                 })
                 .expect("resize hidden DirectX window");
             self.cx.spawn(async move |_| {}).await;
 
             self.cx
-                .update_window(handle.into(), |_, window, cx| {
+                .update_window(handle, |_, window, cx| {
                     assert!(
                         !window.is_visible(),
                         "Windows DirectX offscreen test window must remain hidden"
@@ -316,7 +319,7 @@ mod rendering {
                 run(&mut session)
             }));
 
-            let _ = self.cx.update_window(handle.into(), |_, window, _| {
+            let _ = self.cx.update_window(handle, |_, window, _| {
                 window.remove_window();
             });
             self.cx.spawn(async move |_| {}).await;

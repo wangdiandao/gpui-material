@@ -20,9 +20,9 @@ fn scaled_text_field_wraps_long_label_without_clipping(cx: &mut TestAppContext) 
     let (window, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(290.), px(800.)));
-    cx.simulate_window_scale_factor_change(window.into(), 1.5);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.simulate_window_resize(window, size(px(290.), px(800.)));
+    cx.simulate_window_scale_factor_change(window, 1.5);
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let scaled = find(window, &[], &"scaled-label".into()).unwrap();
@@ -46,7 +46,7 @@ fn outlined_floating_label_cuts_the_top_border(cx: &mut TestAppContext) {
     let (handle, _) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let field = find(window, &[], &"email".into()).unwrap();
@@ -92,7 +92,7 @@ fn outlined_label_avoids_the_stroke_through_focus_transitions(cx: &mut TestAppCo
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     let sample = |cx: &mut TestAppContext, id: &'static str| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let field = find(window, &[], &id.into()).unwrap();
@@ -133,7 +133,7 @@ fn outlined_label_avoids_the_stroke_through_focus_transitions(cx: &mut TestAppCo
         .unwrap()
     };
     for (direction, factor) in [(Direction::Ltr, 1.), (Direction::Rtl, 1.5)] {
-        cx.simulate_window_scale_factor_change(handle.into(), factor);
+        cx.simulate_window_scale_factor_change(handle, factor);
         cx.update(|cx| {
             let mut theme = material_theme(cx).clone();
             theme.layout.direction = direction;
@@ -145,7 +145,7 @@ fn outlined_label_avoids_the_stroke_through_focus_transitions(cx: &mut TestAppCo
             ("notes", ""),
             ("notes", "有内容"),
         ] {
-            cx.update_window(handle.into(), |_, window, cx| {
+            cx.update_window(handle, |_, window, cx| {
                 if id == "email" {
                     let email = examples.read(cx).email.clone();
                     email.update(cx, |state, cx| state.replace_all(value, window, cx));
@@ -159,7 +159,7 @@ fn outlined_label_avoids_the_stroke_through_focus_transitions(cx: &mut TestAppCo
             sample(cx, id);
             cx.executor().advance_clock(Duration::from_secs(1));
             let resting_width = sample(cx, id);
-            cx.update_window(handle.into(), |_, window, cx| {
+            cx.update_window(handle, |_, window, cx| {
                 let field = find(window, &[], &id.into()).unwrap();
                 let position = point(field.bounds().center().x, field.bounds().top() + px(24.));
                 window.dispatch_event(
@@ -194,7 +194,7 @@ fn outlined_label_avoids_the_stroke_through_focus_transitions(cx: &mut TestAppCo
                 focused_width > resting_width,
                 "{id}: the focus stroke did not grow"
             );
-            cx.update_window(handle.into(), |_, window, cx| window.blur(cx))
+            cx.update_window(handle, |_, window, cx| window.blur(cx))
                 .unwrap();
             sample(cx, id);
             for _ in 0..45 {
@@ -219,7 +219,7 @@ fn empty_text_field_floats_its_label_on_focus(cx: &mut TestAppContext) {
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
     let sample = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let field = find(window, &[], &"name".into()).unwrap();
@@ -229,7 +229,7 @@ fn empty_text_field_floats_its_label_on_focus(cx: &mut TestAppContext) {
         .unwrap()
     };
     let rest = sample(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         view.read(cx)
             .name
             .read(cx)
@@ -247,7 +247,7 @@ fn empty_text_field_floats_its_label_on_focus(cx: &mut TestAppContext) {
     let floated = sample(cx);
     assert!(floated < middle);
     assert_eq!(floated, px(8.), "Compose filled label top padding");
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         cx.set_reduce_motion(true);
         window.blur(cx);
     })
@@ -279,7 +279,7 @@ fn resting_label_reserves_trailing_inset_in_ltr_and_rtl(cx: &mut TestAppContext)
     });
     let state = cx.read_entity(&view, |v, _| v.0.clone());
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let field = find(window, &[], &"trailing-field".into()).unwrap();

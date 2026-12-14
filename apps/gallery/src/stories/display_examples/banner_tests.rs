@@ -129,10 +129,10 @@ fn banner_supports_tones_overrides_actions_dismiss_roles_and_rtl(cx: &mut TestAp
             dismiss_clicks: 0,
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(720.), px(720.)));
+    cx.simulate_window_resize(handle, size(px(720.), px(720.)));
 
     for direction in [Direction::Ltr, Direction::Rtl] {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let mut theme = MaterialTheme::baseline(Appearance::Light);
             theme.layout.direction = direction;
             let error_bg = color(theme.colors.color(ColorRole::ErrorContainer));
@@ -224,7 +224,7 @@ fn banner_supports_tones_overrides_actions_dismiss_roles_and_rtl(cx: &mut TestAp
     }
 
     // Reset to LTR and test actions + dismiss hiding caller-owned banner.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let theme = MaterialTheme::baseline(Appearance::Light);
         set_window_material_theme(Some(theme), window, cx);
         window.refresh();
@@ -267,7 +267,7 @@ fn banner_supports_tones_overrides_actions_dismiss_roles_and_rtl(cx: &mut TestAp
     .unwrap();
     cx.run_until_parked();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let state = view.read(cx);

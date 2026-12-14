@@ -71,7 +71,7 @@ fn collapsible_pointer_keyboard_disabled_and_reduced_motion(cx: &mut gpui::TestA
         })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -135,7 +135,7 @@ fn collapsible_rtl_mirrors_header_layout(cx: &mut gpui::TestAppContext) {
         cx.new(|_| RtlHarness)
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let lead_x = window.find("rtl-lead").bounds().origin.x;
         let trail_x = window.find("rtl-trail").bounds().origin.x;
@@ -203,7 +203,7 @@ fn accordion_single_multiple_and_roving_focus(cx: &mut gpui::TestAppContext) {
         })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -314,7 +314,7 @@ fn pagination_pointer_keyboard_boundaries_ellipsis_and_rtl(cx: &mut gpui::TestAp
         })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -471,7 +471,7 @@ fn pagination_sliding_active_capsule_animates_snaps_and_mirrors_rtl(cx: &mut gpu
     // Initial render: Pagination keeps intrinsic width, centered in row, with exactly 1 pill
     // painted at page 1.
     let (page1_cx, page5_cx) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.activate_window();
             for _ in 0..3 {
                 window.simulate_next_frame(cx);
@@ -506,13 +506,13 @@ fn pagination_sliding_active_capsule_animates_snaps_and_mirrors_rtl(cx: &mut gpu
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(60));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
         let quads = pill_quads(window);
@@ -527,7 +527,7 @@ fn pagination_sliding_active_capsule_animates_snaps_and_mirrors_rtl(cx: &mut gpu
 
     // Settle on page 5.
     cx.executor().advance_clock(Duration::from_millis(800));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         for _ in 0..3 {
             window.simulate_next_frame(cx);
             window.render_frame(cx);
@@ -546,7 +546,7 @@ fn pagination_sliding_active_capsule_animates_snaps_and_mirrors_rtl(cx: &mut gpu
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
         let p2 = window.find(page_id(2)).bounds();
@@ -564,7 +564,7 @@ fn pagination_sliding_active_capsule_animates_snaps_and_mirrors_rtl(cx: &mut gpu
         set_reduce_motion_preference(ReduceMotionPreference::Allow, cx);
     });
     let (rtl_p2_cx, rtl_p5_cx) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             set_window_material_theme(
                 Some(MaterialTheme::default().direction(Direction::Rtl)),
                 window,
@@ -595,13 +595,13 @@ fn pagination_sliding_active_capsule_animates_snaps_and_mirrors_rtl(cx: &mut gpu
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(60));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
         let quads = pill_quads(window);

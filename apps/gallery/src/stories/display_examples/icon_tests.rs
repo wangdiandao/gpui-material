@@ -40,7 +40,7 @@ fn symbols_inherit_slot_size_and_keep_image_semantics(cx: &mut TestAppContext) {
     });
     let (handle, _) =
         cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         for (index, side) in [16., 24., 40.].into_iter().enumerate() {
@@ -88,7 +88,7 @@ fn icon_supports_color_override_and_inherit_color(cx: &mut TestAppContext) {
     });
     let (handle, _) =
         cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let override_icon = find(window, &[], &"override-icon".into()).unwrap();

@@ -463,7 +463,7 @@ mod tests {
         let (handle, _) =
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyView));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             // App-level Rc clone is O(1) pointer-equal.
             let app_a = current_material_theme_rc(window, cx);
             let app_b = current_material_theme_rc(window, cx);
@@ -595,13 +595,13 @@ mod tests {
             },
         );
 
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             window.activate_window();
         })
         .unwrap();
         cx.run_until_parked();
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.click_at("scoped-btn", point(px(50.), px(50.)), cx);
         })

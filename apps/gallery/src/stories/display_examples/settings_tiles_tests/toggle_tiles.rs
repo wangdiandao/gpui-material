@@ -56,7 +56,7 @@ fn switch_tile_toggles_once_with_single_focus_stop_and_switch_role(cx: &mut Test
         window.draw(cx).clear(cx);
     };
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 
@@ -200,7 +200,7 @@ fn checkbox_tile_supports_tristate_error_disabled_single_focus_and_rtl(cx: &mut 
         window.draw(cx).clear(cx);
     };
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 
@@ -337,7 +337,7 @@ fn radio_tile_selects_once_with_single_focus_stop_and_radio_role(cx: &mut TestAp
         window.draw(cx).clear(cx);
     };
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 

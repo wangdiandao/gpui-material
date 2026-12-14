@@ -71,7 +71,7 @@ fn extended_fab_all_sizes_offer_text_icon_and_arbitrary_content(cx: &mut TestApp
         crate::init_gallery(cx);
     });
     let (handle, _) = cx.open_material_window(Default::default(), |_, cx| cx.new(|_| Examples));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         for (index, extent) in [56., 80., 96.].into_iter().enumerate() {
             for id in ["text-tier", "icon-tier", "custom-tier"] {
@@ -162,8 +162,7 @@ fn extended_fab_content_modes_fit_and_keep_one_accessible_action(cx: &mut TestAp
     let view_for_window = view.clone();
     let window = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(window, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
@@ -312,8 +311,7 @@ fn extended_fab_visibility_retargets_and_detaches_the_hidden_action(cx: &mut Tes
     let view_for_window = view.clone();
     let window = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let measure = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             draw(window, cx);

@@ -82,8 +82,8 @@ fn divider_strokes_follow_axis_theme_direction_and_device_scale(cx: &mut TestApp
     for appearance in [Appearance::Light, Appearance::Dark] {
         for direction in [Direction::Ltr, Direction::Rtl] {
             for scale in [1., 1.5, 2.] {
-                cx.simulate_window_scale_factor_change(handle.into(), scale);
-                cx.update_window(handle.into(), |_, window, cx| {
+                cx.simulate_window_scale_factor_change(handle, scale);
+                cx.update_window(handle, |_, window, cx| {
                     let mut theme = MaterialTheme::baseline(appearance);
                     theme.layout.direction = direction;
                     let default = color(theme.colors.color(ColorRole::OutlineVariant));

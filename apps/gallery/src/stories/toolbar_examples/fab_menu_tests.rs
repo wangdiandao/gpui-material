@@ -1,14 +1,11 @@
 use std::time::Duration;
 
 use gpui::{
-    AppContext, Bounds, Context, ElementId, Entity, FocusHandle, Hsla, InputEvent, IntoElement,
-    MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, Role, Styled,
-    TestAppContext, Window, WindowHandle, canvas, div, point, px, size,
+    AnyWindowHandle, AppContext, Bounds, Context, ElementId, Entity, FocusHandle, Hsla, InputEvent,
+    IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
+    Role, Styled, TestAppContext, Window, canvas, div, point, px, size,
 };
-use gpui_base::{
-    Root,
-    test_support::{ElementSnapshot, find},
-};
+use gpui_base::test_support::{ElementSnapshot, find};
 use gpui_material::{
     FabAlignment, FabMenu, FabMenuAlignment, FabMenuItem, FabMenuItemColors,
     FabMenuTriggerAppearance, FabMenuTriggerStyle, FabVisibilityAnimation, IconName, MaterialTheme,
@@ -105,7 +102,7 @@ impl Render for Example {
     }
 }
 
-type TestWindow = WindowHandle<Root>;
+type TestWindow = AnyWindowHandle;
 
 fn open(cx: &mut TestAppContext, reduced: bool) -> (TestWindow, Entity<Example>) {
     use gpui_material::test::TestAppContextExt as _;
@@ -157,7 +154,7 @@ fn update(model: &Entity<Example>, cx: &mut TestAppContext, mutate: impl FnOnce(
 }
 
 fn frame(window: TestWindow, cx: &mut TestAppContext) {
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
     })
@@ -170,7 +167,7 @@ fn node(window: &Window, id: &'static str) -> Option<ElementSnapshot> {
 }
 
 fn click(window: TestWindow, cx: &mut TestAppContext, position: Point<Pixels>) {
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.dispatch_event(
             MouseDownEvent {
                 button: MouseButton::Left,
@@ -198,14 +195,14 @@ fn click(window: TestWindow, cx: &mut TestAppContext, position: Point<Pixels>) {
 }
 
 fn read(window: TestWindow, cx: &mut TestAppContext, id: &'static str) -> ElementSnapshot {
-    cx.update_window(window.into(), |_, window, _| node(window, id).unwrap())
+    cx.update_window(window, |_, window, _| node(window, id).unwrap())
         .unwrap()
 }
 
 #[gpui::test]
 fn fab_menu_controlled_requests_do_not_commit_or_move_focus_by_themselves(cx: &mut TestAppContext) {
     let (window, model) = open(cx, true);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.activate_window();
         model.read(cx).focus.clone().focus(window, cx);
     })
@@ -237,12 +234,12 @@ fn fab_menu_controlled_requests_do_not_commit_or_move_focus_by_themselves(cx: &m
 
     update(&model, cx, |model| model.accepts_requests = false);
     frame(window, cx);
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     frame(window, cx);
     assert_eq!(read(window, cx, "custom").focused(), Some(true));
     click(window, cx, point(px(14.), px(14.)));
     assert_eq!(read(window, cx, "trigger").expanded(), Some(true));
-    cx.simulate_keystrokes(window.into(), "enter");
+    cx.simulate_keystrokes(window, "enter");
     frame(window, cx);
     let item_position = read(window, cx, "custom").bounds().center();
     click(window, cx, item_position);
@@ -257,11 +254,11 @@ fn fab_menu_controlled_requests_do_not_commit_or_move_focus_by_themselves(cx: &m
     click(window, cx, point(px(14.), px(14.)));
     assert_eq!(read(window, cx, "trigger").focused(), Some(true));
     assert_eq!(read(window, cx, "trigger").expanded(), Some(false));
-    cx.simulate_keystrokes(window.into(), "enter");
+    cx.simulate_keystrokes(window, "enter");
     frame(window, cx);
     frame(window, cx);
     assert_eq!(read(window, cx, "custom").focused(), Some(true));
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     frame(window, cx);
     assert_eq!(read(window, cx, "trigger").focused(), Some(true));
 
@@ -271,7 +268,7 @@ fn fab_menu_controlled_requests_do_not_commit_or_move_focus_by_themselves(cx: &m
     assert_eq!(read(window, cx, "custom").focused(), Some(true));
     update(&model, cx, |model| model.visible = false);
     frame(window, cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         assert!(node(window, "trigger").is_none());
         assert!(node(window, "custom").is_none());
         assert!(window.focused(cx).is_none());
@@ -306,7 +303,7 @@ fn painted(window: &Window, pigment: Hsla) -> (Bounds<Pixels>, f32) {
 fn fab_menu_trigger_animates_and_items_align_in_rtl_and_narrow_windows(cx: &mut TestAppContext) {
     let (window, model) = open(cx, false);
     frame(window, cx);
-    cx.update_window(window.into(), |_, window, _| {
+    cx.update_window(window, |_, window, _| {
         let (bounds, corner) = painted(window, CLOSED);
         assert_eq!(bounds.size.width, px(88.));
         assert_eq!(corner, 4.);
@@ -321,7 +318,7 @@ fn fab_menu_trigger_animates_and_items_align_in_rtl_and_narrow_windows(cx: &mut 
     assert!(px(64.) < intermediate && intermediate < px(88.));
     cx.executor().advance_clock(Duration::from_secs(1));
     frame(window, cx);
-    cx.update_window(window.into(), |_, window, _| {
+    cx.update_window(window, |_, window, _| {
         let (bounds, corner) = painted(window, OPEN);
         assert_eq!(bounds.size.width, px(64.));
         assert_eq!(corner, 8.);
@@ -335,7 +332,7 @@ fn fab_menu_trigger_animates_and_items_align_in_rtl_and_narrow_windows(cx: &mut 
     let open = read(window, cx, "trigger").bounds();
     update(&model, cx, |model| model.visible = false);
     frame(window, cx);
-    cx.update_window(window.into(), |_, window, _| {
+    cx.update_window(window, |_, window, _| {
         assert!(node(window, "trigger").is_none());
         assert!(node(window, "custom").is_none());
         assert!(node(window, "exit").is_some());
@@ -357,7 +354,7 @@ fn fab_menu_trigger_animates_and_items_align_in_rtl_and_narrow_windows(cx: &mut 
                 FabMenuAlignment::End,
             ] {
                 update(&model, cx, |model| model.alignment = alignment);
-                cx.update_window(window.into(), |_, window, cx| {
+                cx.update_window(window, |_, window, cx| {
                     let mut theme = MaterialTheme::baseline(appearance);
                     theme.layout.direction = direction;
                     set_window_material_theme(Some(theme), window, cx);
@@ -382,7 +379,7 @@ fn fab_menu_trigger_animates_and_items_align_in_rtl_and_narrow_windows(cx: &mut 
         }
     }
 
-    cx.simulate_window_resize(window.into(), size(px(180.), px(200.)));
+    cx.simulate_window_resize(window, size(px(180.), px(200.)));
     update(&model, cx, |model| {
         model.style.expanded.size = Some(px(f32::NAN));
         model.style.expanded.icon_size = Some(px(1000.));

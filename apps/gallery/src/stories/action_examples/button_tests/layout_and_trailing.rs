@@ -90,11 +90,11 @@ fn toggle_button_full_width_custom_height_and_trailing_content_layout_rtl_and_mo
         })
     });
 
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.simulate_window_scale_factor_change(handle, 1.);
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut App| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -319,11 +319,11 @@ fn button_full_width_custom_height_trailing_content_and_loading_footprint(cx: &m
         })
     });
 
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.simulate_window_scale_factor_change(handle, 1.);
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut App| {
             window.refresh();
             window.draw(cx).clear(cx);

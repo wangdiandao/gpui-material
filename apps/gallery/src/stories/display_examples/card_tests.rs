@@ -332,8 +332,8 @@ fn nested_card_action_does_not_activate_its_parent(cx: &mut TestAppContext) {
     let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
         cx.new(|_| DisplayExamples::for_story(Story::Card))
     });
-    cx.simulate_window_resize(handle.into(), size(px(650.), px(870.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(650.), px(870.)));
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);
@@ -421,7 +421,7 @@ fn disabled_card_supplies_content_color_without_fading_custom_children(cx: &mut 
             explicit: explicit_init,
         })
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let theme = window_material_theme(window, cx);
@@ -461,8 +461,8 @@ fn static_card_supports_accessible_label_padding_gap_and_clipping(cx: &mut TestA
     });
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_resize(handle.into(), size(px(320.), px(240.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(320.), px(240.)));
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);

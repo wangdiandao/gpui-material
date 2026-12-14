@@ -401,7 +401,7 @@ mod tests {
                 })
             },
         );
-        let window: gpui::AnyWindowHandle = handle.into();
+        let window: gpui::AnyWindowHandle = handle;
         let state = cx.read_entity(&fixture, |f, _| f.state.clone());
 
         cx.update_window(window, |_, window, cx| {
@@ -540,7 +540,7 @@ mod tests {
             });
             cx.new(|_| PortraitHost { state })
         });
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
+        let mut visual = VisualTestContext::from_window(handle, cx);
         visual.simulate_accessibility_activation();
         for _ in 0..2 {
             visual.update(|window, cx| {

@@ -110,7 +110,7 @@ fn open(
     cx: &mut TestAppContext,
     editable: bool,
     count: usize,
-) -> (gpui::WindowHandle<gpui_base::Root>, Entity<Fixture>) {
+) -> (gpui::AnyWindowHandle, Entity<Fixture>) {
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
@@ -142,9 +142,9 @@ fn open(
     })
 }
 
-fn draw(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {
+fn draw(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle) {
     for _ in 0..2 {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.simulate_next_frame(cx);
             window.refresh();
@@ -166,21 +166,14 @@ fn field(window: &Window) -> ElementSnapshot {
     find(window, trigger.path(), &scoped("value")).unwrap()
 }
 
-fn click(
-    cx: &mut TestAppContext,
-    handle: gpui::WindowHandle<gpui_base::Root>,
-    position: Point<Pixels>,
-) {
-    VisualTestContext::from_window(handle.into(), cx)
-        .simulate_click(position, Modifiers::default());
+fn click(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle, position: Point<Pixels>) {
+    VisualTestContext::from_window(handle, cx).simulate_click(position, Modifiers::default());
     draw(cx, handle);
 }
 
-fn field_click(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {
+fn field_click(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle) {
     let position = cx
-        .update_window(handle.into(), |_, window, _| {
-            field(window).bounds().center()
-        })
+        .update_window(handle, |_, window, _| field(window).bounds().center())
         .unwrap();
     click(cx, handle, position);
 }
@@ -204,7 +197,7 @@ fn dropdown_selection_only_popup_focus_and_controlled_dismissal(cx: &mut TestApp
         })
     });
     field_click(cx, handle);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let menu = find(window, &[], &scoped("options")).unwrap();
         assert_eq!(menu.role(), Some(Role::ListBox));
         assert_eq!(menu.label(), Some("Custom destination options"));
@@ -212,9 +205,9 @@ fn dropdown_selection_only_popup_focus_and_controlled_dismissal(cx: &mut TestApp
         assert_eq!(field(window).focused(), Some(false));
     })
     .unwrap();
-    cx.simulate_keystrokes(handle.into(), "down enter");
+    cx.simulate_keystrokes(handle, "down enter");
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert_eq!(field(window).focused(), Some(true));
         assert_eq!(field(window).value(), Some("Option 0"));
         assert!(find(window, &[], &scoped("options")).is_none());
@@ -229,9 +222,9 @@ fn dropdown_selection_only_popup_focus_and_controlled_dismissal(cx: &mut TestApp
     .unwrap();
 
     field_click(cx, handle);
-    cx.simulate_keystrokes(handle.into(), "escape");
+    cx.simulate_keystrokes(handle, "escape");
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert_eq!(field(window).focused(), Some(true));
         assert_eq!(field(window).value(), Some("Option 0"));
         let view = view.read(cx);
@@ -249,7 +242,7 @@ fn dropdown_selection_only_popup_focus_and_controlled_dismissal(cx: &mut TestApp
         });
         draw(cx, handle);
     }
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert_eq!(field(window).focused(), Some(true));
         assert_eq!(view.read(cx).changes.len(), 5);
         assert_eq!(view.read(cx).dismissals, 2);
@@ -257,7 +250,7 @@ fn dropdown_selection_only_popup_focus_and_controlled_dismissal(cx: &mut TestApp
     .unwrap();
     field_click(cx, handle);
     let outside = cx
-        .update_window(handle.into(), |_, window, _| {
+        .update_window(handle, |_, window, _| {
             find(window, &[], &"outside".into())
                 .unwrap()
                 .bounds()
@@ -265,7 +258,7 @@ fn dropdown_selection_only_popup_focus_and_controlled_dismissal(cx: &mut TestApp
         })
         .unwrap();
     click(cx, handle, outside);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let view = view.read(cx);
         assert!(view.outside.is_focused(window));
         assert_eq!(view.dismissals, 3);
@@ -282,14 +275,14 @@ fn dropdown_editable_secondary_pointer_preserves_field_and_disabled_anchors_pres
     let (handle, view) = open(cx, true, 8);
     draw(cx, handle);
     let secondary = cx
-        .update_window(handle.into(), |_, window, _| {
+        .update_window(handle, |_, window, _| {
             let button = find(window, &[], &scoped("toggle-options")).unwrap();
             assert_eq!(button.label(), Some("Choose preset"));
             button.bounds().center()
         })
         .unwrap();
     click(cx, handle, secondary);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let view = view.read(cx);
         assert!(view.state.read(cx).is_open());
         assert_eq!(field(window).focused(), Some(true));
@@ -301,9 +294,9 @@ fn dropdown_editable_secondary_pointer_preserves_field_and_disabled_anchors_pres
     })
     .unwrap();
     draw(cx, handle);
-    cx.simulate_keystrokes(handle.into(), "enter");
+    cx.simulate_keystrokes(handle, "enter");
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let view = view.read(cx);
         assert!(view.state.read(cx).is_open());
         assert!(view.state.read(cx).selected_option_id().is_none());
@@ -318,7 +311,7 @@ fn dropdown_editable_secondary_pointer_preserves_field_and_disabled_anchors_pres
             .update(cx, |editor, cx| editor.unmark_text(window, cx));
     })
     .unwrap();
-    cx.simulate_keystrokes(handle.into(), "escape");
+    cx.simulate_keystrokes(handle, "escape");
     draw(cx, handle);
     cx.update(|cx| {
         view.update(cx, |view, cx| {
@@ -329,9 +322,9 @@ fn dropdown_editable_secondary_pointer_preserves_field_and_disabled_anchors_pres
     });
     draw(cx, handle);
     field_click(cx, handle);
-    cx.simulate_input(handle.into(), "x");
+    cx.simulate_input(handle, "x");
     click(cx, handle, secondary);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let view = view.read(cx);
         assert!(view.editor.read(cx).value().ends_with('x'));
         assert!(!view.state.read(cx).is_open());
@@ -345,7 +338,7 @@ fn dropdown_editable_secondary_pointer_preserves_field_and_disabled_anchors_pres
 #[gpui::test]
 fn dropdown_custom_surface_width_and_virtual_scroll_survive_rebuilding(cx: &mut TestAppContext) {
     let (handle, view) = open(cx, false, 500);
-    cx.simulate_window_resize(handle.into(), size(px(660.), px(360.)));
+    cx.simulate_window_resize(handle, size(px(660.), px(360.)));
     cx.update(|cx| {
         view.update(cx, |view, cx| {
             view.open = true;
@@ -354,7 +347,7 @@ fn dropdown_custom_surface_width_and_virtual_scroll_survive_rebuilding(cx: &mut 
     });
     draw(cx, handle);
     let popup = |window: &Window| find(window, &[], &scoped("options")).unwrap().bounds();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let bounds = popup(window);
         assert_eq!(bounds.size.width, px(230.));
         assert!(bounds.top() > field(window).bounds().bottom());
@@ -397,7 +390,7 @@ fn dropdown_custom_surface_width_and_virtual_scroll_survive_rebuilding(cx: &mut 
         })
     });
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let view = view.read(cx);
         assert_eq!(
             view.state
@@ -461,11 +454,11 @@ fn dropdown_with_shared_options_filters_case_insensitively_and_tracks_active_cho
         })
     });
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| window.focus_next(cx))
+    cx.update_window(handle, |_, window, cx| window.focus_next(cx))
         .unwrap();
-    cx.simulate_input(handle.into(), "hArBoR");
+    cx.simulate_input(handle, "hArBoR");
     draw(cx, handle);
-    cx.simulate_keystrokes(handle.into(), "down enter");
+    cx.simulate_keystrokes(handle, "down enter");
     draw(cx, handle);
     cx.update(|cx| {
         let state = view.read(cx).state.read(cx);

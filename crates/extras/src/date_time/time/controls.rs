@@ -619,8 +619,7 @@ mod tests {
                 let picker = cx.new(|cx| TimePickerState::new(window, cx));
                 cx.new(|_| Fixture { state: picker })
             })
-            .0
-            .into();
+            .0;
 
         cx.update_window(window, |_, window, cx| {
             window.draw(cx).clear(cx);

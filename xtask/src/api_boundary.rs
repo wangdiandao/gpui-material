@@ -50,6 +50,11 @@ const ALLOWLIST: [(&str, &str); 7] = [
     ),
 ];
 
+/// Items from `gpui-material-foundation` that expose third-party types in their
+/// public signatures and must remain scoped to `gpui_material::foundation`
+/// rather than being re-exported at the `gpui_material` facade root.
+const FOUNDATION_SCOPED_ONLY: [&str; 3] = ["Instant", "current_base_theme", "project_base_theme"];
+
 pub(crate) fn check() -> Result {
     let mut files = Vec::new();
     collect_crate_source_files(Path::new("crates"), &mut files)?;
@@ -114,11 +119,12 @@ fn verify_sources(sources: &[(String, String)], allowlist: &[(&str, &str)]) -> R
             seen.insert((path.clone(), stmt));
         }
 
-        if path == "crates/material/src/lib.rs" && facade_reexports_instant(content) {
-            violations.push(
-                "crates/material/src/lib.rs: `Instant` must stay scoped to `gpui_material::foundation`, not re-exported at the facade root"
-                    .to_owned(),
-            );
+        if path == "crates/material/src/lib.rs" {
+            for item in facade_leaked_foundation_items(content) {
+                violations.push(format!(
+                    "crates/material/src/lib.rs: `{item}` must stay scoped to `gpui_material::foundation`, not re-exported at the facade root"
+                ));
+            }
         }
     }
 
@@ -140,18 +146,23 @@ fn verify_sources(sources: &[(String, String)], allowlist: &[(&str, &str)]) -> R
     Ok(())
 }
 
-fn facade_reexports_instant(source: &str) -> bool {
+fn facade_leaked_foundation_items(source: &str) -> Vec<&'static str> {
     let stripped = strip_comments_and_strings(source);
+    let mut leaked = Vec::new();
     for stmt in extract_all_pub_uses(&stripped) {
-        if stmt.contains("gpui_material_foundation")
-            && stmt
-                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                .any(|token| token == "Instant")
-        {
-            return true;
+        if stmt.contains("gpui_material_foundation") {
+            for item in FOUNDATION_SCOPED_ONLY {
+                if stmt
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .any(|token| token == item)
+                    && !leaked.contains(&item)
+                {
+                    leaked.push(item);
+                }
+            }
         }
     }
-    false
+    leaked
 }
 
 fn extract_guarded_pub_uses(source: &str) -> Vec<String> {
@@ -409,16 +420,18 @@ mod tests {
         let stale_err = verify_sources(&[], &allow).unwrap_err().to_string();
         assert!(stale_err.contains("stale allowlist entry"), "{stale_err}");
 
-        let facade_instant = vec![
+        let facade_leaks = vec![
             ok_sources[0].clone(),
             (
                 "crates/material/src/lib.rs".to_owned(),
-                "pub use gpui_material_foundation::{Instant, MaterialRoot};".to_owned(),
+                "pub use gpui_material_foundation::{Instant, MaterialRoot, current_base_theme, project_base_theme};".to_owned(),
             ),
         ];
-        let err = verify_sources(&facade_instant, &allow)
+        let err = verify_sources(&facade_leaks, &allow)
             .unwrap_err()
             .to_string();
         assert!(err.contains("Instant"), "{err}");
+        assert!(err.contains("current_base_theme"), "{err}");
+        assert!(err.contains("project_base_theme"), "{err}");
     }
 }

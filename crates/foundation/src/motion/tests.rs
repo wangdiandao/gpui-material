@@ -276,7 +276,7 @@ fn overlay_presence_clamps_to_zero_duration_under_reduced_motion(cx: &mut gpui::
         })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
     })
     .unwrap();
@@ -290,7 +290,7 @@ fn overlay_presence_clamps_to_zero_duration_under_reduced_motion(cx: &mut gpui::
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
     })
     .unwrap();
@@ -305,7 +305,7 @@ fn overlay_presence_clamps_to_zero_duration_under_reduced_motion(cx: &mut gpui::
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
     })
     .unwrap();

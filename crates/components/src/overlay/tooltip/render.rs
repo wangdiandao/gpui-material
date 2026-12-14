@@ -493,7 +493,7 @@ mod tests {
         let (handle, _) =
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let interaction = cx.new(|cx| Interaction::new(window, cx));
             let state = cx.new(|_| TooltipState::new());
 

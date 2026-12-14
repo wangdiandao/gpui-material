@@ -121,7 +121,7 @@ fn breadcrumbs_fit_content_width_shrinks_in_flex_rows_and_collapses_when_constra
 
     // Wide viewport: FitContent shrinks to intrinsic path width and stays centered between
     // equal flex_1() wings and inside justify_center(), while default Fill stretches to 720px.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         render_settled(window, cx);
 
@@ -169,8 +169,8 @@ fn breadcrumbs_fit_content_width_shrinks_in_flex_rows_and_collapses_when_constra
     .unwrap();
 
     // Constrained viewport (220px): FitContent clamps and collapses middle segments into overflow.
-    cx.simulate_window_resize(handle.into(), size(px(220.), px(420.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(220.), px(420.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert!(window.find("bc-wings").bounds().size.width <= px(221.));
         assert!(window.find("bc-center").bounds().size.width <= px(221.));
@@ -183,8 +183,8 @@ fn breadcrumbs_fit_content_width_shrinks_in_flex_rows_and_collapses_when_constra
     .unwrap();
 
     // Widening back restores all segments with no overflow trigger.
-    cx.simulate_window_resize(handle.into(), size(px(720.), px(420.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(720.), px(420.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert!(window.try_find(wings_overflow).is_none());
         assert!(window.try_find(center_overflow).is_none());
@@ -295,7 +295,7 @@ fn tabs_default_sliding_indicator_and_fit_content_width(cx: &mut TestAppContext)
     // Frame 1: initial render settles indicator on "overview" with exactly one indicator quad
     // per Tabs row (no double underline), and FitContent shrinks between equal flex_1() wings.
     let (overview_cx, settings_cx) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.activate_window();
             render_settled(window, cx);
 
@@ -360,13 +360,13 @@ fn tabs_default_sliding_indicator_and_fit_content_width(cx: &mut TestAppContext)
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(60));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
         let default_row = window.find("default-tabs").bounds();
@@ -382,7 +382,7 @@ fn tabs_default_sliding_indicator_and_fit_content_width(cx: &mut TestAppContext)
 
     // Advance until settled on "settings".
     cx.executor().advance_clock(Duration::from_millis(800));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         let default_row = window.find("default-tabs").bounds();
         let quads = indicator_quads_in(window, default_row);
@@ -407,7 +407,7 @@ fn tabs_default_sliding_indicator_and_fit_content_width(cx: &mut TestAppContext)
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
         let default_row = window.find("default-tabs").bounds();
@@ -430,7 +430,7 @@ fn tabs_default_sliding_indicator_and_fit_content_width(cx: &mut TestAppContext)
         cx.set_reduce_motion(false);
     });
     let (rtl_overview_cx, rtl_settings_cx) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             set_window_material_theme(
                 Some(MaterialTheme::default().direction(Direction::Rtl)),
                 window,
@@ -462,13 +462,13 @@ fn tabs_default_sliding_indicator_and_fit_content_width(cx: &mut TestAppContext)
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(60));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.simulate_next_frame(cx);
         window.render_frame(cx);
         let default_row = window.find("default-tabs").bounds();
@@ -589,7 +589,7 @@ fn chip_group_scrollable_fit_content_shrinks_and_scrolls_when_constrained(cx: &m
         },
     );
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         render_settled(window, cx);
 

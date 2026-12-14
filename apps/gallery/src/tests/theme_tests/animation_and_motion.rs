@@ -44,11 +44,11 @@ fn offscreen_clipped_loading_and_progress_pause_without_scheduling_frames(cx: &m
         cx.new(|_| ClippedAnimationView { offscreen: true })
     });
 
-    cx.update_window(window.into(), |_, window, _| window.activate_window())
+    cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         assert!(window.is_window_active());
         window.refresh();
         window.draw(cx).clear(cx);
@@ -125,7 +125,7 @@ fn unified_animation_reverses_proportionally_and_settles_on_reduced_motion(
     });
 
     // Establish initial resting value at 0.0.
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.draw(cx).clear(cx);
         assert_eq!(*last.borrow(), (0.0, MotionStatus::Idle));
         assert_eq!(window.simulate_next_frame(cx), 0);
@@ -143,7 +143,7 @@ fn unified_animation_reverses_proportionally_and_settles_on_reduced_motion(
 
     // Advance 50ms (25%) and reverse back to 0.0 -> reversal should finish in 50ms (at 100ms total).
     cx.executor().advance_clock(Duration::from_millis(50));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         view.update(cx, |v, cx| {
             v.target = 0.0;
             cx.notify();
@@ -156,7 +156,7 @@ fn unified_animation_reverses_proportionally_and_settles_on_reduced_motion(
     .unwrap();
 
     cx.executor().advance_clock(Duration::from_millis(55));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         // Drain any frame scheduled prior to the clock jump, then render the settled frame.
         window.simulate_next_frame(cx);
         window.refresh();

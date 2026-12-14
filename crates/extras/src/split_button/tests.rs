@@ -164,15 +164,15 @@ mod gpui_tests {
             set_window_material_theme(Some(win_theme), window, cx);
             cx.new(|_| ChevronProbe)
         });
-        cx.simulate_window_resize(handle.into(), size(px(640.), px(400.)));
-        cx.update_window(handle.into(), |_, window, _| window.activate_window())
+        cx.simulate_window_resize(handle, size(px(640.), px(400.)));
+        cx.update_window(handle, |_, window, _| window.activate_window())
             .unwrap();
 
         let split_id = ElementId::from("spring-split");
         let secondary_id = ElementId::from((split_id.clone(), "secondary"));
 
         // Initial closed state rests at 0 rad.
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
         })
         .unwrap();
@@ -184,19 +184,19 @@ mod gpui_tests {
         );
 
         // Click trailing trigger to open menu -> spring starts animating (not snapped).
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let trigger = window.find(secondary_id.clone());
             click_point(window, cx, trigger.bounds().center());
         })
         .unwrap();
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
         })
         .unwrap();
 
         // Advance 24 ms -> intermediate angle strictly between 0 and PI.
         cx.executor().advance_clock(Duration::from_millis(24));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
         })
         .unwrap();
@@ -209,7 +209,7 @@ mod gpui_tests {
 
         // Advance until settled -> angle reaches PI.
         cx.executor().advance_clock(Duration::from_secs(2));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
         })
         .unwrap();
@@ -221,13 +221,13 @@ mod gpui_tests {
         );
 
         // Close via Escape -> spring animates smoothly back through an intermediate angle.
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             press_key(window, cx, "escape");
             window.render_frame(cx);
         })
         .unwrap();
         cx.executor().advance_clock(Duration::from_millis(24));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
         })
         .unwrap();
@@ -240,7 +240,7 @@ mod gpui_tests {
 
         // Settle closed.
         cx.executor().advance_clock(Duration::from_secs(2));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
         })
         .unwrap();
@@ -253,7 +253,7 @@ mod gpui_tests {
 
         // With reduced motion enabled, opening and closing snap instantaneously with 0 ms elapsed.
         cx.update(|cx| cx.set_reduce_motion(true));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let trigger = window.find(secondary_id.clone());
             click_point(window, cx, trigger.bounds().center());
             window.render_frame(cx);
@@ -266,7 +266,7 @@ mod gpui_tests {
             snapped_open.0
         );
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             press_key(window, cx, "escape");
             window.render_frame(cx);
         })
@@ -311,14 +311,14 @@ mod gpui_tests {
                 anchor: Anchor::TopLeft,
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(800.), px(500.)));
-        cx.update_window(handle.into(), |_, window, _| window.activate_window())
+        cx.simulate_window_resize(handle, size(px(800.), px(500.)));
+        cx.update_window(handle, |_, window, _| window.activate_window())
             .unwrap();
 
         let secondary_id = ElementId::from((ElementId::from("anchored-split"), "secondary"));
 
         // Default Anchor::TopLeft aligns the menu's left edge with the trigger's left edge.
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let trigger = window.find(secondary_id.clone());
             click_point(window, cx, trigger.bounds().center());
@@ -345,7 +345,7 @@ mod gpui_tests {
             this.anchor = Anchor::TopRight;
             cx.notify();
         });
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let trigger = window.find(secondary_id.clone());
             click_point(window, cx, trigger.bounds().center());
@@ -433,9 +433,9 @@ mod gpui_tests {
         });
         let (handle, _) =
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| HeightProbe));
-        cx.simulate_window_resize(handle.into(), size(px(640.), px(480.)));
+        cx.simulate_window_resize(handle, size(px(640.), px(480.)));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let quads = painted_quads(window);
             let scale = window.scale_factor();

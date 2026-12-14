@@ -1,13 +1,10 @@
 use std::time::Duration;
 
 use gpui::{
-    AppContext, Bounds, Context, ElementId, Entity, Hsla, IntoElement, ParentElement, Pixels,
-    Render, Role, Styled, TestAppContext, Window, WindowHandle, div, px,
+    AnyWindowHandle, AppContext, Bounds, Context, ElementId, Entity, Hsla, IntoElement,
+    ParentElement, Pixels, Render, Role, Styled, TestAppContext, Window, div, px,
 };
-use gpui_base::{
-    Root,
-    test_support::{ElementSnapshot, find},
-};
+use gpui_base::test_support::{ElementSnapshot, find};
 use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Button, ButtonColors, ButtonVariant, ContentArrangement, ControlElevations, FabColor, IconName,
@@ -21,10 +18,10 @@ use gpui_material::{
 const BAR: Hsla = gpui::hsla(0.52, 0.42, 0.42, 1.);
 const FAB: Hsla = gpui::hsla(0.81, 0.65, 0.51, 1.);
 
-type TestWindow = WindowHandle<Root>;
+type TestWindow = AnyWindowHandle;
 
 fn frame(handle: TestWindow, cx: &mut TestAppContext) {
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
     })
@@ -33,7 +30,7 @@ fn frame(handle: TestWindow, cx: &mut TestAppContext) {
 }
 
 fn direction(handle: TestWindow, direction: Direction, cx: &mut TestAppContext) {
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::default();
         theme.layout.direction = direction;
         set_window_material_theme(Some(theme), window, cx);
@@ -51,7 +48,7 @@ fn lookup(
     cx: &mut TestAppContext,
 ) -> ElementSnapshot {
     let id = id.into();
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         observed(window, id.clone()).unwrap_or_else(|| panic!("missing toolbar element {id:?}"))
     })
     .unwrap()
@@ -175,7 +172,7 @@ fn toolbar_content_keeps_native_editor_focus_and_independent_slots_during_resize
                 };
                 assert_eq!(edge_gap, px(11.));
             }
-            cx.update_window(handle.into(), |_, window, _| {
+            cx.update_window(handle, |_, window, _| {
                 let (_, corner) = paint(window, BAR);
                 assert_eq!(
                     corner,
@@ -190,7 +187,7 @@ fn toolbar_content_keeps_native_editor_focus_and_independent_slots_during_resize
         }
     }
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         editor
             .read(cx)
@@ -216,15 +213,15 @@ fn toolbar_content_keeps_native_editor_focus_and_independent_slots_during_resize
         lookup(handle, part("overflow"), cx).label(),
         Some("More actions")
     );
-    cx.simulate_keystrokes(handle.into(), "end");
-    cx.simulate_input(handle.into(), "c");
+    cx.simulate_keystrokes(handle, "end");
+    cx.simulate_input(handle, "c");
     cx.update(|cx| assert_eq!(editor.read(cx).value().as_ref(), "abc"));
     frame(handle, cx);
     assert_eq!(lookup(handle, "editor", cx).focused(), Some(true));
-    cx.update_window(handle.into(), |_, window, cx| window.blur(cx))
+    cx.update_window(handle, |_, window, cx| window.blur(cx))
         .unwrap();
     frame(handle, cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(observed(window, "editor").is_none());
         assert!(observed(window, "tail").is_some());
         assert!(observed(window, "body").is_some());
@@ -354,7 +351,7 @@ fn toolbar_exit_scroll_retargets_and_keeps_the_adjacent_fab_available(cx: &mut T
     frame(handle, cx);
     let rtl = lookup(handle, part("actions"), cx).bounds();
     assert!(rtl.left() > ltr.left());
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert_eq!(paint(window, FAB).0.size.width, px(80.));
     })
     .unwrap();
@@ -378,7 +375,7 @@ fn toolbar_exit_scroll_retargets_and_keeps_the_adjacent_fab_available(cx: &mut T
     cx.update(|cx| state.update(cx, |state, cx| state.settle(0., cx)));
     frame(handle, cx);
     assert_eq!(read(cx).0, read(cx).1);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(observed(window, part("edit")).is_none());
         assert_eq!(
             observed(window, part("fab")).unwrap().role(),
@@ -391,7 +388,7 @@ fn toolbar_exit_scroll_retargets_and_keeps_the_adjacent_fab_available(cx: &mut T
     assert_eq!(read(cx).0, px(0.));
     assert!(lookup(handle, part("edit"), cx).visible());
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.blur(cx);
         window.focus_next(cx);
@@ -403,7 +400,7 @@ fn toolbar_exit_scroll_retargets_and_keeps_the_adjacent_fab_available(cx: &mut T
     frame(handle, cx);
     assert_eq!(read(cx).0, px(0.));
     assert_eq!(lookup(handle, part("edit"), cx).focused(), Some(true));
-    cx.update_window(handle.into(), |_, window, cx| window.focus_next(cx))
+    cx.update_window(handle, |_, window, cx| window.focus_next(cx))
         .unwrap();
     frame(handle, cx);
     assert_eq!(read(cx).0, read(cx).1);
@@ -450,10 +447,10 @@ fn toolbar_action_with_icon_renders_custom_icons_inline_and_in_overflow(cx: &mut
     });
     let view_for_window = view.clone();
     let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
-    cx.simulate_window_resize(handle.into(), gpui::size(px(400.), px(280.)));
+    cx.simulate_window_resize(handle, gpui::size(px(400.), px(280.)));
     frame(handle, cx);
 
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(find(window, &[], &"custom-alpha-icon".into()).is_some());
         assert!(find(window, &[], &"custom-beta-icon".into()).is_some());
     })
@@ -469,7 +466,7 @@ fn toolbar_action_with_icon_renders_custom_icons_inline_and_in_overflow(cx: &mut
     frame(handle, cx);
 
     let overflow_center = cx
-        .update_window(handle.into(), |_, window, _| {
+        .update_window(handle, |_, window, _| {
             assert!(find(window, &[], &"custom-beta-icon".into()).is_none());
             find(window, &[], &part("overflow"))
                 .unwrap()
@@ -477,7 +474,7 @@ fn toolbar_action_with_icon_renders_custom_icons_inline_and_in_overflow(cx: &mut
                 .center()
         })
         .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.dispatch_event(
             gpui::MouseDownEvent {
@@ -504,7 +501,7 @@ fn toolbar_action_with_icon_renders_custom_icons_inline_and_in_overflow(cx: &mut
     .unwrap();
     frame(handle, cx);
 
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(find(window, &[], &"custom-beta-icon".into()).is_some());
     })
     .unwrap();
@@ -547,7 +544,7 @@ fn toolbar_action_show_label_renders_pill_wider_than_icon_only_in_ltr_and_rtl(
     });
     let view_for_window = view.clone();
     let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
-    cx.simulate_window_resize(handle.into(), gpui::size(px(600.), px(360.)));
+    cx.simulate_window_resize(handle, gpui::size(px(600.), px(360.)));
 
     let icon_id: ElementId = (part("publish"), "icon").into();
     let label_id: ElementId = (part("publish"), "label").into();
@@ -566,7 +563,7 @@ fn toolbar_action_show_label_renders_pill_wider_than_icon_only_in_ltr_and_rtl(
     assert_eq!(publish_bounds.size.height, px(48.));
     assert!(label_bounds.size.width > px(0.));
     assert!(icon_bounds.right() <= label_bounds.left());
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(observed(window, edit_label_id.clone()).is_none());
     })
     .unwrap();
@@ -594,7 +591,7 @@ fn toolbar_action_show_label_renders_pill_wider_than_icon_only_in_ltr_and_rtl(
     assert_eq!(vertical_publish.bounds().size.width, px(48.));
     assert_eq!(vertical_publish.bounds().size.height, px(48.));
     assert_eq!(vertical_publish.label(), Some("Publish"));
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(observed(window, label_id).is_none());
     })
     .unwrap();
@@ -681,7 +678,7 @@ fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
     });
     let view_for_window = view.clone();
     let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
-    cx.simulate_window_resize(handle.into(), gpui::size(px(720.), px(360.)));
+    cx.simulate_window_resize(handle, gpui::size(px(720.), px(360.)));
     frame(handle, cx);
 
     let theme = MaterialTheme::default();
@@ -692,7 +689,7 @@ fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
     let surface_low = color(theme.colors.color(ColorRole::SurfaceContainerLow));
 
     // Verify Filled (default & Danger), Outlined border, and Elevated fill paint expected theme roles.
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let quads = crate::painted_quads(window);
         assert!(
             quads
@@ -720,7 +717,7 @@ fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
     .unwrap();
 
     // Pointer click activates enabled labeled pill and ignores disabled pill.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.click(part("save"), cx);
         window.click(part("locked"), cx);
@@ -730,7 +727,7 @@ fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
     assert_eq!(locked.get(), 0);
 
     // Roving keyboard navigation focuses "save", moves right to "delete", and Enter activates "delete".
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.blur(cx);
         window.focus_next(cx);
         window.render_frame(cx);
@@ -751,14 +748,14 @@ fn toolbar_action_variants_tones_activate_and_forward_tone_to_overflow_menu(
     });
     frame(handle, cx);
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(observed(window, part("purge")).is_none());
         window.click(part("overflow"), cx);
     })
     .unwrap();
     frame(handle, cx);
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(window.try_find("purge").is_some());
         let quads = crate::painted_quads(window);
         assert!(

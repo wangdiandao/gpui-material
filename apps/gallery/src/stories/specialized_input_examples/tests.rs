@@ -22,10 +22,7 @@ fn part(parent: &'static str, suffix: &'static str) -> ElementId {
 fn open_story(
     story: Story,
     cx: &mut TestAppContext,
-) -> (
-    gpui::WindowHandle<gpui_base::Root>,
-    Entity<SpecializedInputExamples>,
-) {
+) -> (gpui::AnyWindowHandle, Entity<SpecializedInputExamples>) {
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
@@ -33,8 +30,8 @@ fn open_story(
     let (window, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
         cx.new(|cx| SpecializedInputExamples::new(story, window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(800.), px(1160.)));
-    cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
+    cx.simulate_window_resize(window, size(px(800.), px(1160.)));
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
         .unwrap();
     (window, view)
 }
@@ -55,7 +52,7 @@ fn number_input_steps_via_pointer_and_keyboard_clamps_bounds_and_mirrors_rtl(
         qty
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let spinbuttons = window.find_all_by_role(Role::SpinButton);
         assert!(!spinbuttons.is_empty());
         let dec = window.find(part("qty-input", "decrement"));
@@ -77,7 +74,7 @@ fn number_input_steps_via_pointer_and_keyboard_clamps_bounds_and_mirrors_rtl(
         );
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         // Keyboard Up / Down steps through gpui_base::NumberInput key context.
         window.press("up", cx);
         assert_eq!(qty.read(cx).value(cx), Some(6.0));
@@ -132,7 +129,7 @@ fn otp_input_handles_typing_navigation_paste_disabled_error_and_ltr_slots_in_rtl
         otp
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         // Click slot 0 to focus, then type 4 digits.
         window.click(part("otp-verify", "slot-0"), cx);
         for key in ["1", "2", "3", "4"] {
@@ -166,7 +163,7 @@ fn otp_input_handles_typing_navigation_paste_disabled_error_and_ltr_slots_in_rtl
         assert_eq!(completed.borrow().as_slice(), &["654321"]);
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         // Disabled OTP ignores input; error OTP exposes Role::Alert caption.
         window.click(part("otp-disabled", "slot-0"), cx);
         window.press("0", cx);
@@ -205,7 +202,7 @@ fn color_picker_selects_swatches_converts_argb_for_dynamic_color_and_opens_popov
         seed
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         // Initial seed is Material baseline purple (#6750A4).
         assert_eq!(
             seed.read(cx).argb(cx),
@@ -233,7 +230,7 @@ fn color_picker_selects_swatches_converts_argb_for_dynamic_color_and_opens_popov
         );
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         // Popover trigger opens on click and closes on Escape.
         let accent = view.read(cx).accent_picker.clone();
         assert!(!accent.read(cx).is_open(cx));
@@ -306,9 +303,9 @@ fn color_picker_2d_area_supports_pointer_drag_keyboard_stepping_and_clearable_re
             changes: changes_for_view,
         })
     });
-    cx.simulate_window_resize(window.into(), size(px(640.), px(720.)));
+    cx.simulate_window_resize(window, size(px(640.), px(720.)));
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 

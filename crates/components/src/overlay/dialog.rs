@@ -277,7 +277,7 @@ impl Dialog {
                 }
             })
         });
-        cx.spawn(async move |_| Ok(Some(task.await?.into())))
+        cx.spawn(async move |_| Ok(Some(task.await?)))
     }
 
     /// Sets the presentation variant (default [`DialogVariant::Basic`]).

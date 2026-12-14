@@ -60,7 +60,7 @@ fn window(
     initial: usize,
     scroll: bool,
 ) -> (
-    gpui::WindowHandle<gpui_base::Root>,
+    gpui::AnyWindowHandle,
     Entity<Controlled>,
     Entity<CarouselState>,
 ) {
@@ -81,8 +81,8 @@ fn window(
     (handle, view, state)
 }
 
-fn draw(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {
-    cx.update_window(handle.into(), |_, window, cx| {
+fn draw(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle) {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);
@@ -91,13 +91,8 @@ fn draw(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {
     cx.run_until_parked();
 }
 
-fn gesture(
-    cx: &mut TestAppContext,
-    handle: gpui::WindowHandle<gpui_base::Root>,
-    delta: f32,
-    phase: TouchPhase,
-) {
-    cx.update_window(handle.into(), |_, window, cx| {
+fn gesture(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle, delta: f32, phase: TouchPhase) {
+    cx.update_window(handle, |_, window, cx| {
         let carousel = find(window, &[], &"controlled-carousel".into()).unwrap();
         let event = ScrollEvent {
             position: carousel.bounds().center(),
@@ -131,9 +126,9 @@ fn carousel_readable_position_survives_resize_reorder_and_disabled_user_scroll(
         assert_eq!(value.current_item_id().map(AsRef::as_ref), Some("market"));
         assert_eq!(value.current_item_offset_fraction(), 0.);
     });
-    cx.simulate_window_resize(handle.into(), size(px(380.), px(350.)));
+    cx.simulate_window_resize(handle, size(px(380.), px(350.)));
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let viewport = find(window, &[], &"controlled-carousel".into())
             .unwrap()
             .bounds();
@@ -143,7 +138,7 @@ fn carousel_readable_position_survives_resize_reorder_and_disabled_user_scroll(
         window.focus_next(cx);
     })
     .unwrap();
-    cx.simulate_keystrokes(handle.into(), "down");
+    cx.simulate_keystrokes(handle, "down");
     gesture(cx, handle, -260., TouchPhase::Moved);
     gesture(cx, handle, 0., TouchPhase::Ended);
     draw(cx, handle);
@@ -333,7 +328,7 @@ fn carousel_parallax_masks_arbitrary_content_and_preserves_child_activation(
         })
     });
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let child = find(window, &[], &"parallax-child".into()).unwrap();
         assert!(child.bounds().left() > px(80.));
         assert_eq!(child.bounds().size.width, px(120.));
@@ -355,7 +350,7 @@ fn carousel_parallax_masks_arbitrary_content_and_preserves_child_activation(
     })
     .unwrap();
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let button = find(window, &[], &"parallax-button".into()).unwrap();
         assert_eq!(button.focused(), Some(true));
         let key = Keystroke::parse_with_os("space", cx.platform_info().os).unwrap();
@@ -375,7 +370,7 @@ fn carousel_parallax_masks_arbitrary_content_and_preserves_child_activation(
     assert!(activated.get());
     cx.update(|cx| cx.set_reduce_motion(true));
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert_eq!(
             find(window, &[], &"parallax-child".into())
                 .unwrap()

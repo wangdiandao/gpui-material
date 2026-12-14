@@ -765,7 +765,7 @@ mod tests {
                     }
                 })
             });
-        let window: gpui::AnyWindowHandle = handle.into();
+        let window: gpui::AnyWindowHandle = handle;
         let state = cx.read_entity(&fixture, |f, _| f.state.clone());
 
         cx.update_window(window, |_, window, cx| {
@@ -846,7 +846,7 @@ mod tests {
                 }
             })
         });
-        let window: gpui::AnyWindowHandle = handle.into();
+        let window: gpui::AnyWindowHandle = handle;
         let (state, today) = cx.read_entity(&fixture, |f, _| (f.state.clone(), f.today));
         cx.simulate_window_resize(window, size(px(640.), px(640.)));
 

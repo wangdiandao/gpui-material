@@ -172,7 +172,7 @@ fn open(
     let view_for_window = view.clone();
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
-    let pair = (handle.into(), view);
+    let pair = (handle, view);
     cx.simulate_window_resize(pair.0, size(px(720.), px(560.)));
     cx.update_window(pair.0, |_, window, cx| {
         window.activate_window();
@@ -547,8 +547,7 @@ fn connected_single_select_and_optional_select_shortcuts_update_selection(cx: &m
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(640.), px(480.)));
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
@@ -665,8 +664,7 @@ fn button_group_and_item_tone_applies_to_visible_and_overflow_items(cx: &mut Tes
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(360.), px(260.)));
     draw(cx, handle);
 
@@ -807,8 +805,7 @@ fn weighted_button_group_does_not_animate_from_viewport_width_on_mount(cx: &mut 
         .open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|_| NarrowWeightedGroup)
         })
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(960.), px(480.)));
 
     // First draw measures the 290px container; second draw lays out weighted items
@@ -925,8 +922,7 @@ fn button_group_reexpands_in_flex_none_container_when_labels_grow(cx: &mut TestA
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(800.), px(320.)));
     draw(cx, handle);
 
@@ -1022,8 +1018,7 @@ fn button_group_in_fixed_narrow_container_folds_growing_labels_without_relayout_
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(800.), px(320.)));
     draw(cx, handle);
 
@@ -1212,8 +1207,7 @@ fn button_group_roles_expose_radio_and_tab_semantics_for_pointer_and_keyboard(
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(720.), px(520.)));
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();

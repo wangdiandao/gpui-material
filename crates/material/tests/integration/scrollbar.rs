@@ -13,9 +13,9 @@ use gpui::{
 use gpui_material::{
     Button, Dialog, DialogState, MaterialTheme, Menu, MenuItem, ReduceMotionPreference, Scrollbar,
     ScrollbarColors, ScrollbarMode, ScrollbarPlacement, ScrollbarStyle, Sheet, SheetEdge,
-    SheetMode, ThemeScope, current_base_theme,
-    foundation::color,
-    project_base_theme, set_material_theme, set_reduce_motion_preference,
+    SheetMode, ThemeScope,
+    foundation::{color, current_base_theme, project_base_theme},
+    set_material_theme, set_reduce_motion_preference,
     test::{TestAppContextExt as _, TestWindowExt as _, painted_quads},
     theme::{Appearance, ColorRole, Direction, MotionScheme, StateLayer},
 };
@@ -63,7 +63,7 @@ fn project_base_theme_projects_m3_radii_motion_scheme_and_reduce_motion_guard(
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyView));
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
 
         let standard = MaterialTheme::baseline(Appearance::Light).motion(MotionScheme::Standard);
@@ -197,7 +197,7 @@ fn interactive_scrollbar_drag_track_jump_rtl_theme_scope_and_zero_fps_guards(
             clipped_offscreen: false,
         })
     });
-    let win: gpui::AnyWindowHandle = handle.into();
+    let win: gpui::AnyWindowHandle = handle;
 
     cx.update_window(win, |_, window, cx| {
         window.activate_window();
@@ -486,7 +486,7 @@ fn menu_dialog_and_side_sheet_attach_default_interactive_scrollbars(cx: &mut Tes
             sheet_state,
         })
     });
-    let win: gpui::AnyWindowHandle = handle.into();
+    let win: gpui::AnyWindowHandle = handle;
 
     let wheel_and_drag_scrollbar = |window: &mut Window,
                                     cx: &mut gpui::App,

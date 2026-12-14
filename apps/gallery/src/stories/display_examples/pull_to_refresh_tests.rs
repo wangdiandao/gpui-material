@@ -115,8 +115,7 @@ impl Harness {
                 set_window_material_theme(Some(theme), window, cx);
                 view_for_window
             })
-            .0
-            .into();
+            .0;
         let result = Self {
             window,
             view,

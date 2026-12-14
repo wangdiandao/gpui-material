@@ -10,6 +10,10 @@ See [versioning and releases](docs/release.md) for the release process.
   - Migration: replace `gpui = { package = "gpui-pre", version = "=0.3.16" }` and `gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", ... }` in downstream `Cargo.toml` files with `gpui = "=0.3.0"` and `gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }`, and align direct `gpui-base` imports with `=1.0.0`.
 - **Breaking (`gpui-material`, `gpui-material-components`)**: Remove the deprecated `SliderScale` re-export from `gpui-material-components` and the `gpui-material` facade root.
   - Migration: use `gpui_base::ValueMapping` with `SliderState::mapping` instead.
+- **Breaking (`gpui-material`, `gpui-material-foundation`)**: Tighten the `gpui-base` public API boundary:
+  - `MaterialRoot::open_window` now returns `gpui::Task<gpui::Result<gpui::AnyWindowHandle>>` and `TestAppContextExt::open_material_window` now returns `(gpui::AnyWindowHandle, gpui::Entity<V>)` instead of `gpui::WindowHandle<gpui_base::Root>`, aligning with `Dialog::open_window` and `TestAppContextExt::wait_for` and removing `gpui_base::Root` from public signatures.
+  - Remove `current_base_theme` and `project_base_theme` from the `gpui_material` facade root; both remain available under `gpui_material::foundation` for callers explicitly integrating with `gpui-base`.
+  - Migration: pass handles returned by `MaterialRoot::open_window` / `open_material_window` as `gpui::AnyWindowHandle` (dropping redundant `.into()` calls, or calling `.downcast::<gpui_base::Root>()` if typed access is required), and import `current_base_theme` / `project_base_theme` from `gpui_material::foundation`.
 
 ### Gallery
 

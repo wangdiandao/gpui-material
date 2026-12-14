@@ -823,7 +823,7 @@ mod tests {
                 }
             },
         );
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
+        let mut visual = VisualTestContext::from_window(handle, cx);
         visual.simulate_accessibility_activation();
         for _ in 0..2 {
             visual.update(|window, cx| {

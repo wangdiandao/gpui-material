@@ -130,8 +130,7 @@ fn facade_fab_keeps_the_default_size_and_paints_independent_appearance(cx: &mut 
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         let node = |id| find(window, &[], &gpui::ElementId::Name(id)).unwrap();
@@ -273,8 +272,7 @@ fn facade_fab_retargets_visibility_and_releases_focus_when_hiding(cx: &mut TestA
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let set_visible = |visible, cx: &mut TestAppContext| {
         cx.update(|cx| {
             view.update(cx, |view, cx| {

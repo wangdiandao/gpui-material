@@ -155,7 +155,6 @@ fn switch_custom_thumb_inherits_state_palette_and_stays_centered(cx: &mut TestAp
             }
         })
     });
-    let handle = AnyWindowHandle::from(handle);
     cx.simulate_window_scale_factor_change(handle, 1.);
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
@@ -336,10 +335,10 @@ fn keyboard_switch_press_uses_the_same_thumb_feedback_as_pointer(cx: &mut TestAp
     let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
         cx.new(|cx| SelectionExamples::for_story(Story::Switch, cx))
     });
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(window.is_window_active());
         draw(window, cx);
         window.focus_next(cx);
@@ -422,7 +421,7 @@ fn switch_interpolates_size_and_position_and_respects_reduced_motion(cx: &mut Te
         cx.new(SelectionExamples::new)
     });
     let sample = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             draw(window, cx);
             let thumb = find(
                 window,
@@ -512,7 +511,7 @@ fn switch_show_label_and_label_content_keep_accessibility_and_interactivity(
             rich_requests: Vec::new(),
         })
     });
-    let handle: AnyWindowHandle = handle.into();
+    let handle: AnyWindowHandle = handle;
 
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();

@@ -179,8 +179,7 @@ fn example(
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
@@ -397,7 +396,7 @@ fn progress_semantic_tone_applies_stroke_roles_and_yields_to_explicit_overrides(
     let (handle, _) =
         cx.open_material_window(Default::default(), |_, cx| cx.new(|_| TonedProgress));
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let theme = MaterialTheme::baseline(Appearance::Light);
         let error = color(theme.colors.color(ColorRole::Error));
         let error_container = color(theme.colors.color(ColorRole::ErrorContainer));
@@ -498,8 +497,7 @@ fn determinate_wavy_progress_is_idle_by_default_and_respects_animate_determinate
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();

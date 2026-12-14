@@ -22,7 +22,7 @@ fn dropdown_filters_cancels_and_commits_to_owner(cx: &mut TestAppContext) {
     let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| DropdownExamples::new(window, cx))
     });
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let focus = window.focused(cx);
@@ -46,14 +46,14 @@ fn dropdown_filters_cancels_and_commits_to_owner(cx: &mut TestAppContext) {
         window.draw(cx).clear(cx);
     })
     .unwrap();
-    cx.simulate_input(window.into(), "北");
+    cx.simulate_input(window, "北");
     cx.run_until_parked();
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     cx.update(|cx| assert!(view.read(cx).destination.is_empty()));
-    cx.simulate_input(window.into(), "上");
+    cx.simulate_input(window, "上");
     cx.run_until_parked();
     let options_bounds = |cx: &mut TestAppContext, state| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(window, &[], &state).map(|row| row.bounds())
@@ -67,12 +67,12 @@ fn dropdown_filters_cancels_and_commits_to_owner(cx: &mut TestAppContext) {
     assert!(collapsed.size.width < expanded.size.width);
     assert!(collapsed.size.height < expanded.size.height);
     assert_eq!(collapsed.top(), expanded.top());
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), "enter");
+    cx.simulate_keystrokes(window, "enter");
     cx.update(|cx| assert_eq!(view.read(cx).destination.as_ref(), "上海"));
     assert!(options_bounds(cx, city_part("options-exit")).is_some());
     cx.executor().advance_clock(Duration::from_millis(60));
@@ -97,7 +97,7 @@ fn dropdown_modes_preserve_focus_and_show_caret_only_when_editable(cx: &mut Test
         cx.new(|cx| DropdownExamples::new(window, cx))
     });
     let click_field = |cx: &mut TestAppContext, id: &'static str| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.activate_window();
             window.refresh();
             window.draw(cx).clear(cx);
@@ -129,7 +129,7 @@ fn dropdown_modes_preserve_focus_and_show_caret_only_when_editable(cx: &mut Test
         .unwrap();
     };
     let is_open = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(
@@ -142,7 +142,7 @@ fn dropdown_modes_preserve_focus_and_show_caret_only_when_editable(cx: &mut Test
         .unwrap()
     };
     let assert_paint = |cx: &mut TestAppContext, id: &'static str, caret_visible| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let trigger = find(window, &[], &(ElementId::from(id), "combobox").into()).unwrap();
@@ -180,19 +180,19 @@ fn dropdown_modes_preserve_focus_and_show_caret_only_when_editable(cx: &mut Test
     click_field(cx, "language");
     assert!(is_open(cx), "the whole readonly field is the menu anchor");
     assert_paint(cx, "language", false);
-    cx.simulate_keystrokes(window.into(), "space");
+    cx.simulate_keystrokes(window, "space");
     assert!(!is_open(cx));
-    cx.simulate_keystrokes(window.into(), "space");
+    cx.simulate_keystrokes(window, "space");
     assert!(is_open(cx));
-    cx.simulate_keystrokes(window.into(), "down down enter");
+    cx.simulate_keystrokes(window, "down down enter");
     assert!(!is_open(cx));
     assert_eq!(assert_paint(cx, "language", false), "简体中文");
-    cx.simulate_keystrokes(window.into(), "space");
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "space");
+    cx.simulate_keystrokes(window, "escape");
     assert!(!is_open(cx));
     click_field(cx, "language");
     let option_position = cx
-        .update_window(window.into(), |_, window, cx| {
+        .update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let menu = find(
@@ -205,7 +205,7 @@ fn dropdown_modes_preserve_focus_and_show_caret_only_when_editable(cx: &mut Test
             point(menu.bounds().right() - px(16.), option.bounds().center().y)
         })
         .unwrap();
-    VisualTestContext::from_window(window.into(), cx)
+    VisualTestContext::from_window(window, cx)
         .simulate_click(option_position, Modifiers::default());
     assert!(!is_open(cx));
     assert_eq!(assert_paint(cx, "language", false), "日本語");
@@ -236,21 +236,21 @@ fn dropdown_keyboard_choice_scrolls_into_the_visible_list(cx: &mut TestAppContex
         cx.new(|_| Example(state))
     });
     let draw = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
         .unwrap();
     };
     draw(cx);
-    cx.update_window(handle.into(), |_, window, cx| window.focus_next(cx))
+    cx.update_window(handle, |_, window, cx| window.focus_next(cx))
         .unwrap();
     for _ in 0..16 {
-        cx.simulate_keystrokes(handle.into(), "down");
+        cx.simulate_keystrokes(handle, "down");
         draw(cx);
     }
     let assert_visible = |cx: &mut TestAppContext, id: &str| {
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let list = find(
                 window,
                 &[],
@@ -267,7 +267,7 @@ fn dropdown_keyboard_choice_scrolls_into_the_visible_list(cx: &mut TestAppContex
     };
     assert_visible(cx, "option-15");
     for _ in 0..15 {
-        cx.simulate_keystrokes(handle.into(), "up");
+        cx.simulate_keystrokes(handle, "up");
         draw(cx);
     }
     assert_visible(cx, "option-0");
@@ -322,14 +322,14 @@ fn dropdown_virtualizes_full_model_navigation_and_preserves_identity(cx: &mut Te
         })
     });
     let draw = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
         .unwrap();
     };
     let assert_row = |cx: &mut TestAppContext, id: &str| {
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let rows: Vec<_> = snapshots(window)
                 .into_iter()
                 .filter(|node| node.role() == Some(Role::ListBoxOption))
@@ -361,16 +361,16 @@ fn dropdown_virtualizes_full_model_navigation_and_preserves_identity(cx: &mut Te
         .unwrap();
     };
     draw(cx);
-    cx.update_window(handle.into(), |_, window, cx| window.focus_next(cx))
+    cx.update_window(handle, |_, window, cx| window.focus_next(cx))
         .unwrap();
-    cx.simulate_keystrokes(handle.into(), "down");
+    cx.simulate_keystrokes(handle, "down");
     draw(cx);
     assert_row(cx, "option-0");
-    cx.simulate_keystrokes(handle.into(), "up");
+    cx.simulate_keystrokes(handle, "up");
     draw(cx);
     assert_row(cx, "option-1999");
     // Identical theme values still refresh fonts and invalidate row measurements.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let theme = window_material_theme(window, cx).clone();
         let before = font_cache_revision(cx);
         set_window_material_theme(Some(theme), window, cx);
@@ -387,7 +387,7 @@ fn dropdown_virtualizes_full_model_navigation_and_preserves_identity(cx: &mut Te
     });
     draw(cx);
     assert_row(cx, "option-1999");
-    cx.simulate_keystrokes(handle.into(), "enter");
+    cx.simulate_keystrokes(handle, "enter");
     draw(cx);
     cx.update(|cx| {
         assert_eq!(
@@ -395,9 +395,9 @@ fn dropdown_virtualizes_full_model_navigation_and_preserves_identity(cx: &mut Te
             &[SharedString::from("Option 1999")]
         )
     });
-    cx.simulate_keystrokes(handle.into(), "space");
+    cx.simulate_keystrokes(handle, "space");
     draw(cx);
-    cx.simulate_keystrokes(handle.into(), "down");
+    cx.simulate_keystrokes(handle, "down");
     draw(cx);
     cx.update(|cx| {
         view.update(cx, |view, cx| {
@@ -406,10 +406,10 @@ fn dropdown_virtualizes_full_model_navigation_and_preserves_identity(cx: &mut Te
         })
     });
     draw(cx);
-    cx.simulate_keystrokes(handle.into(), "down enter escape");
+    cx.simulate_keystrokes(handle, "down enter escape");
     draw(cx);
     cx.update(|cx| assert_eq!(view.read(cx).selected.len(), 1));
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(
             find(
                 window,
@@ -460,19 +460,19 @@ fn dropdown_keeps_multiline_row_measurements(cx: &mut TestAppContext) {
         cx.new(|_| Example(state))
     });
     let draw = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
         .unwrap();
     };
     draw(cx);
-    cx.update_window(handle.into(), |_, window, cx| window.focus_next(cx))
+    cx.update_window(handle, |_, window, cx| window.focus_next(cx))
         .unwrap();
-    cx.simulate_keystrokes(handle.into(), "down");
+    cx.simulate_keystrokes(handle, "down");
     draw(cx);
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let short = find(window, &[], &"short".into()).unwrap().bounds();
         let multiline = find(window, &[], &"multiline".into()).unwrap().bounds();
         assert_eq!(short.size.height, px(48.));

@@ -85,7 +85,7 @@ fn subtree_theme_reaches_the_dialog_and_restores_the_parent(cx: &mut TestAppCont
         })
     });
     samples.borrow_mut().clear();
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(
@@ -170,10 +170,10 @@ fn subtree_theme_keeps_base_editor_and_bound_action_local(cx: &mut TestAppContex
     });
     let field = cx.read_entity(&view, |v, _| v.field.clone());
 
-    cx.update_window(window.into(), |_, window, _| window.activate_window())
+    cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         field.update(cx, |state, cx| state.focus(window, cx));
         window.refresh();
         window.draw(cx).clear(cx);
@@ -297,7 +297,7 @@ fn subtree_theme_isolates_multiline_editor_scrollbar_and_current_base_theme(
         })
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);
@@ -400,7 +400,7 @@ fn theme_scope_density_and_roving_focus_home_end(cx: &mut TestAppContext) {
         })
     });
     cx.run_until_parked();
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.draw(cx).clear(cx);
         assert_eq!(*observed.borrow(), Some((Direction::Rtl, Density::Compact)));
 

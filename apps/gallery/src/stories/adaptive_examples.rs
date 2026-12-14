@@ -424,7 +424,7 @@ mod tests {
         });
         let draw = |cx: &mut TestAppContext| {
             for _ in 0..2 {
-                cx.update_window(window.into(), |_, window, cx| {
+                cx.update_window(window, |_, window, cx| {
                     window.refresh();
                     window.draw(cx).clear(cx);
                 })
@@ -433,11 +433,11 @@ mod tests {
             }
         };
         let observe = |cx: &mut TestAppContext, id: ElementId| -> Option<ElementSnapshot> {
-            cx.update_window(window.into(), |_, window, _| find(window, &[], &id))
+            cx.update_window(window, |_, window, _| find(window, &[], &id))
                 .unwrap()
         };
         let resize = |cx: &mut TestAppContext, width| {
-            cx.simulate_window_resize(window.into(), size(px(width), px(540.)));
+            cx.simulate_window_resize(window, size(px(width), px(540.)));
             draw(cx);
         };
         let click = |cx: &mut TestAppContext, id: ElementId| {
@@ -445,7 +445,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing {id:?}"))
                 .bounds()
                 .center();
-            cx.update_window(window.into(), |_, window, cx| {
+            cx.update_window(window, |_, window, cx| {
                 window.dispatch_event(
                     gpui::MouseDownEvent {
                         button: gpui::MouseButton::Left,

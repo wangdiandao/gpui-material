@@ -114,8 +114,8 @@ fn list_section_segmented_applies_grouped_corners_and_unified_roving_focus(
         window.draw(cx).clear(cx);
     };
 
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_scale_factor_change(handle, 1.);
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 
@@ -338,7 +338,7 @@ fn settings_tiles_preserve_track_focus_interaction_source_trailing_slot_and_choi
         window.draw(cx).clear(cx);
     };
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 

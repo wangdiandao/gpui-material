@@ -106,9 +106,9 @@ fn tree_container_exposes_region_role_and_accessible_label(cx: &mut gpui::TestAp
             default_labeled,
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(500.), px(500.)));
+    cx.simulate_window_resize(handle, size(px(500.), px(500.)));
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 

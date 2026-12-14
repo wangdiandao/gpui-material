@@ -119,7 +119,7 @@ fn button_group_facade_exposes_group_roles_selection_and_width_invalidation(
         },
     );
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         render_settled(window, cx);
 
@@ -250,8 +250,8 @@ fn button_group_shrink_wrap_does_not_falsely_overflow_at_fractional_dpi(cx: &mut
     );
 
     for scale in [1.25_f32, 1.5, 1.75, 1.0, 1.25] {
-        cx.simulate_window_scale_factor_change(handle.into(), scale);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_scale_factor_change(handle, scale);
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             render_settled(window, cx);
 
@@ -281,9 +281,9 @@ fn button_group_shrink_wrap_does_not_falsely_overflow_at_fractional_dpi(cx: &mut
 
     // Overflowing inside a narrow shrink-wrap container at 125% DPI must stabilize without
     // cascading collapse, and recover all 4 items when widened again.
-    cx.simulate_window_scale_factor_change(handle.into(), 1.25);
-    cx.simulate_window_resize(handle.into(), size(px(240.), px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_scale_factor_change(handle, 1.25);
+    cx.simulate_window_resize(handle, size(px(240.), px(400.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         let custom_overflow = ElementId::from((ElementId::from("dpi-custom"), "overflow"));
         assert!(window.try_find(custom_overflow).is_some());
@@ -294,8 +294,8 @@ fn button_group_shrink_wrap_does_not_falsely_overflow_at_fractional_dpi(cx: &mut
     })
     .unwrap();
 
-    cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(800.), px(400.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         let custom_overflow = ElementId::from((ElementId::from("dpi-custom"), "overflow"));
         assert!(window.try_find(custom_overflow).is_none());
@@ -362,7 +362,7 @@ fn button_group_fixed_width_container_does_not_flicker_when_viewport_widens(
     let fill_overflow = ElementId::from((ElementId::from("fixed-fill"), "overflow"));
     let shrink_overflow = ElementId::from((ElementId::from("fixed-shrink"), "overflow"));
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         render_settled(window, cx);
         assert!(window.try_find(fill_overflow.clone()).is_some());
@@ -377,8 +377,8 @@ fn button_group_fixed_width_container_does_not_flicker_when_viewport_widens(
     // once when viewport growth exceeds an item width, then latches constrained with 0 flicker.
     let mut shrink_probe_frames = 0usize;
     for width in [510., 520., 540., 580., 640., 720., 820., 960., 1120.] {
-        cx.simulate_window_resize(handle.into(), size(px(width), px(400.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(width), px(400.)));
+        cx.update_window(handle, |_, window, cx| {
             // Inspect every single intermediate frame after the resize, not just settled state.
             for frame in 0..3 {
                 window.simulate_next_frame(cx);
@@ -470,7 +470,7 @@ fn button_group_flex_and_shrink_wrap_recover_cleanly_when_space_grows(cx: &mut T
     let shrink_overflow = ElementId::from((ElementId::from("shrink-group"), "overflow"));
 
     // At viewport 400px: flex pane = 200px (1 item + overflow); shrink-wrap = 400px (all 4).
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         render_settled(window, cx);
         assert_eq!(count_visible_items(window, "flex-group", &items), 1);
@@ -482,8 +482,8 @@ fn button_group_flex_and_shrink_wrap_recover_cleanly_when_space_grows(cx: &mut T
 
     // Widen to 450px: flex pane becomes 250px (fits 2 + overflow = 212px, NOT all 4 = 326px).
     // Must never flash all 4 items on any intermediate frame!
-    cx.simulate_window_resize(handle.into(), size(px(450.), px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(450.), px(400.)));
+    cx.update_window(handle, |_, window, cx| {
         for frame in 0..3 {
             window.simulate_next_frame(cx);
             window.render_frame(cx);
@@ -499,8 +499,8 @@ fn button_group_flex_and_shrink_wrap_recover_cleanly_when_space_grows(cx: &mut T
     .unwrap();
 
     // Widen to 600px: flex pane becomes 400px -> all 4 items recover cleanly.
-    cx.simulate_window_resize(handle.into(), size(px(600.), px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(600.), px(400.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert_eq!(count_visible_items(window, "flex-group", &items), 4);
         assert!(window.try_find(flex_overflow.clone()).is_none());
@@ -508,8 +508,8 @@ fn button_group_flex_and_shrink_wrap_recover_cleanly_when_space_grows(cx: &mut T
     .unwrap();
 
     // Shrink viewport to 200px so shrink-wrap collapses to 1 item + overflow (130px).
-    cx.simulate_window_resize(handle.into(), size(px(200.), px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(200.), px(400.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert_eq!(count_visible_items(window, "shrink-group", &items), 1);
         assert!(window.try_find(shrink_overflow.clone()).is_some());
@@ -517,8 +517,8 @@ fn button_group_flex_and_shrink_wrap_recover_cleanly_when_space_grows(cx: &mut T
     .unwrap();
 
     // Widen shrink-wrap viewport to 250px -> expands cleanly to 2 items + overflow without flashing all 4.
-    cx.simulate_window_resize(handle.into(), size(px(250.), px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(250.), px(400.)));
+    cx.update_window(handle, |_, window, cx| {
         for frame in 0..3 {
             window.simulate_next_frame(cx);
             window.render_frame(cx);
@@ -534,8 +534,8 @@ fn button_group_flex_and_shrink_wrap_recover_cleanly_when_space_grows(cx: &mut T
     .unwrap();
 
     // Widen shrink-wrap viewport to 400px -> recovers all 4 items with zero overflow.
-    cx.simulate_window_resize(handle.into(), size(px(400.), px(400.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(400.), px(400.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert_eq!(count_visible_items(window, "shrink-group", &items), 4);
         assert!(window.try_find(shrink_overflow.clone()).is_none());
@@ -647,8 +647,8 @@ fn button_group_fit_content_width_shrinks_in_flex_rows_and_overflows_when_constr
     // centered between equal flex_1() wings and inside justify_center(), with zero overflow;
     // default Fill stretches to the full 720px row width.
     for scale in [1.0_f32, 1.25, 1.5, 1.75, 1.0] {
-        cx.simulate_window_scale_factor_change(handle.into(), scale);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_scale_factor_change(handle, scale);
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             render_settled(window, cx);
 
@@ -700,9 +700,9 @@ fn button_group_fit_content_width_shrinks_in_flex_rows_and_overflows_when_constr
 
     // Constrain parent narrower than intrinsic width (200px < 244px) at 125% DPI:
     // FitContent clamps cleanly and overflows to 1 visible item + overflow menu.
-    cx.simulate_window_scale_factor_change(handle.into(), 1.25);
-    cx.simulate_window_resize(handle.into(), size(px(200.), px(420.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_scale_factor_change(handle, 1.25);
+    cx.simulate_window_resize(handle, size(px(200.), px(420.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert!(window.find("fit-wings").bounds().size.width <= px(200.5));
         assert!(window.find("fit-centered").bounds().size.width <= px(200.5));
@@ -714,8 +714,8 @@ fn button_group_fit_content_width_shrinks_in_flex_rows_and_overflows_when_constr
     .unwrap();
 
     // Widen back to 720px: all 3 items recover with zero overflow.
-    cx.simulate_window_resize(handle.into(), size(px(720.), px(420.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(720.), px(420.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert!(window.try_find(wings_overflow).is_none());
         assert!(window.try_find(centered_overflow).is_none());
@@ -866,7 +866,7 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
     // 1. Settled initial LTR state: unified track painted behind Primary capsule on `a`,
     //    inset SecondaryContainer capsule on `x`, and per-item checked_container on `d1`.
     let (a_bounds, c_bounds) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.activate_window();
             render_settled(window, cx);
             let scale = window.scale_factor();
@@ -941,7 +941,7 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
     let mut saw_intermediate = false;
     for _ in 0..8 {
         cx.executor().advance_clock(Duration::from_millis(20));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let scale = window.scale_factor();
             if let Some(quad) = painted_quads(window)
@@ -967,7 +967,7 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
 
     // Let animation settle on `c`.
     cx.executor().advance_clock(Duration::from_millis(600));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let scale = window.scale_factor();
         let capsule = painted_quads(window)
@@ -982,7 +982,7 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
 
     // 3. Reduced motion: switching `c` -> `a` snaps immediately on the very next frame.
     cx.update(|cx| cx.set_reduce_motion(true));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.click(item_id("slide-filled", "a"), cx);
         window.render_frame(cx);
         let scale = window.scale_factor();
@@ -999,7 +999,7 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
     // 4. Deselection (`single_optional_select(None)`): capsule hides cleanly; re-selecting `z`
     //    with motion enabled snaps onto `z` instead of flying from stale `x`.
     cx.update(|cx| cx.set_reduce_motion(false));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.click(item_id("slide-text", "x"), cx);
         render_settled(window, cx);
         assert!(
@@ -1027,7 +1027,7 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
 
     // 5. Overflow hiding: select `c`, then narrow window so `c` overflows into the menu.
     cx.update(|cx| cx.set_reduce_motion(true));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.click(item_id("slide-filled", "c"), cx);
         render_settled(window, cx);
         assert!(
@@ -1038,8 +1038,8 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
     })
     .unwrap();
 
-    cx.simulate_window_resize(handle.into(), size(px(200.), px(420.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(200.), px(420.)));
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         assert!(window.try_find(item_id("slide-filled", "c")).is_none());
         assert!(
@@ -1067,11 +1067,11 @@ fn button_group_sliding_indicator_tracks_selection_motion_rtl_deselect_and_overf
     .unwrap();
 
     // Widen back to 720px and verify RTL mirroring (`a` on right, `c` on left).
-    cx.simulate_window_resize(handle.into(), size(px(720.), px(420.)));
+    cx.simulate_window_resize(handle, size(px(720.), px(420.)));
     cx.update(|cx| {
         set_material_theme(theme.clone().direction(Direction::Rtl), cx);
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         render_settled(window, cx);
         let scale = window.scale_factor();
         let rtl_a = window.find(item_id("slide-filled", "a")).bounds();

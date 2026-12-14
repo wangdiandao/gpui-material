@@ -928,7 +928,7 @@ mod tests {
         });
 
         let draw = |cx: &mut gpui::TestAppContext| {
-            cx.update_window(handle.into(), |_, window, cx| {
+            cx.update_window(handle, |_, window, cx| {
                 window.refresh();
                 window.draw(cx).clear(cx);
             })
@@ -1013,7 +1013,7 @@ mod tests {
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyView));
 
         let flag = Rc::new(Cell::new(false));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 with_tooltip_suppression_scope(&flag, window, cx, |window, cx| {
                     suppress_ancestor_tooltips(window, cx);
@@ -1139,7 +1139,7 @@ mod tests {
                 })
             },
         );
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
         })
         .unwrap();

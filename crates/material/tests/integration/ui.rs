@@ -100,7 +100,7 @@ fn saves_a_profile_through_the_public_facade(cx: &mut TestAppContext) {
         |window, cx| cx.new(|cx| ProfileForm::new(window, cx)),
     );
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 

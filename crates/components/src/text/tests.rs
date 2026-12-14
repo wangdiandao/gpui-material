@@ -270,11 +270,11 @@ fn unconstrained_single_line_text_does_not_spuriously_ellipsize_at_fractional_dp
     cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_resize(handle.into(), size(px(640.), px(640.)));
+    cx.simulate_window_resize(handle, size(px(640.), px(640.)));
 
     for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
-        cx.simulate_window_scale_factor_change(handle.into(), scale);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_scale_factor_change(handle, scale);
+        cx.update_window(handle, |_, window, cx| {
             assert_eq!(window.scale_factor(), scale);
             if let Some(cache) = cx.try_global::<EllipsisCache>() {
                 cache.0.borrow_mut().fill_with(|| None);
@@ -420,11 +420,11 @@ fn constrained_single_line_text_truncation_behavior_at_fractional_dpi(
             fit_container_cap: px(200.),
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(480.), px(360.)));
+    cx.simulate_window_resize(handle, size(px(480.), px(360.)));
 
     for scale in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
-        cx.simulate_window_scale_factor_change(handle.into(), scale);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_scale_factor_change(handle, scale);
+        cx.update_window(handle, |_, window, cx| {
             let style = TypeRole::BodyLarge.style(TypographyEmphasis::Baseline);
             let tint = window.text_style().color;
             let measure = |text: &str| {
@@ -563,8 +563,8 @@ fn truncate_to_container_constrains_layout_in_flex_and_fixed_containers(
         });
         let (handle, _) =
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
-        cx.simulate_window_resize(handle.into(), size(px(400.), px(300.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(400.), px(300.)));
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
 
@@ -695,8 +695,8 @@ fn monospace_and_font_family_render_in_single_line_truncated_and_wrapped_modes(
     cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_resize(handle.into(), size(px(360.), px(480.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(360.), px(480.)));
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
 
@@ -787,7 +787,7 @@ fn anonymous_text_assigns_stable_unique_a11y_ids_for_single_line_and_wrapped(
     //    AccessibleTextElement with non-None ElementId, Role::Label, and value, while blank
     //    anonymous Text is omitted.
     let (single_id_1, wrap_id_1, dup_id_1, dup_id_2) = cx
-        .update_window(handle_a.into(), |_, window, cx| {
+        .update_window(handle_a, |_, window, cx| {
             let mut single = Text::body_medium("Single line")
                 .render(window, cx)
                 .into_any_element();
@@ -859,7 +859,7 @@ fn anonymous_text_assigns_stable_unique_a11y_ids_for_single_line_and_wrapped(
     });
 
     let (single_id_2, wrap_id_2, dup_id_1_next, dup_id_2_next) = cx
-        .update_window(handle_a.into(), |_, window, cx| {
+        .update_window(handle_a, |_, window, cx| {
             // Use identical helper call sites across frames while changing the displayed value.
             let mut dup_a = make_helper_text("Updated OK", false)
                 .render(window, cx)
@@ -903,16 +903,16 @@ fn anonymous_text_assigns_stable_unique_a11y_ids_for_single_line_and_wrapped(
     assert_eq!(dup_id_2, dup_id_2_next);
 
     // 2. Multi-window independence + full draw/paint cycle (including back-to-back draws).
-    cx.simulate_window_resize(handle_a.into(), size(px(360.), px(240.)));
-    cx.simulate_window_resize(handle_b.into(), size(px(360.), px(240.)));
-    cx.update_window(handle_a.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle_a, size(px(360.), px(240.)));
+    cx.simulate_window_resize(handle_b, size(px(360.), px(240.)));
+    cx.update_window(handle_a, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         window.refresh();
         window.draw(cx).clear(cx);
     })
     .unwrap();
-    cx.update_window(handle_b.into(), |_, window, cx| {
+    cx.update_window(handle_b, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
     })

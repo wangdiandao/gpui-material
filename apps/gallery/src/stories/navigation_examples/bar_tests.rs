@@ -135,8 +135,7 @@ fn short_navigation_bar_places_and_colors_mixed_destinations(cx: &mut TestAppCon
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
 
     for arrangement in [
         NavigationBarArrangement::EqualWeight,
@@ -325,8 +324,7 @@ fn short_navigation_bar_roving_focus_and_observers_follow_item_ids(cx: &mut Test
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let snapshot = |id, cx: &mut TestAppContext| {
         cx.update_window(handle, |_, window, cx| {
             draw(window, cx);
@@ -508,8 +506,7 @@ fn navigation_bar_animates_pill_expand_color_interpolation_and_pill_ripple(
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
 
     let draw_and_count_frames = |window: &mut Window, cx: &mut App| {
         window.simulate_next_frame(cx);

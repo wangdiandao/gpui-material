@@ -861,7 +861,7 @@ mod tests {
         let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
             cx.new(|_| Probe { captured })
         });
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.draw(cx).clear(cx);
         })
         .unwrap();
@@ -990,7 +990,7 @@ mod tests {
         let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
             cx.new(|_| Probe { captured })
         });
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.draw(cx).clear(cx);
         })
         .unwrap();

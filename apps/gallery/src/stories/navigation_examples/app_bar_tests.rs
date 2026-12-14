@@ -180,8 +180,7 @@ fn app_bar_rich_rows_move_independently_and_report_measured_scaffold_height(
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let direction = |cx: &mut TestAppContext, direction| {
         cx.update_window(handle, |_, window, cx| {
             let mut theme = window_material_theme(window, cx).clone();
@@ -366,8 +365,7 @@ fn default_app_bar_scroll_and_search_stay_compatible_with_multiline_titles(
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         assert_eq!(height(window, "default"), 64.);
@@ -485,8 +483,7 @@ fn app_bar_actions_overflow_without_duplicate_controls_and_restore_keyboard_focu
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let row_overflow = ElementId::from((ElementId::from("row"), "overflow"));
     let column_overflow = ElementId::from((ElementId::from("column"), "overflow"));
     let col_open = ElementId::from((ElementId::from("column"), "column-open"));

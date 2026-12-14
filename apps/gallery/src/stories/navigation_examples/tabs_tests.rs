@@ -1,14 +1,11 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use gpui::{
-    AppContext, Bounds, Context, ElementId, Hsla, IntoElement, ParentElement, Pixels, Render, Role,
-    ScrollHandle, SharedString, Styled, TestAppContext, Window, WindowHandle, canvas, div, point,
-    px,
+    AnyWindowHandle, AppContext, Bounds, Context, ElementId, Hsla, IntoElement, ParentElement,
+    Pixels, Render, Role, ScrollHandle, SharedString, Styled, TestAppContext, Window, canvas, div,
+    point, px,
 };
-use gpui_base::{
-    Root,
-    test_support::{ElementSnapshot, find},
-};
+use gpui_base::test_support::{ElementSnapshot, find};
 use gpui_material::test::TestAppContextExt as _;
 use gpui_material::{
     Badge, Icon, IconName, InteractionSource, MaterialTheme, NavigationItem, NavigationItemColors,
@@ -18,7 +15,7 @@ use gpui_material::{
     theme::{CornerShape, CubicBezier, Direction, MotionSpec},
 };
 
-type TestWindow = WindowHandle<Root>;
+type TestWindow = AnyWindowHandle;
 
 const ROW: Hsla = gpui::hsla(0.52, 0.31, 0.66, 1.);
 const DIVIDER: Hsla = gpui::hsla(0.89, 0.53, 0.31, 1.);
@@ -30,7 +27,7 @@ const BADGE: Hsla = gpui::hsla(0.02, 0.71, 0.45, 1.);
 const DISABLED: Hsla = gpui::hsla(0.1, 0.24, 0.25, 1.);
 
 fn frame(handle: TestWindow, cx: &mut TestAppContext) {
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
     })
@@ -39,7 +36,7 @@ fn frame(handle: TestWindow, cx: &mut TestAppContext) {
 }
 
 fn direction(handle: TestWindow, direction: Direction, cx: &mut TestAppContext) {
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::default();
         theme.layout.direction = direction;
         set_window_material_theme(Some(theme), window, cx);
@@ -183,7 +180,7 @@ fn tabs_custom_layout_paints_all_variants_and_preserves_accessible_names(cx: &mu
                 direction(handle, layout_direction, cx);
                 frame(handle, cx);
                 frame(handle, cx);
-                cx.update_window(handle.into(), |_, window, cx| {
+                cx.update_window(handle, |_, window, cx| {
                     let tabs = node(window, "tabs");
                     let tab = node(window, "details");
                     assert_eq!(tabs.role(), Some(Role::TabList));
@@ -311,11 +308,11 @@ fn tabs_reveal_selection_and_focus_without_overriding_manual_scroll(cx: &mut Tes
     let view_for_window = view.clone();
     let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     let rendered = |name, cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, _| node(window, name))
+        cx.update_window(handle, |_, window, _| node(window, name))
             .unwrap()
     };
     frame(handle, cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.focus_next(cx);
     })
@@ -334,7 +331,7 @@ fn tabs_reveal_selection_and_focus_without_overriding_manual_scroll(cx: &mut Tes
     assert_eq!(chosen.selected(), Some(true));
     assert!(scroll.bounds().contains(&chosen.bounds().center()));
     assert_eq!(rendered("First", cx).focused(), Some(true));
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!((painted(window, MARK).0.center().x - chosen.bounds().center().x).abs() <= px(1.));
     })
     .unwrap();
@@ -379,11 +376,11 @@ fn tabs_reveal_selection_and_focus_without_overriding_manual_scroll(cx: &mut Tes
             .bounds()
             .contains(&rendered("Last", cx).bounds().center())
     );
-    cx.simulate_keystrokes(handle.into(), "left");
+    cx.simulate_keystrokes(handle, "left");
     frame(handle, cx);
     assert_eq!(rendered("Last", cx).focused(), Some(true));
     let key = ElementId::from((ElementId::from("tabs"), SharedString::from("Last")));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(
             source
                 .read(cx)
@@ -393,7 +390,7 @@ fn tabs_reveal_selection_and_focus_without_overriding_manual_scroll(cx: &mut Tes
         );
     })
     .unwrap();
-    cx.simulate_keystrokes(handle.into(), "end");
+    cx.simulate_keystrokes(handle, "end");
     frame(handle, cx);
     assert_eq!(rendered("Second", cx).focused(), Some(true));
     assert_eq!(rendered("Last", cx).selected(), Some(true));
@@ -405,7 +402,7 @@ fn tabs_reveal_selection_and_focus_without_overriding_manual_scroll(cx: &mut Tes
         })
     });
     frame(handle, cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(find(window, &[], &"Last".into()).is_none());
         assert!(
             source
@@ -457,10 +454,8 @@ fn tabs_custom_indicator_animates_between_tab_centers(cx: &mut TestAppContext) {
     let view_for_window = view.clone();
     let (handle, _) = cx.open_material_window(Default::default(), move |_, _| view_for_window);
     let center = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, _| {
-            painted(window, MARK).0.center().x
-        })
-        .unwrap()
+        cx.update_window(handle, |_, window, _| painted(window, MARK).0.center().x)
+            .unwrap()
     };
     frame(handle, cx);
     let before = center(cx);

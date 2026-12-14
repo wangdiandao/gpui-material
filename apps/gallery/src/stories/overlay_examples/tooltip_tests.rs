@@ -112,8 +112,7 @@ fn transient_tooltip_keeps_hover_delay_and_exit_grace(cx: &mut TestAppContext) {
         .open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|cx| MenuTooltipExamples::new(Story::Tooltip, cx))
         })
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);
@@ -247,8 +246,7 @@ fn persistent_tooltip_uses_owner_visibility_input_and_focus_policy(cx: &mut Test
     let model_for_window = model.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| model_for_window)
-        .0
-        .into();
+        .0;
     frame(handle, cx);
     let location = element(handle, "persistent-trigger", cx)
         .unwrap()
@@ -470,8 +468,7 @@ fn tooltip_placement_flips_mirrors_and_clamps_a_custom_positioner(cx: &mut TestA
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let viewport = size(px(360.), px(320.));
     cx.simulate_window_resize(handle, viewport);
     let bounds = |cx: &mut TestAppContext| -> Bounds<Pixels> {
@@ -550,7 +547,7 @@ fn rich_tooltip_keeps_its_action_available_while_focused(cx: &mut TestAppContext
         cx.new(|cx| MenuTooltipExamples::new(Story::Tooltip, cx))
     });
     let frame = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(window, &[], &"tooltip".into()).is_some()
@@ -558,7 +555,7 @@ fn rich_tooltip_keeps_its_action_available_while_focused(cx: &mut TestAppContext
         .unwrap()
     };
     assert!(!frame(cx));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         view.read(cx).rich_trigger.clone().focus(window, cx);
     })
     .unwrap();
@@ -568,15 +565,15 @@ fn rich_tooltip_keeps_its_action_available_while_focused(cx: &mut TestAppContext
     cx.run_until_parked();
     assert!(frame(cx));
     let bounds = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, _| {
+        cx.update_window(window, |_, window, _| {
             find(window, &[], &"tooltip".into()).unwrap().bounds()
         })
         .unwrap()
     };
     let collapsed = bounds(cx);
-    cx.simulate_keystrokes(window.into(), "tab");
+    cx.simulate_keystrokes(window, "tab");
     frame(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         assert!(
             view.read(cx).rich_action.is_focused(window),
             "tooltip action focused"
@@ -590,11 +587,11 @@ fn rich_tooltip_keeps_its_action_available_while_focused(cx: &mut TestAppContext
     assert!(collapsed.size.width < expanded.size.width);
     assert!(collapsed.size.height < expanded.size.height);
     assert!((collapsed.center().x - expanded.center().x).abs() <= px(1.));
-    cx.simulate_keystrokes(window.into(), "enter");
+    cx.simulate_keystrokes(window, "enter");
     cx.update(|cx| assert_eq!(view.read(cx).output.as_ref(), "30 days"));
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     assert!(!frame(cx));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         assert!(view.read(cx).rich_trigger.is_focused(window));
         assert!(find(window, &[], &"tooltip-exit".into()).is_some());
         assert!(find(window, &[], &"tooltip-action".into()).is_none());
@@ -602,7 +599,7 @@ fn rich_tooltip_keeps_its_action_available_while_focused(cx: &mut TestAppContext
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(200));
     assert!(!frame(cx));
-    cx.update_window(window.into(), |_, window, _| {
+    cx.update_window(window, |_, window, _| {
         assert!(find(window, &[], &"tooltip-exit".into()).is_none());
     })
     .unwrap();
@@ -642,7 +639,7 @@ fn tooltip_delays_entrance_motion_until_anchor_is_measured(cx: &mut TestAppConte
 
     // While clipped outside the content mask, anchor is None and motion must not start.
     cx.executor().advance_clock(Duration::from_millis(300));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(find(window, &[], &"label".into()).is_none());
@@ -651,7 +648,7 @@ fn tooltip_delays_entrance_motion_until_anchor_is_measured(cx: &mut TestAppConte
 
     // Bring the anchor into the content mask: first draw measures anchor, second starts motion at scale 0.8.
     let initial = cx
-        .update_window(window.into(), |_, window, cx| {
+        .update_window(window, |_, window, cx| {
             view.update(cx, |view, cx| {
                 view.offscreen = false;
                 cx.notify();
@@ -665,7 +662,7 @@ fn tooltip_delays_entrance_motion_until_anchor_is_measured(cx: &mut TestAppConte
         .unwrap();
     cx.executor().advance_clock(Duration::from_millis(250));
     let settled = cx
-        .update_window(window.into(), |_, window, cx| {
+        .update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(window, &[], &"label".into()).unwrap().bounds()
@@ -740,8 +737,7 @@ fn tooltip_shortcut_and_element_ext_chaining(cx: &mut TestAppContext) {
                 empty_state: e,
             })
         })
-        .0
-        .into();
+        .0;
     frame(handle, cx);
 
     // Show plain tooltip with shortcut created via MaterialElementExt::tooltip.
@@ -847,8 +843,7 @@ fn tooltip_custom_show_and_hide_delays(cx: &mut TestAppContext) {
         .open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|_| DelayTooltipView)
         })
-        .0
-        .into();
+        .0;
     frame(handle, cx);
 
     let trigger_center = cx
@@ -970,8 +965,7 @@ fn transient_tooltip_suppressed_by_descendant_menu_controlled_and_uncontrolled(
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);
@@ -1200,7 +1194,7 @@ fn transient_tooltip_suppressed_by_descendant_split_button_and_exposed_dropdown(
             dropdown_open: false,
         })
     });
-    let handle: AnyWindowHandle = handle.into();
+    let handle: AnyWindowHandle = handle;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);
@@ -1399,8 +1393,7 @@ fn nested_and_sibling_tooltips_scope_suppression_to_transient_ancestors_only(
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     frame(handle, cx);

@@ -421,9 +421,9 @@ mod tests {
         });
         let (handle, _) =
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Fixture));
-        cx.simulate_window_resize(handle.into(), size(px(600.), px(400.)));
+        cx.simulate_window_resize(handle, size(px(600.), px(400.)));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.render_frame(cx);
 

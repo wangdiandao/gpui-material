@@ -573,7 +573,7 @@ fn list_roves_skips_disabled_and_wraps_supporting_text(cx: &mut TestAppContext) 
     });
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         for _ in 0..3 {
             window.refresh();
@@ -583,7 +583,7 @@ fn list_roves_skips_disabled_and_wraps_supporting_text(cx: &mut TestAppContext) 
     })
     .unwrap();
     let focused = |cx: &mut TestAppContext, id: &str| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(
@@ -597,11 +597,11 @@ fn list_roves_skips_disabled_and_wraps_supporting_text(cx: &mut TestAppContext) 
         .unwrap()
     };
     assert_eq!(focused(cx, "selected"), Some(true));
-    cx.simulate_keystrokes(handle.into(), "down");
+    cx.simulate_keystrokes(handle, "down");
     assert_eq!(focused(cx, "last"), Some(true));
-    cx.simulate_keystrokes(handle.into(), "down");
+    cx.simulate_keystrokes(handle, "down");
     assert_eq!(focused(cx, "first"), Some(true));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let row = find(window, &[], &"last".into()).unwrap();
@@ -660,9 +660,9 @@ fn list_item_builder_tone_right_click_accessible_label_and_preserved_track_focus
             long_presses: 0,
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(400.), px(300.)));
+    cx.simulate_window_resize(handle, size(px(400.), px(300.)));
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);

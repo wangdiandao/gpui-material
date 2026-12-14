@@ -573,7 +573,7 @@ mod tests {
                 handler(window, cx);
             };
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.draw(cx).clear(cx);
             let (menu_node, primary_node) = captured.borrow_mut().take().unwrap();

@@ -43,7 +43,7 @@ Pin GPUI and Base per [Design sources](design-sources.md#gpui-and-base). New dep
 | [Material Symbols][symbols] | Pinned SVGs & variable fonts (Apache-2.0). | Per-crate manifests & notices. |
 | `jiff 1.0` & [Base Calendar][calendar] | `date-time` civil dates/times (`default-features = false`, MIT/Unlicense). | Re-exported under `gpui_material::date_time`. |
 
-Allowed third-party public API (7 `pub use` entries enforced by `cargo xtask api-boundary`, plus `Root`/`Theme` return types):
+Allowed third-party public API (7 `pub use` entries enforced by `cargo xtask api-boundary`, plus `gpui_base::Theme` return types scoped to `foundation`):
 
 | Public boundary | Location |
 | --- | --- |
@@ -53,7 +53,7 @@ Allowed third-party public API (7 `pub use` entries enforced by `cargo xtask api
 | `gpui_base::TestSupportExt`, `gpui_base::test_support::{ElementSnapshot, TextSnapshot}` | `foundation::test` (`test-support`) |
 | `web_time::Instant` | `foundation::Instant` (not at facade root) |
 | `jiff::civil::{Date, Time, Weekday}` | `extras::date_time` (`date-time`) |
-| `gpui_base::Root`, `gpui_base::Theme` (signatures) | `foundation::MaterialRoot::open_window`, `current_base_theme`, `project_base_theme` |
+| `gpui_base::Theme` (signatures) | `foundation::{current_base_theme, project_base_theme}` (not at facade root) |
 
 Private only: `material-color-utils`, `polymorpher`, `windows`, `raw-window-handle`.
 

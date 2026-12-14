@@ -126,8 +126,7 @@ fn breadcrumbs_handles_navigation_rtl_max_items_and_width_overflow_menu(cx: &mut
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(760.), px(480.)));
 
     // Wide layout: all 5 segments visible, no overflow button on responsive-path,

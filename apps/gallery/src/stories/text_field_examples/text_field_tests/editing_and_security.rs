@@ -21,9 +21,9 @@ fn decorated_field_keeps_its_editor_value_and_accessible_metadata(cx: &mut TestA
     let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(560.), px(1200.)));
+    cx.simulate_window_resize(window, size(px(560.), px(1200.)));
     let verify = |cx: &mut TestAppContext, direction, value, description| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let field = find(window, &[], &"amount".into()).unwrap();
@@ -57,7 +57,7 @@ fn decorated_field_keeps_its_editor_value_and_accessible_metadata(cx: &mut TestA
         .unwrap();
     };
     verify(cx, Direction::Ltr, "", "Amount in US dollars. 0 / 8");
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let field = find(window, &[], &"amount".into()).unwrap();
         let position = find(window, field.path(), &"placeholder".into())
             .unwrap()
@@ -95,8 +95,8 @@ fn decorated_field_keeps_its_editor_value_and_accessible_metadata(cx: &mut TestA
         );
     })
     .unwrap();
-    cx.simulate_input(window.into(), "１２🙂");
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.simulate_input(window, "１２🙂");
+    cx.update_window(window, |_, window, cx| {
         let mut theme = material_theme(cx).clone();
         theme.layout.direction = Direction::Rtl;
         set_material_theme(theme, cx);
@@ -123,7 +123,7 @@ fn fields_preserve_native_editing_and_secure_copy(cx: &mut TestAppContext) {
             view.account.clone(),
         )
     });
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         name.update(cx, |state, cx| state.focus(window, cx));
         window.refresh();
         window.draw(cx).clear(cx);
@@ -144,8 +144,8 @@ fn fields_preserve_native_editing_and_secure_copy(cx: &mut TestAppContext) {
         window.draw(cx).clear(cx);
     })
     .unwrap();
-    cx.simulate_input(window.into(), "sample-password");
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.simulate_input(window, "sample-password");
+    cx.update_window(window, |_, window, cx| {
         assert_eq!(password.read(cx).value().as_ref(), "sample-password");
         assert!(!password.read(cx).is_copyable());
         password.update(cx, |state, cx| state.select_all(window, cx));
@@ -157,7 +157,7 @@ fn fields_preserve_native_editing_and_secure_copy(cx: &mut TestAppContext) {
     } else {
         "ctrl-c"
     };
-    cx.simulate_keystrokes(window.into(), copy);
+    cx.simulate_keystrokes(window, copy);
     cx.update(|cx| {
         assert_eq!(
             cx.read_from_clipboard().unwrap().text().as_deref(),
@@ -175,7 +175,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
     let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(560.), px(1200.)));
+    cx.simulate_window_resize(window, size(px(560.), px(1200.)));
     let password = cx.update(|cx| view.read(cx).password.clone());
     let copy = if cfg!(target_os = "macos") {
         "cmd-c"
@@ -183,7 +183,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
         "ctrl-c"
     };
     let click_toggle = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let field = find(window, &[], &"password".into()).unwrap();
@@ -217,7 +217,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
         .unwrap();
     };
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         password.update(cx, |state, cx| {
             state.replace_all("s3cr3t!", window, cx);
             state.focus(window, cx);
@@ -241,7 +241,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
         cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into()));
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), copy);
+    cx.simulate_keystrokes(window, copy);
     cx.update(|cx| {
         assert_eq!(
             cx.read_from_clipboard().unwrap().text().as_deref(),
@@ -250,7 +250,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
     });
 
     click_toggle(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let field = find(window, &[], &"password".into()).unwrap();
         assert_eq!(field.role(), Some(Role::TextInput));
         assert_eq!(field.value(), Some("s3cr3t!"));
@@ -270,7 +270,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
         });
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), copy);
+    cx.simulate_keystrokes(window, copy);
     cx.update(|cx| {
         assert_eq!(
             cx.read_from_clipboard().unwrap().text().as_deref(),
@@ -279,7 +279,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
     });
 
     click_toggle(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let field = find(window, &[], &"password".into()).unwrap();
         assert_eq!(field.role(), Some(Role::PasswordInput));
         assert_eq!(field.value(), None);
@@ -300,7 +300,7 @@ fn secure_field_toggles_obfuscation_mode_and_clipboard_policy(cx: &mut TestAppCo
         cx.write_to_clipboard(ClipboardItem::new_string("sentinel-2".into()));
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), copy);
+    cx.simulate_keystrokes(window, copy);
     cx.update(|cx| {
         assert_eq!(
             cx.read_from_clipboard().unwrap().text().as_deref(),
@@ -318,7 +318,7 @@ fn masked_pattern_and_validator_enforce_formatting_and_undo(cx: &mut TestAppCont
     let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| TextFieldExamples::new(window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(560.), px(1400.)));
+    cx.simulate_window_resize(window, size(px(560.), px(1400.)));
     let (phone, code) = cx.update(|cx| {
         let view = view.read(cx);
         (view.phone.clone(), view.code.clone())
@@ -329,14 +329,14 @@ fn masked_pattern_and_validator_enforce_formatting_and_undo(cx: &mut TestAppCont
         "ctrl-z"
     };
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         phone.update(cx, |state, cx| state.focus(window, cx));
         window.refresh();
         window.draw(cx).clear(cx);
     })
     .unwrap();
-    cx.simulate_input(window.into(), "4155550199");
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.simulate_input(window, "4155550199");
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(phone.read(cx).value().as_ref(), "(415) 555-0199");
@@ -346,12 +346,12 @@ fn masked_pattern_and_validator_enforce_formatting_and_undo(cx: &mut TestAppCont
         assert_eq!(field.description(), Some("Unmasked value: 4155550199"));
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), undo);
+    cx.simulate_keystrokes(window, undo);
     cx.update(|cx| {
         assert!(phone.read(cx).unmask_value().len() < 10);
     });
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let number = cx.new(|cx| {
             TextFieldState::new(window, cx).mask_pattern(TextFieldMaskPattern::number(Some(',')))
         });
@@ -453,7 +453,7 @@ fn text_field_visibility_toggle_syncs_obfuscation_and_toggles_labels(cx: &mut Te
     let secret = cx.read_entity(&view, |v, _| v.secret.clone());
 
     let toggle_id = |id: &'static str| ElementId::from((ElementId::from(id), "visibility-toggle"));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);

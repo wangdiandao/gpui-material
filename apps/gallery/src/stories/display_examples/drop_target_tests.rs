@@ -140,7 +140,7 @@ fn drop_target_handles_files_typed_payloads_validation_activation_and_disabled(
     };
 
     // 1. Verify accessible roles and click/keyboard activation on file-zone.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 
@@ -182,7 +182,7 @@ fn drop_target_handles_files_typed_payloads_validation_activation_and_disabled(
     .unwrap();
 
     // 2. Verify ExternalPaths file drop validation: rejected .txt shows invalid feedback & skips on_drop; accepted .png fires on_drop.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let zone_center = find(window, &[], &"file-zone".into())
             .unwrap()
             .bounds()
@@ -249,7 +249,7 @@ fn drop_target_handles_files_typed_payloads_validation_activation_and_disabled(
     .unwrap();
 
     // 3. Verify typed in-app drag payload (accepted vs rejected) and disabled suppression.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let tag_center = find(window, &[], &"tag-zone".into())
             .unwrap()
             .bounds()
@@ -447,8 +447,8 @@ fn disabled_drop_target_with_activation_keeps_disabled_button_role_and_tracks_fo
 
         cx.new(|_| Example { focus, source })
     });
-    cx.simulate_window_resize(handle.into(), size(px(400.), px(320.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(400.), px(320.)));
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);

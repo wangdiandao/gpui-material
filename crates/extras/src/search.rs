@@ -620,8 +620,7 @@ mod tests {
                 *search_state_slot.borrow_mut() = Some(state);
                 cx.new(|_| Empty)
             })
-            .0
-            .into();
+            .0;
         let state = search_state.borrow_mut().take().unwrap();
         cx.update_window(window, |_, window, cx| {
             state.update(cx, |state, cx| {
@@ -1004,7 +1003,7 @@ mod tests {
                 state: cx.new(|cx| SearchState::new(window, cx)),
             })
         });
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
+        let mut visual = VisualTestContext::from_window(handle, cx);
         visual.simulate_accessibility_activation();
         let cx = &mut visual;
         draw(cx);

@@ -1,4 +1,4 @@
-use gpui::{AppContext, ElementId, Role, TestAppContext, WindowHandle, WindowOptions, px, size};
+use gpui::{AnyWindowHandle, AppContext, ElementId, Role, TestAppContext, WindowOptions, px, size};
 use gpui_base::{Root, Theme, ThemeAppearance, test_support::find};
 use gpui_material::foundation::{
     MaterialRoot, color, material_theme, set_material_theme, shape_text, window_material_theme,
@@ -9,8 +9,8 @@ use gpui_material::theme::{Appearance, ColorRole, MaterialTheme, TypeRole, Typog
 
 use crate::{Gallery, Story, init_gallery, open_gallery};
 
-fn click(cx: &mut TestAppContext, handle: WindowHandle<Root>, id: ElementId) {
-    cx.update_window(handle.into(), |_, window, cx| {
+fn click(cx: &mut TestAppContext, handle: AnyWindowHandle, id: ElementId) {
+    cx.update_window(handle, |_, window, cx| {
         window.click(id, cx);
     })
     .unwrap();
@@ -29,9 +29,9 @@ fn standalone_story_opens_a_dialog_in_its_host_window(cx: &mut TestAppContext) {
         });
         (cx.foreground_executor().clone(), task)
     });
-    let handle = foreground.block_test(open).unwrap();
+    let handle: AnyWindowHandle = foreground.block_test(open).unwrap().into();
     click(cx, handle, "rename".into());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(
@@ -48,7 +48,7 @@ fn open_gallery_sync(
     local_dark: bool,
     story: Story,
     window_chrome: bool,
-) -> WindowHandle<Root> {
+) -> AnyWindowHandle {
     let (foreground, open) = cx.update(|cx| {
         let task = open_gallery(cx, local_dark, story, window_chrome);
         (cx.foreground_executor().clone(), task)
@@ -61,7 +61,7 @@ fn repository_button_opens_github_and_sits_before_motion_toggle(cx: &mut TestApp
     cx.update(init_gallery);
     let handle = open_gallery_sync(cx, false, Story::Introduction, false);
     let repository = ElementId::from("open-repository");
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let button = find(window, &[], &repository).unwrap();
@@ -82,7 +82,7 @@ fn repository_button_opens_github_and_sits_before_motion_toggle(cx: &mut TestApp
 fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext) {
     cx.update(init_gallery);
     let handle = open_gallery_sync(cx, false, Story::default(), false);
-    cx.simulate_window_resize(handle.into(), size(px(340.), px(560.)));
+    cx.simulate_window_resize(handle, size(px(340.), px(560.)));
     let select_all = if cfg!(target_os = "macos") {
         "cmd-a"
     } else {
@@ -90,7 +90,7 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
     };
 
     let catalog_button = ElementId::from("browse-components");
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let button = find(window, &[], &catalog_button).unwrap();
@@ -99,17 +99,17 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
     })
     .unwrap();
     click(cx, handle, catalog_button.clone());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let button = find(window, &[], &catalog_button).unwrap();
         assert_eq!(button.label(), Some("Hide components"));
     })
     .unwrap();
-    cx.simulate_input(handle.into(), "slider");
+    cx.simulate_input(handle, "slider");
     cx.run_until_parked();
     let story = ElementId::from((ElementId::from("gallery-story"), "slider"));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let excluded = ElementId::from((ElementId::from("gallery-story"), "checkbox"));
@@ -117,7 +117,7 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
     })
     .unwrap();
     click(cx, handle, (story, "activate").into());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let level = ElementId::from((ElementId::from("pg-slider"), "end"));
@@ -128,22 +128,22 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
     .unwrap();
 
     click(cx, handle, catalog_button.clone());
-    cx.simulate_keystrokes(handle.into(), select_all);
-    cx.simulate_input(handle.into(), "no matching page");
+    cx.simulate_keystrokes(handle, select_all);
+    cx.simulate_input(handle, "no matching page");
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(find(window, &[], &"no-components".into()).is_some());
     })
     .unwrap();
 
-    cx.simulate_keystrokes(handle.into(), select_all);
-    cx.simulate_input(handle.into(), "button");
+    cx.simulate_keystrokes(handle, select_all);
+    cx.simulate_input(handle, "button");
     cx.run_until_parked();
-    cx.simulate_keystrokes(handle.into(), "enter");
+    cx.simulate_keystrokes(handle, "enter");
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(find(window, &[], &"pg-button".into()).is_some());
@@ -151,7 +151,7 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
     })
     .unwrap();
     click(cx, handle, (ElementId::from("page-tab"), "specs").into());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(find(window, &[], &("action-variant", 0_usize).into()).is_some());
@@ -167,8 +167,8 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
         (840., 24.),
         (839., 24.),
     ] {
-        cx.simulate_window_resize(handle.into(), size(px(width), px(560.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(width), px(560.)));
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let detail = find(window, &[], &detail_id).unwrap().bounds();
@@ -193,13 +193,13 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
         .unwrap();
     }
 
-    cx.simulate_window_resize(handle.into(), size(px(840.), px(560.)));
+    cx.simulate_window_resize(handle, size(px(840.), px(560.)));
     cx.update(|cx| {
         let mut theme = material_theme(cx).clone();
         theme.layout.direction = gpui_material::theme::Direction::Rtl;
         set_material_theme(theme, cx);
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let detail = find(window, &[], &detail_id).unwrap().bounds();
@@ -219,9 +219,9 @@ fn catalog_filters_and_opens_a_story_on_a_compact_window(cx: &mut TestAppContext
 fn theme_control_stays_clear_of_adaptive_navigation(cx: &mut TestAppContext) {
     cx.update(init_gallery);
     let handle = open_gallery_sync(cx, false, Story::AdaptiveLayout, false);
-    cx.simulate_window_resize(handle.into(), size(px(340.), px(560.)));
+    cx.simulate_window_resize(handle, size(px(340.), px(560.)));
     let feed = ElementId::from((ElementId::from("adaptive-destinations"), "adaptive-feed"));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let theme = find(window, &[], &"toggle-theme".into()).unwrap();
@@ -231,7 +231,7 @@ fn theme_control_stays_clear_of_adaptive_navigation(cx: &mut TestAppContext) {
     })
     .unwrap();
     click(cx, handle, feed.clone());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(find(window, &[], &feed).unwrap().selected(), Some(true));
@@ -247,9 +247,9 @@ fn projects_theme_and_paints_status_in_two_windows(cx: &mut TestAppContext) {
     });
     let first = open_gallery_sync(cx, false, Story::default(), false);
     let second = open_gallery_sync(cx, true, Story::default(), false);
-    let label = |cx: &mut TestAppContext, handle: WindowHandle<Root>, id: &str| {
+    let label = |cx: &mut TestAppContext, handle: AnyWindowHandle, id: &str| {
         let id = gpui::ElementId::from(gpui::SharedString::from(id.to_owned()));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let status = find(window, &[], &id).expect("rendered status");
@@ -263,9 +263,9 @@ fn projects_theme_and_paints_status_in_two_windows(cx: &mut TestAppContext) {
         })
         .unwrap()
     };
-    let switch_theme = |cx: &mut TestAppContext, handle: WindowHandle<Root>, name| {
+    let switch_theme = |cx: &mut TestAppContext, handle: AnyWindowHandle, name| {
         let id = ElementId::from("toggle-theme");
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let button = find(window, &[], &id).unwrap();
@@ -281,7 +281,7 @@ fn projects_theme_and_paints_status_in_two_windows(cx: &mut TestAppContext) {
     assert_eq!(label(cx, second, "window-theme"), "Window theme Dark");
     assert_eq!(label(cx, second, "gallery-version"), expected_version);
     for (handle, appearance) in [(first, Appearance::Light), (second, Appearance::Dark)] {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let theme = window_material_theme(window, cx);
             assert_eq!(theme.colors.appearance(), appearance);
             assert_eq!(
@@ -318,7 +318,7 @@ fn projects_theme_and_paints_status_in_two_windows(cx: &mut TestAppContext) {
 fn mixed_script_uses_one_layout_for_metrics_and_paint(cx: &mut TestAppContext) {
     cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
     let handle = open_gallery_sync(cx, false, Story::default(), false);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let theme = material_theme(cx);
@@ -356,7 +356,7 @@ fn gallery_lazy_loads_stories_and_preserves_visited_views(cx: &mut TestAppContex
     let (handle, gallery) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| Gallery::new(Story::Introduction, window, cx))
     });
-    cx.simulate_window_resize(handle.into(), size(px(1040.), px(960.)));
+    cx.simulate_window_resize(handle, size(px(1040.), px(960.)));
 
     cx.update(|cx| {
         let g = gallery.read(cx);
@@ -377,7 +377,7 @@ fn gallery_lazy_loads_stories_and_preserves_visited_views(cx: &mut TestAppContex
 
     let feed = ElementId::from((ElementId::from("adaptive-destinations"), "adaptive-feed"));
     click(cx, handle, feed.clone());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(find(window, &[], &feed).unwrap().selected(), Some(true));
@@ -409,7 +409,7 @@ fn gallery_lazy_loads_stories_and_preserves_visited_views(cx: &mut TestAppContex
         );
         assert_eq!(g.story_view_id(Story::Button), Some(button_view_id));
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(find(window, &[], &feed).unwrap().selected(), Some(true));
@@ -446,11 +446,11 @@ fn gallery_virtualizes_catalog_and_skips_noop_navigation_notifications(cx: &mut 
         .detach();
         view
     });
-    cx.simulate_window_resize(handle.into(), size(px(1040.), px(744.)));
+    cx.simulate_window_resize(handle, size(px(1040.), px(744.)));
     cx.run_until_parked();
 
     let rendered_rows = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             Story::ALL
@@ -472,7 +472,7 @@ fn gallery_virtualizes_catalog_and_skips_noop_navigation_notifications(cx: &mut 
 
     // Re-activating the already-selected story in two-pane mode must not notify Gallery.
     notifications.set(0);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         gallery.update(cx, |g, cx| g.navigate_story(Story::Button, window, cx));
     })
     .unwrap();
@@ -484,7 +484,7 @@ fn gallery_virtualizes_catalog_and_skips_noop_navigation_notifications(cx: &mut 
         .last()
         .expect("catalog is non-empty");
     let last_id = ElementId::from((ElementId::from("gallery-story"), last_entry.page.id()));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let focus = gallery
             .read(cx)
             .catalog_story_focus(Story::Button)
@@ -492,9 +492,9 @@ fn gallery_virtualizes_catalog_and_skips_noop_navigation_notifications(cx: &mut 
         focus.focus(window, cx);
     })
     .unwrap();
-    cx.simulate_keystrokes(handle.into(), "end");
+    cx.simulate_keystrokes(handle, "end");
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let last = find(window, &[], &(last_id, "activate").into());
@@ -563,7 +563,7 @@ fn noop_state_updates_skip_redundant_notifications(cx: &mut TestAppContext) {
     cx.run_until_parked();
     counts.borrow_mut().clear();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         ptr.update(cx, |s, cx| {
             s.snap_to(0., cx);
             s.animate_to_hidden(cx);
@@ -611,7 +611,7 @@ fn noop_state_updates_skip_redundant_notifications(cx: &mut TestAppContext) {
     // Only the initial settle(0.) on app_bar/toolbar and the first set_displayed_month (if cursor != first_of_month)
     // can legitimately notify; repeated identical calls must be silent.
     counts.borrow_mut().clear();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         ptr.update(cx, |s, cx| {
             s.snap_to(0., cx);
             s.animate_to_hidden(cx);
@@ -657,7 +657,7 @@ fn noop_state_updates_skip_redundant_notifications(cx: &mut TestAppContext) {
     );
 
     // Genuine state changes still notify.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         ptr.update(cx, |s, cx| s.snap_to(0.5, cx));
         search.update(cx, |s, cx| s.set_hidden_fraction(0.5, cx));
         wheel.update(cx, |s, cx| s.scroll_to_option(3, cx));
@@ -690,10 +690,10 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
         cx.set_reduce_motion(true);
     });
     let handle = open_gallery_sync(cx, false, Story::Introduction, false);
-    cx.simulate_window_resize(handle.into(), size(px(1400.), px(1600.)));
+    cx.simulate_window_resize(handle, size(px(1400.), px(1600.)));
 
     // Overview home renders by default with interactive theme swatches.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(find(window, &[], &"gallery-overview".into()).is_some());
@@ -709,7 +709,7 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
     // Top-level Styles section opens Color and lets the user visit Typography, Shape, and Motion.
     let styles_section = ElementId::from((ElementId::from("top-section"), "styles"));
     click(cx, handle, styles_section);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let title = find(window, &[], &"story-title".into()).unwrap();
@@ -724,7 +724,7 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
     ] {
         let entry = ElementId::from((ElementId::from("gallery-story"), id));
         click(cx, handle, (entry, "activate").into());
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let title = find(window, &[], &"story-title".into()).unwrap();
@@ -735,7 +735,7 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
 
     // Clicking the brand mark returns to Overview.
     click(cx, handle, "gallery-brand".into());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(find(window, &[], &"gallery-overview".into()).is_some());
@@ -745,7 +745,7 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
     // Clicking an overview component card navigates to that component's Live preview playground.
     let button_card = ElementId::from((ElementId::from("overview-card"), "button"));
     click(cx, handle, button_card);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let title = find(window, &[], &"story-title".into()).unwrap();
@@ -760,7 +760,7 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
         "activate",
     ));
     click(cx, handle, outlined_opt.clone());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(
@@ -775,7 +775,7 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
         "activate",
     ));
     click(cx, handle, scenario_tonal.clone());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(
@@ -787,7 +787,7 @@ fn reorganized_gallery_sections_overview_and_styles_work(cx: &mut TestAppContext
 
     // Switching to Specs renders the full story view.
     click(cx, handle, (ElementId::from("page-tab"), "specs").into());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(find(window, &[], &"component-page-specs".into()).is_some());
@@ -804,13 +804,13 @@ fn all_component_playgrounds_render_without_panicking(cx: &mut TestAppContext) {
     let (handle, gallery) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| Gallery::new(Story::Button, window, cx))
     });
-    cx.simulate_window_resize(handle.into(), size(px(1280.), px(860.)));
+    cx.simulate_window_resize(handle, size(px(1280.), px(860.)));
 
     for &story in Story::ALL {
         if matches!(story, Story::Introduction | Story::AdaptiveLayout) {
             continue;
         }
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             gallery.update(cx, |g, cx| g.navigate_story(story, window, cx));
             window.refresh();
             window.draw(cx).clear(cx);
@@ -832,8 +832,8 @@ fn playground_responsive_layout_tabs_and_overview_grid_invariants(cx: &mut TestA
     let handle = open_gallery_sync(cx, false, Story::Button, false);
 
     // At 1280x820 with sidebar open, preview and config cards render side-by-side.
-    cx.simulate_window_resize(handle.into(), size(px(1280.), px(820.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(1280.), px(820.)));
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let preview = find(window, &[], &"playground-preview-card".into())
@@ -880,8 +880,8 @@ fn playground_responsive_layout_tabs_and_overview_grid_invariants(cx: &mut TestA
     .unwrap();
 
     // At 1040x744 with sidebar open, preview stacks above config at full width.
-    cx.simulate_window_resize(handle.into(), size(px(1040.), px(744.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(1040.), px(744.)));
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let preview = find(window, &[], &"playground-preview-card".into())
@@ -903,7 +903,7 @@ fn playground_responsive_layout_tabs_and_overview_grid_invariants(cx: &mut TestA
 
     // Navigate to Overview and verify odd last-row card matches peer card width.
     click(cx, handle, "gallery-brand".into());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let checkbox = find(
@@ -941,7 +941,7 @@ fn gallery_scrollbars_are_interactive_for_story_pane_and_catalog(cx: &mut TestAp
         cx.set_reduce_motion(true);
     });
     let handle = open_gallery_sync(cx, false, Story::Introduction, false);
-    cx.simulate_window_resize(handle.into(), size(px(1040.), px(640.)));
+    cx.simulate_window_resize(handle, size(px(1040.), px(640.)));
 
     let drag_scrollbar =
         |window: &mut gpui::Window, cx: &mut gpui::App, region_bounds: Bounds<Pixels>| {
@@ -1028,7 +1028,7 @@ fn gallery_scrollbars_are_interactive_for_story_pane_and_catalog(cx: &mut TestAp
         };
 
     // 1. Main story pane scrollbar drags the story content downward.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
         let pane_bounds = find(
@@ -1060,7 +1060,7 @@ fn gallery_scrollbars_are_interactive_for_story_pane_and_catalog(cx: &mut TestAp
     .unwrap();
 
     // 2. Left component catalog list scrollbar drags the catalog list downward.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let catalog_bounds = find(window, &[], &"component-catalog".into())
             .expect("component catalog")
@@ -1124,8 +1124,8 @@ fn section_tabs_fit_components_label_across_expanded_and_compact_widths(cx: &mut
     };
 
     for viewport in [size(px(1280.), px(820.)), size(px(900.), px(760.))] {
-        cx.simulate_window_resize(handle.into(), viewport);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, viewport);
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.render_frame(cx);
             assert_components_tab_fits(window, cx, "top-section");
@@ -1134,9 +1134,9 @@ fn section_tabs_fit_components_label_across_expanded_and_compact_widths(cx: &mut
     }
 
     // Compact single-pane drawer should also keep the Components tab untruncated.
-    cx.simulate_window_resize(handle.into(), size(px(360.), px(640.)));
+    cx.simulate_window_resize(handle, size(px(360.), px(640.)));
     click(cx, handle, "browse-components".into());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_components_tab_fits(window, cx, "drawer-section");
     })

@@ -12,15 +12,15 @@ const GALLERY: &str = "gpui-material-gallery";
 const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 const MAX_CONCURRENT_CARGO: usize = 6;
 const TARGETS: [(&str, &str, &[&str]); 3] = [
-    ("x86_64-pc-windows-msvc", "gpui-pre-windows", &[]),
+    ("x86_64-pc-windows-msvc", "gpui_platform_windows", &[]),
     (
         "aarch64-apple-darwin",
-        "gpui-pre-macos",
+        "gpui_platform_macos",
         &["font-kit", "runtime_shaders"],
     ),
     (
         "x86_64-unknown-linux-gnu",
-        "gpui-pre-linux",
+        "gpui_platform_linux",
         &["x11", "wayland"],
     ),
 ];
@@ -328,7 +328,7 @@ fn verify_facade_test_support_graph() -> Result {
         let name = pkg_part.split_whitespace().next().unwrap_or_default();
         if matches!(
             name,
-            "gpui-material-components" | "gpui-material-extras" | "gpui-pre-platform"
+            "gpui-material-components" | "gpui-material-extras" | "gpui_platform"
         ) {
             return Err(format!(
                 "gpui-material (--no-default-features --features test-support): unexpected dependency `{name}`"
@@ -341,13 +341,13 @@ fn verify_facade_test_support_graph() -> Result {
         if name == "gpui-base" && has_test_support {
             found_base_test_support = true;
         }
-        if name == "gpui-pre" && has_test_support {
+        if name == "gpui" && has_test_support {
             found_gpui_test_support = true;
         }
     }
     if !found_base_test_support || !found_gpui_test_support {
         return Err(
-            "gpui-material (test-support): expected gpui-base/test-support and gpui-pre/test-support"
+            "gpui-material (test-support): expected gpui-base/test-support and gpui/test-support"
                 .into(),
         );
     }
@@ -654,15 +654,29 @@ fn verify(
     }
     for line in tree.lines() {
         let name = line.split_whitespace().next().unwrap_or_default();
-        if name.starts_with("gpui-fast") || matches!(name, "gpui" | "gpui-component" | "gpui-kit") {
+        if name.starts_with("gpui-fast")
+            || matches!(
+                name,
+                "gpui-pre"
+                    | "gpui-pre-platform"
+                    | "gpui-pre-windows"
+                    | "gpui-pre-macos"
+                    | "gpui-pre-linux"
+                    | "gpui-pre-web"
+                    | "gpui-pre-wgpu"
+                    | "gpui-pre-d3d11"
+                    | "gpui-component"
+                    | "gpui-kit"
+            )
+        {
             return Err(format!("{target}: unexpected Gallery dependency {name}").into());
         }
     }
     for (name, version, features) in [
         ("gpui-base", versions.gpui_base.as_str(), &[][..]),
-        ("gpui-pre", versions.gpui.as_str(), &[][..]),
+        ("gpui", versions.gpui.as_str(), &[][..]),
         (
-            "gpui-pre-platform",
+            "gpui_platform",
             versions.gpui_platform.as_str(),
             &["font-kit", "x11", "wayland", "runtime_shaders"][..],
         ),
@@ -742,9 +756,9 @@ gpui-material-components v0.3.3 (C:\\My Repos\\gpui material\\crates\\components
     fn parses_pinned_versions_from_manifests() {
         let root_toml = r#"
 [workspace.dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.16" }
-gpui-base = "=0.13.0"
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = [
+gpui = "=0.3.0"
+gpui-base = "=1.0.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = [
     "font-kit",
 ] }
 "#;
@@ -756,9 +770,9 @@ material-color-utils = { version = "0.1.3", default-features = false, optional =
         assert_eq!(
             parsed,
             PinnedVersions {
-                gpui_base: "0.13.0".into(),
-                gpui: "0.3.16".into(),
-                gpui_platform: "0.3.16".into(),
+                gpui_base: "1.0.0".into(),
+                gpui: "0.3.0".into(),
+                gpui_platform: "0.3.0".into(),
                 material_color_utils: "0.1.3".into(),
             }
         );

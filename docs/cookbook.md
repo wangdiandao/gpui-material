@@ -829,8 +829,8 @@ By default, `gpui-material` enables `full`, which compiles all six core componen
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.16" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
 gpui-material = { version = "0.6.0", default-features = false, features = [
     "actions",
     "inputs",

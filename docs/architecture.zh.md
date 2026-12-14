@@ -19,7 +19,7 @@ GPUI Material 提供 Material 的 Token、主题、视觉状态、布局和组�
 | `gpui-material-design-symbols` | 提供完整 Material Symbols 目录的配套库，从可变字形轮廓生成 SVG。应用将结果传给 `Icon::svg_data`。[集成方法](integration.zh.md#material-symbols) |
 | `gpui-material` | → 已交付的公开实现 crate。将 `gpui-material-components` 设为可选依赖（通过 `display` 与各核心组件分组启用，`default = ["full"]`），并用显式 `dep:` 转发 extras 与主题特性，使仅启用 `carousel` 或 `window-chrome` 时完全不编译 `gpui-material-components`。 |
 | `gpui-material-gallery` | → 已交付的门面。同一个包提供 `gpui_material_story` 库和桌面可执行程序，排除在 Workspace 默认构建之外。 |
-| `gpui-material-gallery-web` | → `gpui_material_story`（以 `default-features = false` 依赖 `apps/gallery`）、`gpui-pre-web` 与 `wasm-bindgen`。位于 `apps/gallery-web` 的浏览器 WASM Gallery 宿主，排除在 Workspace 默认构建之外。 |
+| `gpui-material-gallery-web` | → `gpui_material_story`（以 `default-features = false` 依赖 `apps/gallery`）、`gpui_platform_web` 与 `wasm-bindgen`。位于 `apps/gallery-web` 的浏览器 WASM Gallery 宿主，排除在 Workspace 默认构建之外。 |
 | `xtask` | 文档与依赖检查、构建计时和 Token 离线生成。保持 GPUI 无关。 |
 
 controls/display 可被 inputs、overlays、navigation 使用。TextField 的编辑模型向组合层提供编辑命令，ExposedDropdown 和编辑菜单由组合层衔接。navigation 使用 slot 接入搜索和工具条。实现 crate 通过底层接口共享代码，门面仅负责用户入口。生产依赖链使用 gpui-base，`gpui-component` 作为上游集成参考。
@@ -50,7 +50,7 @@ Foundation 为各组件族共享排版、涟漪反馈和桌面阴影投影。按
 
 | 依赖或候选 | 用途与约束 | 封装与替换边界 |
 | --- | --- | --- |
-| `gpui-base =0.13.0` / `gpui-pre =0.3.16` / `gpui-pre-platform =0.3.16` | 固定 crates.io 来源，沿用上游平台的 `font-kit`、`x11`、`wayland`、`runtime_shaders` 配对；`test-support` 供测试，`inspector` 可选。Apache-2.0。 | Base 公共接口通过 foundation 封装，确保解析出单一的 GPUI 核心与平台包身份。 |
+| `gpui-base =1.0.0` / `gpui =0.3.0` / `gpui_platform =0.3.0` | 固定 crates.io 来源，沿用上游平台的 `font-kit`、`x11`、`wayland`、`runtime_shaders` 配对；`test-support` 供测试，`inspector` 可选。Apache-2.0。 | Base 公共接口通过 foundation 封装，确保解析出单一的 GPUI 核心与平台包身份。 |
 | [`material-color-utils 0.1.3`][mcu-rust] | HCT、色板和动态语义色。关闭默认 feature，避免 `image`、`serde`、`rayon`；直接依赖 `bon`、`indexmap`、`papaya`、`thiserror`。包内 LICENSE 为 Apache-2.0。 | 库类型由 `theme` 内部适配。 |
 | [`polymorpher 0.1.4`][polymorpher] | 圆角多边形和 morph，保留默认空 feature，只使用基础几何；直接依赖 `euclid`。Apache-2.0。 | GPUI 路径转换与几何适配集中在 foundation。 |
 | [Material Symbols][symbols] | 使用固定版本的必要资源，应用可替换图标。Apache-2.0。 | 逐项登记分发资产和许可证。 |
@@ -62,7 +62,7 @@ Foundation 为各组件族共享排版、涟漪反馈和桌面阴影投影。按
 | 刻意保留的公开边界 | 所在位置 | 原因 |
 | --- | --- | --- |
 | `gpui_base::input::{InputState, TextareaState, InputEvent, MaskPattern}` | `components::input`（`TextFieldState`、`TextAreaState`、`TextFieldEvent`、`TextFieldMaskPattern`） | Base 持有的文本编辑状态实体、事件与结构化掩码模式。 |
-| `gpui_base::slider::{SliderState, SliderEvent, SliderScale, SliderValue}` | `components::slider` 与 `foundation::range` | Base 持有的滑块状态实体、事件、刻度与数值。 |
+| `gpui_base::slider::{SliderState, SliderEvent, SliderValue}` | `components::slider` 与 `foundation::range` | Base 持有的滑块状态实体、事件与数值。 |
 | `gpui_base::ScrollbarHandle` | `components::display_scrollbar` | GPUI 与 Base 滚动容器实现的滚动句柄 trait。 |
 | `gpui_base::Root` 与 `gpui_base::Theme` | `foundation::MaterialRoot::open_window`、`foundation::current_base_theme`、`foundation::project_base_theme` | Base 窗口浮层根节点，以及供独立 Base 控件使用的局部主题投影。 |
 | `gpui_base::TestSupportExt` 与 `gpui_base::test_support::{ElementSnapshot, TextSnapshot}` | `foundation::test`（`test-support` 特性） | 按需启用的无头 UI 测试观测 trait 与不可变无障碍快照。 |

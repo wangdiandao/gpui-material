@@ -19,7 +19,7 @@ Arrows point from caller to dependency. The table describes each layer's depende
 | `gpui-material-design-symbols` | Companion crate for the full Material Symbols catalog. Builds SVG data from variable glyph outlines. Applications pass the result to `Icon::svg_data`. [Integration](integration.md#material-symbols) |
 | `gpui-material` | → shipped public implementation crates. Makes `gpui-material-components` optional (`display` plus component groups; `default = ["full"]`) and forwards optional extras/theme features with explicit `dep:` syntax so `carousel` and `window-chrome` compile without `gpui-material-components`. |
 | `gpui-material-gallery` | → the shipped facade. The package provides the `gpui_material_story` library and a desktop executable outside the default workspace build. |
-| `gpui-material-gallery-web` | → `gpui_material_story` (`apps/gallery` with `default-features = false`), `gpui-pre-web`, and `wasm-bindgen`. Browser WASM gallery host in `apps/gallery-web`, outside the default workspace build. |
+| `gpui-material-gallery-web` | → `gpui_material_story` (`apps/gallery` with `default-features = false`), `gpui_platform_web`, and `wasm-bindgen`. Browser WASM gallery host in `apps/gallery-web`, outside the default workspace build. |
 | `xtask` | Documentation and dependency checks, build timings, and offline token generation. Independent of GPUI. |
 
 Inputs, overlays, and navigation may use controls/display. The TextField editing model exposes editing commands to the composition layer, which integrates ExposedDropdown and the editing menu. Navigation provides slots for search and toolbars. Implementation crates share lower-level interfaces. The facade provides the user entry point. Production depends on gpui-base and uses `gpui-component` as an upstream integration reference.
@@ -50,7 +50,7 @@ Pin Base and GPUI as listed in [design sources](design-sources.md#gpui-and-base)
 
 | Dependency or candidate | Purpose and constraints | Replacement boundary |
 | --- | --- | --- |
-| `gpui-base =0.13.0` / `gpui-pre =0.3.16` / `gpui-pre-platform =0.3.16` | Pin crates.io sources and retain the upstream pairing of `font-kit`, `x11`, `wayland`, and `runtime_shaders`. `test-support` is for tests; `inspector` is optional. Apache-2.0. | Foundation wraps public Base APIs; keep a single resolved GPUI core and platform package identity. |
+| `gpui-base =1.0.0` / `gpui =0.3.0` / `gpui_platform =0.3.0` | Pin crates.io sources and retain the upstream pairing of `font-kit`, `x11`, `wayland`, and `runtime_shaders`. `test-support` is for tests; `inspector` is optional. Apache-2.0. | Foundation wraps public Base APIs; keep a single resolved GPUI core and platform package identity. |
 | [`material-color-utils 0.1.3`][mcu-rust] | HCT, tonal palettes, and dynamic semantic colors. Disable default features to avoid `image`, `serde`, and `rayon`. Direct dependencies are `bon`, `indexmap`, `papaya`, and `thiserror`. Bundled license is Apache-2.0. | Adapt library types inside `theme`. |
 | [`polymorpher 0.1.4`][polymorpher] | Rounded polygons and morphing. Retain the empty default feature set and use basic geometry. Directly depends on `euclid`. Apache-2.0. | Foundation owns GPUI path conversion and geometry adaptation. |
 | [Material Symbols][symbols] | Pin the necessary assets and let applications replace icons. Apache-2.0. | Record distributed assets and licenses individually. |
@@ -62,7 +62,7 @@ Lightweight value types (`MotionStatus`, `ReduceMotionPreference`, `CheckboxStat
 | Intentional public boundary | Location | Rationale |
 | --- | --- | --- |
 | `gpui_base::input::{InputState, TextareaState, InputEvent, MaskPattern}` | `components::input` (`TextFieldState`, `TextAreaState`, `TextFieldEvent`, `TextFieldMaskPattern`) | Retained Base text-editing state entities, events, and structured mask patterns. |
-| `gpui_base::slider::{SliderState, SliderEvent, SliderScale, SliderValue}` | `components::slider` and `foundation::range` | Retained Base slider state entity, events, scale, and value. |
+| `gpui_base::slider::{SliderState, SliderEvent, SliderValue}` | `components::slider` and `foundation::range` | Retained Base slider state entity, events, and value. |
 | `gpui_base::ScrollbarHandle` | `components::display_scrollbar` | Scroll-handle trait implemented by GPUI and Base scroll containers. |
 | `gpui_base::Root` and `gpui_base::Theme` | `foundation::MaterialRoot::open_window`, `foundation::current_base_theme`, `foundation::project_base_theme` | Base window overlay root and local Base theme projection for standalone Base widgets. |
 | `gpui_base::TestSupportExt` and `gpui_base::test_support::{ElementSnapshot, TextSnapshot}` | `foundation::test` (`test-support` feature) | Opt-in headless UI test observation trait and immutable accessibility snapshots. |

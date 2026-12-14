@@ -4,6 +4,13 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Breaking API and migration
+
+- **Breaking (GPUI & Base pins)**: Upgrade `gpui-base` from `0.13.0` to `1.0.0` (GPUI Kit v1.0.0) and migrate the GPUI runtime from the `gpui-pre` `0.3.16` snapshots to the official standalone `gpui = "=0.3.0"`, `gpui_platform = "=0.3.0"`, and `gpui_platform_web = "=0.3.0"` crates.
+  - Migration: replace `gpui = { package = "gpui-pre", version = "=0.3.16" }` and `gpui_platform = { package = "gpui-pre-platform", version = "=0.3.16", ... }` in downstream `Cargo.toml` files with `gpui = "=0.3.0"` and `gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }`, and align direct `gpui-base` imports with `=1.0.0`.
+- **Breaking (`gpui-material`, `gpui-material-components`)**: Remove the deprecated `SliderScale` re-export from `gpui-material-components` and the `gpui-material` facade root.
+  - Migration: use `gpui_base::ValueMapping` with `SliderState::mapping` instead.
+
 ### Gallery
 
 - Switch Gallery's main story pane, left component catalog sidebar, `List` story files viewport, and `gpui-material-gallery-web` embedded story container to interactive `Scrollbar` overlays so scrollbars can be dragged and clicked to jump.

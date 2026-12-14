@@ -38,7 +38,7 @@ Import controls and window setup from `gpui_material`, and use `gpui` and `gpui_
 ### Core integration contracts
 
 - Verify constructors, callbacks, and feature gates against the [public facade](../../crates/material/src/lib.rs) before writing usage examples.
-- Match the pinned `gpui-pre`, `gpui-pre-platform`, and (if imported directly) `gpui-base` versions exactly. Call `gpui_material::init` before opening the first window through `MaterialRoot::open_window`.
+- Match the pinned `gpui`, `gpui_platform`, and (if imported directly) `gpui-base` versions exactly. Call `gpui_material::init` before opening the first window through `MaterialRoot::open_window`.
 - Keep controlled values in the application. Create retained component entities (`Entity<*State>`) once in their owner, pass them by reference when rendering, and use semantic stable IDs for repeated controls and items.
 - Optimize rendering and layout dependencies in `[profile.dev.package]` and always measure frame rate or smoothness in `--release` builds. See [Development practices](references/practices.md#rendering-performance-and-frame-pacing).
 
@@ -142,7 +142,7 @@ Enable these features on `gpui-material` (or disable default `full` for slim bui
 
 ## GPUI and Base References
 
-Use these pinned upstream references (`v0.13.0` / `24bbe05a`) for runtime mechanics and unstyled primitives. Resolve Material API and design questions through this project's facade and specifications.
+Use these pinned upstream references (`v1.0.0` / `9c586e3a`) for runtime mechanics and unstyled primitives. Resolve Material API and design questions through this project's facade and specifications.
 
 | Topic | Reference |
 | --- | --- |
@@ -151,12 +151,12 @@ Use these pinned upstream references (`v0.13.0` / `24bbe05a`) for runtime mechan
 | Layout, stable IDs, and async updates | [Layout][gpui-layout] · [Element IDs][gpui-id] · [Async][gpui-async] |
 | Unstyled controls and infrastructure | [GPUI Base][base] |
 
-[gpui-context]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/context.md
-[gpui-entity]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/entity.md
-[gpui-action]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/action.md
-[gpui-event]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/event.md
-[gpui-focus]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/focus-handle.md
-[gpui-layout]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/layout-style.md
-[gpui-id]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/element-id.md
-[gpui-async]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/skills/gpui-kit/references/gpui/async.md
-[base]: https://github.com/longbridge/gpui-kit/blob/24bbe05a8345e463355792e6d070f2269aec2e7a/website/base/index.md
+[gpui-context]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/context.md
+[gpui-entity]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/entity.md
+[gpui-action]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/action.md
+[gpui-event]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/event.md
+[gpui-focus]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/focus-handle.md
+[gpui-layout]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/layout-style.md
+[gpui-id]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/element-id.md
+[gpui-async]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/skills/gpui-kit/references/gpui/async.md
+[base]: https://github.com/longbridge/gpui-kit/blob/9c586e3a6ee147841a75aed97a33dcc8f47a870f/website/base/index.md

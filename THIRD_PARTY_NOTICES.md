@@ -6,8 +6,8 @@ Original project code and documentation use the root [Apache-2.0 license](LICENS
 
 | Source | Use and licensing |
 | --- | --- |
-| [GPUI Kit v0.13.0](https://github.com/longbridge/gpui-kit/tree/v0.13.0) | Base code is Apache-2.0. Designated website documentation is CC BY 4.0. The [upstream documentation license](https://github.com/longbridge/gpui-kit/blob/v0.13.0/LICENSE-DOCS.md) lists covered paths and attribution and adaptation terms. |
-| [Zed GPUI](https://github.com/zed-industries/zed/tree/344bcda06a42124147911e689684d48a8853ef6b/crates/gpui) | The pinned gpui-pre packages use Apache-2.0. |
+| [GPUI Kit v1.0.0](https://github.com/longbridge/gpui-kit/tree/v1.0.0) | Base code is Apache-2.0. Designated website documentation is CC BY 4.0. The [upstream documentation license](https://github.com/longbridge/gpui-kit/blob/v1.0.0/LICENSE-DOCS.md) lists covered paths and attribution and adaptation terms. |
+| [Zed GPUI v0.3.0](https://github.com/zed-industries/gpui/tree/v0.3.0) | The pinned official `gpui`, `gpui_platform`, and `gpui_platform_web` packages use Apache-2.0. |
 | [Google Material Design 3](https://m3.material.io/) | Design reference. Site text, images, and branding follow their respective rights notices. |
 | [AndroidX](https://github.com/androidx/androidx) and [Material Components Android](https://github.com/material-components/material-components-android) | Apache-2.0 source references. Android Developers pages follow the [site license](https://developer.android.com/license). |
 | [Material Color Utilities](https://github.com/material-foundation/material-color-utilities), [material-color-utils](https://github.com/RuurdBijlsma/material-color-utilities-rs), and [polymorpher](https://github.com/Aiving/polymorpher) | Apache-2.0 algorithm references or dependency candidates. Retain original copyrights, licenses, and applicable NOTICE files when porting. |

@@ -2292,7 +2292,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "gpui",
  "gpui-material-components",
@@ -2303,7 +2303,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material-components"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -2314,7 +2314,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material-design-symbols"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "js-sys",
  "ttf-parser",
@@ -2324,7 +2324,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material-extras"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -2338,7 +2338,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material-foundation"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -2350,7 +2350,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material-gallery"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "embed-resource",
  "gpui",
@@ -2361,7 +2361,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material-gallery-web"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "gpui",
  "gpui-base",
@@ -2374,7 +2374,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-material-theme"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "material-color-utils",
  "serde",

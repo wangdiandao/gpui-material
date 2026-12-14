@@ -6,7 +6,7 @@
 
 ## 版本规则
 
-当前版本：**0.6.0**。所有库与 Gallery 共享 `[workspace.package].version`。兼容范围以[公开门面](../crates/material/src/lib.rs)与[依赖规则](architecture.zh.md#dependency-policy)为准。
+当前版本：**0.7.0**。所有库与 Gallery 共享 `[workspace.package].version`。兼容范围以[公开门面](../crates/material/src/lib.rs)与[依赖规则](architecture.zh.md#dependency-policy)为准。
 
 - **1.0 之前** — 修复升修订号（patch）；新特性或破坏性变更升次版本号（minor）。
 - **1.0 及之后** — 遵循 [SemVer](https://semver.org/)。

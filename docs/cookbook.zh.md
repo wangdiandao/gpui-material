@@ -387,7 +387,7 @@ impl RenderOnce for FilterTile {
 
 ```toml
 [dependencies]
-gpui-material = { version = "0.6.0", default-features = false, features = [
+gpui-material = { version = "0.7.0", default-features = false, features = [
     "actions",
     "inputs",
     "feedback",

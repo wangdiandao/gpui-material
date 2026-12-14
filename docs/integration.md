@@ -14,7 +14,7 @@ Pin exact `gpui` versions so your app and `gpui-material` share `App`, `Window`,
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.6.0"
+gpui-material = "0.7.0"
 ```
 
 - Using `gpui-base` directly? Pin `gpui-base = "=1.0.0"`.
@@ -54,7 +54,7 @@ fn main() {
 
 ## Material Symbols
 
-Built-in `Icon::new(IconName::Favorite)` (25 bundled glyphs) needs no setup. For all 4,304 symbols, add `gpui-material-design-symbols = "0.6.0"`.
+Built-in `Icon::new(IconName::Favorite)` (25 bundled glyphs) needs no setup. For all 4,304 symbols, add `gpui-material-design-symbols = "0.7.0"`.
 
 **Desktop** — enable `embed-assets` (or single-style `embed-outlined` / `embed-rounded` / `embed-sharp`):
 
@@ -99,7 +99,7 @@ Add `test-support` in `[dev-dependencies]` for zero-overhead headless UI tests:
 ```toml
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
-gpui-material = { version = "0.6.0", features = ["test-support"] }
+gpui-material = { version = "0.7.0", features = ["test-support"] }
 ```
 
 ```rust

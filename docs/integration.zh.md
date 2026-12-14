@@ -14,7 +14,7 @@
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.6.0"
+gpui-material = "0.7.0"
 ```
 
 - 直接使用 `gpui-base` 时，同步锁定 `gpui-base = "=1.0.0"`。
@@ -54,7 +54,7 @@ fn main() {
 
 ## Material Symbols
 
-内置 `Icon::new(IconName::Favorite)`（25 个内嵌图标）开箱即用。需要全部 4,304 个图标时，添加 `gpui-material-design-symbols = "0.6.0"`。
+内置 `Icon::new(IconName::Favorite)`（25 个内嵌图标）开箱即用。需要全部 4,304 个图标时，添加 `gpui-material-design-symbols = "0.7.0"`。
 
 **桌面端** — 启用 `embed-assets`（或按需启用 `embed-outlined` / `embed-rounded` / `embed-sharp`）：
 
@@ -99,7 +99,7 @@ let svg = font.svg_data(Symbol::Favorite, SymbolAxes::default())?;
 ```toml
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
-gpui-material = { version = "0.6.0", features = ["test-support"] }
+gpui-material = { version = "0.7.0", features = ["test-support"] }
 ```
 
 ```rust

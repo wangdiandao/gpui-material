@@ -10,6 +10,11 @@ export default defineConfig({
   base: base || '/',
   output: 'static',
   trailingSlash: 'always',
+  markdown: {
+    shikiConfig: {
+      themes: { light: 'github-light', dark: 'github-dark' },
+    },
+  },
   vite: {
     build: { license: { fileName: 'licenses/frontend.md' } },
   },
@@ -21,7 +26,6 @@ export default defineConfig({
           markdown: {
             processor: unified({
               remarkPlugins: [[remarkRepositoryLinks, { base: config.base }]],
-              shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' } },
             }),
           },
         });

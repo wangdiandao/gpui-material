@@ -4,7 +4,8 @@ import { repository } from './markdown.mjs';
 import { api, copy, packageVersion, pagePath, pageTitle, projectName, sidebar } from './site.mjs';
 import searchIcon from '../../crates/components/assets/material-symbols/search_24px.svg?raw';
 import themeIcon from '../../crates/components/assets/material-symbols/contrast_24px.svg?raw';
-import 'mdui/mdui.css';
+import menuIcon from '../../crates/components/assets/material-symbols/left_panel_open_24px.svg?raw';
+import closeIcon from '../../crates/components/assets/material-symbols/close_24px.svg?raw';
 import './style.css';
 
 const { lang, route, title, description } = Astro.props;
@@ -16,16 +17,22 @@ const nav = [
   { label: t.components, route: 'component' },
   { label: t.themeNav, route: 'docs/theme/theme' },
 ];
-const resources = [
+const externalNav = [
   { label: t.api, href: api },
-  { label: t.releases, href: repository + '/releases' },
-  { label: t.contribute, href: repository + '/blob/main/' + (lang === 'zh' ? 'CONTRIBUTING.zh.md' : 'CONTRIBUTING.md') },
   { label: 'GitHub', href: repository },
 ];
-const sections = [
+const mobileSections = [
   { title: projectName, items: nav },
   ...(route ? sidebar(lang, route.split('/')[0]) : []),
-  { title: t.resources, items: resources },
+  {
+    title: lang === 'zh' ? '链接' : 'Links',
+    items: [
+      { label: t.api, href: api },
+      { label: t.releases, href: repository + '/releases' },
+      { label: t.contribute, href: repository + '/blob/main/' + (lang === 'zh' ? 'CONTRIBUTING.zh.md' : 'CONTRIBUTING.md') },
+      { label: 'GitHub', href: repository },
+    ],
+  },
 ];
 const isCurrent = (section) => section === 'docs/theme/theme'
   ? route.startsWith('docs/theme/')
@@ -33,7 +40,7 @@ const isCurrent = (section) => section === 'docs/theme/theme'
 const root = pagePath('', 'en');
 ---
 <!doctype html>
-<html lang={lang === 'zh' ? 'zh-CN' : 'en'} class="mdui-theme-auto">
+<html lang={lang === 'zh' ? 'zh-CN' : 'en'} class="theme-auto">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -49,136 +56,205 @@ const root = pagePath('', 'en');
       try {
         const theme = localStorage.getItem('material-theme');
         if (theme === 'light' || theme === 'dark') {
-          document.documentElement.classList.replace('mdui-theme-auto', 'mdui-theme-' + theme);
+          document.documentElement.classList.replace('theme-auto', 'theme-' + theme);
         }
       } catch {}
     </script>
   </head>
   <body data-copy={t.copyCode} data-copied={t.copiedCode}>
     <a class="skip-link" href="#main">{t.skip}</a>
+
     <header class="site-header" data-pagefind-ignore>
-      <mdui-top-app-bar variant="small">
-        <div class="topbar">
-          <mdui-button variant="text" id="open-nav" aria-controls="mobile-nav" aria-expanded="false">{t.menu}</mdui-button>
-          <mdui-top-app-bar-title>
-            <a class="brand" href={pagePath('', lang)} aria-label={projectName}>
-              <img class="brand-mark" src={root + 'logo.svg'} width="34" height="34" alt="" />
-              <span>{projectName}</span>
-            </a>
-          </mdui-top-app-bar-title>
-          <nav class="primary-nav" aria-label={t.menu}>
-            {nav.map((item) => (
-              <mdui-button
-                href={pagePath(item.route, lang)}
-                variant={isCurrent(item.route) ? 'tonal' : 'text'}
-                aria-current={isCurrent(item.route) ? 'page' : undefined}
-              >{item.label}</mdui-button>
-            ))}
-            <mdui-dropdown placement="bottom-start">
-              <mdui-button slot="trigger" variant="text">{t.resources} <span aria-hidden="true">▾</span></mdui-button>
-              <mdui-menu>
-                {resources.map(({ label, href }) => <mdui-menu-item href={href}>{label}</mdui-menu-item>)}
-              </mdui-menu>
-            </mdui-dropdown>
-          </nav>
-          <div class="tools">
-            {import.meta.env.PROD && (
-              <mdui-button variant="outlined" id="open-search" title={t.search} aria-label={t.search} aria-haspopup="dialog">
-                <span slot="icon" aria-hidden="true" set:html={searchIcon} />
-                <span class="search-label">{t.search}</span><kbd aria-hidden="true">/</kbd>
-              </mdui-button>
-            )}
-            <mdui-dropdown id="theme-dropdown" placement="bottom-end">
-              <mdui-button class="icon-action" variant="text" slot="trigger" title={t.theme}>
-                <span slot="icon" aria-hidden="true" set:html={themeIcon} />
-                <span class="visually-hidden">{t.theme}</span>
-              </mdui-button>
-              <mdui-menu id="theme" selects="single" value="auto">
-                <mdui-menu-item value="auto">{t.system}</mdui-menu-item>
-                <mdui-menu-item value="light">{t.light}</mdui-menu-item>
-                <mdui-menu-item value="dark">{t.dark}</mdui-menu-item>
-              </mdui-menu>
-            </mdui-dropdown>
-            <mdui-button class="locale" variant="text" href={pagePath(route, other)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'}>{t.language}</mdui-button>
+      <div class="topbar">
+        <button type="button" class="icon-btn mobile-only" id="open-nav" aria-label={t.menu} aria-controls="mobile-nav" aria-expanded="false">
+          <span class="svg-icon" aria-hidden="true" set:html={menuIcon} />
+        </button>
+
+        <a class="brand" href={pagePath('', lang)} aria-label={projectName}>
+          <img class="brand-mark" src={root + 'logo.svg'} width="28" height="28" alt="" />
+          <span>{projectName}</span>
+        </a>
+
+        <nav class="primary-nav" aria-label={t.menu}>
+          {nav.map((item) => (
+            <a
+              class:list={['top-link', { active: isCurrent(item.route) }]}
+              href={pagePath(item.route, lang)}
+              aria-current={isCurrent(item.route) ? 'page' : undefined}
+            >{item.label}</a>
+          ))}
+          <span class="nav-sep" aria-hidden="true"></span>
+          {externalNav.map(({ label, href }) => (
+            <a class="top-link external" href={href}>{label}<span class="ext-arrow" aria-hidden="true">↗</span></a>
+          ))}
+        </nav>
+
+        <div class="tools">
+          {import.meta.env.PROD && (
+            <button type="button" class="search-trigger" id="open-search" title={t.search} aria-label={t.search} aria-haspopup="dialog">
+              <span class="svg-icon" aria-hidden="true" set:html={searchIcon} />
+              <span class="search-label">{t.search}</span>
+              <kbd aria-hidden="true">/</kbd>
+            </button>
+          )}
+
+          <div class="theme-menu-wrap">
+            <button type="button" class="icon-btn" id="theme-trigger" title={t.theme} aria-label={t.theme} aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">
+              <span class="svg-icon" aria-hidden="true" set:html={themeIcon} />
+            </button>
+            <div class="popover-menu" id="theme-menu" role="menu" hidden>
+              <button type="button" role="menuitemradio" data-theme="auto" aria-checked="true">{t.system}</button>
+              <button type="button" role="menuitemradio" data-theme="light" aria-checked="false">{t.light}</button>
+              <button type="button" role="menuitemradio" data-theme="dark" aria-checked="false">{t.dark}</button>
+            </div>
           </div>
+
+          <a class="locale-btn" href={pagePath(route, other)} hreflang={other === 'zh' ? 'zh-CN' : 'en'} lang={other === 'zh' ? 'zh-CN' : 'en'}>
+            {t.language}
+          </a>
         </div>
-      </mdui-top-app-bar>
+      </div>
     </header>
-    <mdui-navigation-drawer id="mobile-nav" aria-label={t.menu}
-      modal close-on-esc close-on-overlay-click data-pagefind-ignore>
-      <div class="drawer-heading"><strong>{projectName}</strong><mdui-button id="close-nav" variant="text">{t.close}</mdui-button></div>
-      <NavigationList label={t.menu} {sections} {route} {lang} />
-    </mdui-navigation-drawer>
+
+    <dialog class="drawer-dialog" id="mobile-nav" aria-label={t.menu} data-pagefind-ignore>
+      <div class="drawer-head">
+        <a class="brand" href={pagePath('', lang)}>
+          <img class="brand-mark" src={root + 'logo.svg'} width="24" height="24" alt="" />
+          <span>{projectName}</span>
+        </a>
+        <button type="button" class="icon-btn" id="close-nav" aria-label={t.close}>
+          <span class="svg-icon" aria-hidden="true" set:html={closeIcon} />
+        </button>
+      </div>
+      <div class="drawer-body">
+        <NavigationList label={t.menu} sections={mobileSections} {route} {lang} />
+      </div>
+    </dialog>
+
     <slot />
-    <mdui-divider data-pagefind-ignore></mdui-divider>
+
     <footer class="footer" data-pagefind-ignore>
-      <a href={pagePath('', lang)}>{projectName} <span>v{packageVersion}</span></a>
-      <a href={repository + '/blob/main/LICENSE'}>Apache-2.0</a>
-      <a href={root + (import.meta.env.PROD ? 'licenses/frontend.md' : 'licenses/mdui.txt')}>{t.frontendLicenses}</a>
-      <a href={pagePath('docs', lang)}>{t.allGuides}</a>
+      <div class="footer-inner">
+        <a class="footer-brand" href={pagePath('', lang)}>
+          <span>{projectName}</span>
+          <span class="footer-version">v{packageVersion}</span>
+        </a>
+        <div class="footer-links">
+          <a href={pagePath('docs', lang)}>{t.docs}</a>
+          <a href={pagePath('component', lang)}>{t.components}</a>
+          <a href={repository + '/releases'}>{t.releases}</a>
+          <a href={repository + '/blob/main/' + (lang === 'zh' ? 'CONTRIBUTING.zh.md' : 'CONTRIBUTING.md')}>{t.contribute}</a>
+          <a href={repository + '/blob/main/LICENSE'}>Apache-2.0</a>
+          <a href={root + 'licenses/gallery-fonts.txt'}>{t.frontendLicenses}</a>
+        </div>
+      </div>
     </footer>
+
     {import.meta.env.PROD && (
-      <mdui-dialog id="search-dialog" headline={t.search} aria-label={t.search}
-        close-on-overlay-click close-on-esc data-pagefind-ignore
+      <dialog class="search-dialog" id="search-dialog" aria-label={t.search} data-pagefind-ignore
         data-script={root + 'pagefind/pagefind-ui.js'} data-style={root + 'pagefind/pagefind-ui.css'} data-base={root}>
-        <p id="search-error" hidden>{lang === 'zh' ? '搜索暂时不可用。' : 'Search is temporarily unavailable.'}</p>
-        <div id="pagefind"></div>
-        <mdui-button slot="action" id="close-search" variant="text">{t.close}</mdui-button>
-      </mdui-dialog>
+        <div class="search-head">
+          <strong>{t.search}</strong>
+          <button type="button" class="icon-btn" id="close-search" aria-label={t.close}>
+            <span class="svg-icon" aria-hidden="true" set:html={closeIcon} />
+          </button>
+        </div>
+        <div class="search-body">
+          <p id="search-error" hidden>{lang === 'zh' ? '搜索暂时不可用。' : 'Search is temporarily unavailable.'}</p>
+          <div id="pagefind"></div>
+        </div>
+      </dialog>
     )}
+
     <script>
-      import 'mdui/components/button.js';
-      import 'mdui/components/card.js';
-      import 'mdui/components/chip.js';
-      import 'mdui/components/dialog.js';
-      import 'mdui/components/divider.js';
-      import 'mdui/components/dropdown.js';
-      import 'mdui/components/list.js';
-      import 'mdui/components/list-item.js';
-      import 'mdui/components/menu.js';
-      import 'mdui/components/menu-item.js';
-      import 'mdui/components/navigation-drawer.js';
-      import 'mdui/components/top-app-bar.js';
-      import 'mdui/components/top-app-bar-title.js';
-      import { getTheme } from 'mdui/functions/getTheme.js';
-      import { setTheme } from 'mdui/functions/setTheme.js';
+      const root = document.documentElement;
+      const themeTrigger = document.querySelector<HTMLButtonElement>('#theme-trigger');
+      const themeMenu = document.querySelector<HTMLElement>('#theme-menu');
+      const themeButtons = themeMenu?.querySelectorAll<HTMLButtonElement>('[data-theme]') ?? [];
 
-      const themes = document.querySelector('mdui-menu#theme')!;
-      const themeDropdown = document.querySelector('mdui-dropdown#theme-dropdown')!;
-      themes.value = getTheme();
-      themes.addEventListener('change', () => {
-        const theme = themes.value;
-        if (theme !== 'auto' && theme !== 'dark' && theme !== 'light') return;
-        setTheme(theme);
-        themeDropdown.open = false;
+      const currentTheme = () => {
+        if (root.classList.contains('theme-light')) return 'light';
+        if (root.classList.contains('theme-dark')) return 'dark';
+        return 'auto';
+      };
+
+      const applyTheme = (theme: string) => {
+        root.classList.remove('theme-auto', 'theme-light', 'theme-dark');
+        root.classList.add(`theme-${theme}`);
+        for (const btn of themeButtons) {
+          btn.setAttribute('aria-checked', String(btn.dataset.theme === theme));
+        }
         try { localStorage.setItem('material-theme', theme); } catch {}
+      };
+
+      applyTheme(currentTheme());
+
+      const closeThemeMenu = () => {
+        if (!themeMenu || themeMenu.hidden) return;
+        themeMenu.hidden = true;
+        themeTrigger?.setAttribute('aria-expanded', 'false');
+      };
+
+      themeTrigger?.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (!themeMenu) return;
+        const opening = themeMenu.hidden;
+        themeMenu.hidden = !opening;
+        themeTrigger.setAttribute('aria-expanded', String(opening));
       });
 
-      const nav = document.querySelector('mdui-navigation-drawer#mobile-nav')!;
-      const showNav = document.querySelector('mdui-button#open-nav')!;
-      const closeNav = document.querySelector('mdui-button#close-nav')!;
-      showNav.addEventListener('click', () => { nav.open = true; });
-      closeNav.addEventListener('click', () => { nav.open = false; });
-      nav.addEventListener('opened', () => {
-        showNav.setAttribute('aria-expanded', 'true');
-        closeNav.focus();
-      });
-      nav.addEventListener('closed', () => {
-        showNav.setAttribute('aria-expanded', 'false');
-        showNav.focus();
+      for (const btn of themeButtons) {
+        btn.addEventListener('click', () => {
+          const theme = btn.dataset.theme;
+          if (theme === 'auto' || theme === 'light' || theme === 'dark') {
+            applyTheme(theme);
+          }
+          closeThemeMenu();
+          themeTrigger?.focus();
+        });
+      }
+
+      document.addEventListener('click', (event) => {
+        if (themeMenu && !themeMenu.hidden && !themeMenu.contains(event.target as Node) && event.target !== themeTrigger) {
+          closeThemeMenu();
+        }
       });
 
-      const search = document.querySelector('mdui-dialog#search-dialog');
-      const opener = document.querySelector('mdui-button#open-search');
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') closeThemeMenu();
+      });
+
+      // Mobile navigation drawer
+      const navDialog = document.querySelector<HTMLDialogElement>('#mobile-nav');
+      const openNav = document.querySelector<HTMLButtonElement>('#open-nav');
+      const closeNav = document.querySelector<HTMLButtonElement>('#close-nav');
+      if (navDialog && openNav && closeNav) {
+        openNav.addEventListener('click', () => {
+          navDialog.showModal();
+          openNav.setAttribute('aria-expanded', 'true');
+        });
+        closeNav.addEventListener('click', () => navDialog.close());
+        navDialog.addEventListener('click', (event) => {
+          if (event.target === navDialog) navDialog.close();
+        });
+        navDialog.addEventListener('close', () => {
+          openNav.setAttribute('aria-expanded', 'false');
+          openNav.focus();
+        });
+      }
+
+      // Pagefind search dialog
+      const search = document.querySelector<HTMLDialogElement>('#search-dialog');
+      const opener = document.querySelector<HTMLButtonElement>('#open-search');
       if (search && opener) {
         let assets: Promise<void> | undefined;
         const error = document.querySelector<HTMLElement>('#search-error')!;
         const focusSearch = () => {
-          if (search.open) search.querySelector('input')?.focus();
+          if (search.open) search.querySelector<HTMLInputElement>('input')?.focus();
         };
         const open = async () => {
           if (search.open) return;
-          search.open = true;
+          search.showModal();
           error.hidden = true;
           assets ??= new Promise<void>((resolve, reject) => {
             const style = document.createElement('link');
@@ -215,19 +291,30 @@ const root = pagePath('', 'en');
           }
         };
         opener.addEventListener('click', open);
-        document.querySelector('#close-search')!.addEventListener('click', () => { search.open = false; });
-        search.addEventListener('opened', focusSearch);
-        search.addEventListener('closed', () => opener.focus());
+        document.querySelector('#close-search')?.addEventListener('click', () => search.close());
+        search.addEventListener('click', (event) => {
+          if (event.target === search) search.close();
+        });
+        search.addEventListener('close', () => opener.focus());
         document.addEventListener('keydown', (event) => {
-          if (event.key === '/' && !nav.open && !search.open && !event.altKey && !event.ctrlKey && !event.metaKey &&
-              !event.composedPath().some((target) => target instanceof HTMLElement &&
-                target.matches('input, textarea, select, mdui-text-field, [contenteditable]'))) {
+          if (
+            event.key === '/' &&
+            !navDialog?.open &&
+            !search.open &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.composedPath().some((target) =>
+              target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable]'),
+            )
+          ) {
             event.preventDefault();
             void open();
           }
         });
       }
 
+      // Code blocks: language badge + copy button
       const copyLabel = document.body.dataset.copy ?? 'Copy';
       const copiedLabel = document.body.dataset.copied ?? 'Copied';
       for (const pre of document.querySelectorAll<HTMLPreElement>('main pre')) {
@@ -235,7 +322,16 @@ const root = pagePath('', 'en');
         const wrapper = document.createElement('div');
         wrapper.className = 'code-block';
         pre.parentNode?.insertBefore(wrapper, pre);
-        wrapper.append(pre);
+
+        const lang = pre.dataset.language;
+        const bar = document.createElement('div');
+        bar.className = 'code-bar';
+        if (lang && lang !== 'plaintext') {
+          const badge = document.createElement('span');
+          badge.className = 'code-lang';
+          badge.textContent = lang;
+          bar.append(badge);
+        }
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'copy-code';
@@ -255,9 +351,53 @@ const root = pagePath('', 'en');
           timer = window.setTimeout(() => {
             button.textContent = copyLabel;
             delete button.dataset.copied;
-          }, 1800);
+          }, 1600);
         });
-        wrapper.append(button);
+        bar.append(button);
+        wrapper.append(bar, pre);
+      }
+
+      // Inline copy chips (e.g. Cargo.toml quick copy)
+      for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copy-text]')) {
+        let timer: number | undefined;
+        const label = btn.querySelector<HTMLElement>('.copy-pill-state');
+        btn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(btn.dataset.copyText ?? '');
+          } catch {
+            return;
+          }
+          window.clearTimeout(timer);
+          if (label) label.textContent = copiedLabel;
+          btn.dataset.copied = 'true';
+          timer = window.setTimeout(() => {
+            if (label) label.textContent = copyLabel;
+            delete btn.dataset.copied;
+          }, 1600);
+        });
+      }
+
+      // Right-rail TOC scroll-spy
+      const tocLinks = [...document.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]')];
+      if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
+        const targets = tocLinks
+          .map((link) => ({ link, el: document.getElementById(decodeURIComponent(link.getAttribute('href')!.slice(1))) }))
+          .filter((item): item is { link: HTMLAnchorElement; el: HTMLElement } => Boolean(item.el));
+
+        const setActive = (id: string) => {
+          for (const { link } of targets) {
+            link.classList.toggle('active', decodeURIComponent(link.getAttribute('href')!.slice(1)) === id);
+          }
+        };
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            const visible = entries.filter((entry) => entry.isIntersecting);
+            if (visible.length > 0) setActive(visible[0].target.id);
+          },
+          { rootMargin: '-80px 0px -70% 0px', threshold: 0 },
+        );
+        for (const { el } of targets) observer.observe(el);
       }
     </script>
   </body>

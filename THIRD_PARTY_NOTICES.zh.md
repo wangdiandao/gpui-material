@@ -20,8 +20,6 @@ Foundation crate 使用 [polymorpher 0.1.4](https://crates.io/crates/polymorpher
 
 extras crate 的 `date-time` 特性使用 [chrono 0.4.45](https://crates.io/crates/chrono/0.4.45) 进行公历运算并表示本地日期和时间。Chrono 可按 MIT 或 Apache-2.0 许可使用。
 
-文档网站使用 [MDUI 2.1.5](https://www.npmjs.com/package/mdui/v/2.1.5) 提供 Material Design 3 网页控件。网站随附 [MDUI 包中的许可证](website/public/licenses/mdui.txt)，并发布前端打包依赖的许可证。
-
 网页 Gallery 随附未经改动的 [GPUI Kit v0.9.1 IBM Plex Sans Regular 子集](https://github.com/longbridge/gpui-kit/blob/v0.9.1/crates/story-web/fonts/IBMPlexSans-Regular.ttf)，供 GPUI 作为系统界面字体，按 [SIL Open Font License 1.1](website/public/licenses/gallery-fonts.txt) 分发。
 
 symbols 配套库分发 Google 同一版本的图标目录和由 Material Symbols Outlined、Rounded、Sharp 派生的 TrueType 字体。派生字体保留图标目录对应的字形、FILL 和字重，固定 grade 和光学尺寸。[来源、修改及校验和](crates/design-symbols/assets/manifest.toml) · [Apache-2.0 许可副本](crates/design-symbols/assets/LICENSE)

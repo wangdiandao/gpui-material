@@ -2,29 +2,29 @@
 
 [English](index.md) | 中文
 
-<a id="getting-started-and-components"></a>
+<a id="guides"></a>
 
 ## 使用与组件
 
-- [下游集成](integration.zh.md)说明接入方式、公开门面、支持平台和版本迁移。
-- [实战手册](cookbook.zh.md)提供状态所有权、表单校验、主题覆盖、自适应布局、焦点交互、自定义控件与精简构建的实用范例。
-- [Material Symbols](integration.zh.md#material-symbols)介绍完整图标目录以及桌面和浏览器加载方式。
-- [组件](component.zh.md)列出受支持的控件、变体、桌面布局及可选特性。
+- [快速开始](integration.zh.md) — 安装、最小示例、Material Symbols、平台支持与 UI 测试。
+- [实战手册](cookbook.zh.md) — 状态、表单、主题、自适应布局、浮层、焦点与精简构建。
+- [组件概览](component.zh.md) — 支持的控件、变体与可选 Cargo feature。
+- [Material Symbols](integration.zh.md#material-symbols) — 桌面端与 WASM 的 4,304 图标目录。
 
 <a id="theme-and-architecture"></a>
 
 ## 主题与架构
 
-- [纯主题](theme/theme.zh.md)记录主题数值、默认值和 Token 数据。
-- [Token 索引](theme/token-index.zh.md)列出生成的 Material Token 名称、Rust 常量和上游符号。
-- [架构与依赖](architecture.zh.md)说明 crate 边界、状态所有权和上游依赖。
-- [设计依据](design-sources.zh.md)记录锁定的 Material 规范、实现参考和采用顺序。
-- [Material 3 站点快照索引](material-snapshot.zh.md)记录锁定的 Material 站点 JSON 页面与校验和。
+- [主题系统](theme/theme.zh.md) — 颜色、排版、形状、动效、密度与 Token 生成。
+- [Token 索引](theme/token-index.zh.md) — 生成的 Material Token 与 Rust 常量对照表。
+- [架构与依赖](architecture.zh.md) — Crate 分层、状态归属与依赖边界。
+- [设计依据](design-sources.zh.md) — 锁定的 Material 3、Compose 与 GPUI 基线版本。
+- [站点快照索引](material-snapshot.zh.md) — 锁定的 Material 3 页面 JSON 与校验和。
 
-<a id="development-and-releases"></a>
+<a id="development"></a>
 
 ## 开发与发布
 
-- [贡献指南](../CONTRIBUTING.zh.md)说明 Issue、设计提议和 PR 评审。
-- [开发指南](development.zh.md)说明工作流、编码与测试规范、构建、性能工具和 CI。
-- [版本与发布](release.zh.md)定义版本递进、变更日志规则和发布流程。
+- [参与贡献](../CONTRIBUTING.zh.md) — Issue、设计提案与 PR 评审。
+- [开发指南](development.zh.md) — 本地检查、测试分层、性能基准与 CI。
+- [版本发布](release.zh.md) — 版本策略、变更日志与发版流程。

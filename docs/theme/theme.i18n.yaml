@@ -1,10 +1,10 @@
 # Section fingerprints for the English and Chinese pages.
-/pure-theme:
-  en: "b7cb1ee2eb56b226"
-  zh: "baa45ec6da1cffa6"
-/pure-theme/token-data:
-  en: "4ed6b46efaf370b5"
-  zh: "cbaf755bee40cb34"
-/pure-theme/sources-and-desktop-decisions:
-  en: "a085edc0fb693a5a"
-  zh: "5b5ebd993a4a4334"
+/theme-system:
+  en: "5b157c3fd68b045d"
+  zh: "df56859832057121"
+/theme-system/token-data:
+  en: "7f1277a7f476b321"
+  zh: "4f22ce5bf3b64f16"
+/theme-system/sources-and-desktop-decisions:
+  en: "93efff34c4dd3609"
+  zh: "471faa0650f8e773"

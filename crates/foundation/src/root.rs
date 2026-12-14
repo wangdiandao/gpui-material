@@ -5,7 +5,7 @@ mod transition;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{
-    AnyView, App, AppContext, Global, Render, Subscription, Window, WindowHandle, WindowId,
+    AnyView, AnyWindowHandle, App, AppContext, Global, Render, Subscription, Window, WindowId,
 };
 use gpui_base::{Root, Theme};
 use gpui_material_theme::{
@@ -79,11 +79,13 @@ impl MaterialRoot {
         options: gpui::WindowOptions,
         cx: &mut App,
         build: impl FnOnce(&mut Window, &mut App) -> gpui::Entity<V> + 'static,
-    ) -> gpui::Task<gpui::Result<WindowHandle<Root>>> {
-        cx.open_window(options, move |window, cx| {
+    ) -> gpui::Task<gpui::Result<AnyWindowHandle>> {
+        let task = cx.open_window(options, move |window, cx| {
             let view = AnyView::from(build(window, cx));
             cx.new(|cx| Root::new(view, window, cx))
-        })
+        });
+        cx.foreground_executor()
+            .spawn(async move { task.await.map(AnyWindowHandle::from) })
     }
 
     /// Synchronizes the application-wide Material theme with `window`'s appearance.

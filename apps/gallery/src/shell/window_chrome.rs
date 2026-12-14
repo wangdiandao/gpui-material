@@ -99,7 +99,7 @@ mod tests {
         AppContext, Context, ElementId, InputEvent as _, InteractiveElement, IntoElement,
         ParentElement, Render, Role, Styled, TestAppContext, Window, WindowOptions, div, px, size,
     };
-    use gpui_base::{Root, test_support::find};
+    use gpui_base::test_support::find;
     use gpui_material::{
         Button, MaterialTheme,
         foundation::set_window_material_theme,
@@ -151,8 +151,8 @@ mod tests {
         }
     }
 
-    fn click_id(cx: &mut TestAppContext, handle: gpui::WindowHandle<Root>, id: ElementId) {
-        cx.update_window(handle.into(), |_, window, cx| {
+    fn click_id(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle, id: ElementId) {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let target = find(window, &[], &id).unwrap();
@@ -208,9 +208,9 @@ mod tests {
                 trailing_count: trailing_init,
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(900.), px(600.)));
+        cx.simulate_window_resize(handle, size(px(900.), px(600.)));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
 
@@ -268,9 +268,9 @@ mod tests {
                 trailing_count: trailing_init,
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(900.), px(600.)));
+        cx.simulate_window_resize(handle, size(px(900.), px(600.)));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
 
@@ -312,8 +312,8 @@ mod tests {
                 trailing_count: trailing_s,
             })
         });
-        cx.simulate_window_resize(server_handle.into(), size(px(800.), px(500.)));
-        cx.update_window(server_handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(server_handle, size(px(800.), px(500.)));
+        cx.update_window(server_handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             assert!(find(window, &[], &"close".into()).is_none());
@@ -339,8 +339,8 @@ mod tests {
                     trailing_count: trailing_c,
                 })
             });
-        cx.simulate_window_resize(csd_handle.into(), size(px(800.), px(500.)));
-        cx.update_window(csd_handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(csd_handle, size(px(800.), px(500.)));
+        cx.update_window(csd_handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let min = find(window, &[], &"minimize".into()).unwrap();
@@ -395,8 +395,8 @@ mod tests {
         let (handle, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|_| LocalizedChrome)
         });
-        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(800.), px(400.)));
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
 

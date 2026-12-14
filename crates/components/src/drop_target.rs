@@ -486,7 +486,7 @@ mod tests {
                 feedback_has_shape: flag,
             })
         });
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             // Frame 1 paints FeedbackOverlay and populates FeedbackState::shape().
             window.draw(cx).clear(cx);
             window.refresh();

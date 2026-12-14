@@ -1,12 +1,11 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
-    AppContext as _, Bounds, Context, ElementId, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, ParentElement as _, Point, Render, Role, ScrollStrategy, SharedString, Size,
-    Styled as _, Subscription, TestAppContext, Window, WindowBounds, WindowHandle, WindowOptions,
-    div, px, size,
+    AnyWindowHandle, AppContext as _, Bounds, Context, ElementId, Entity, FocusHandle,
+    InteractiveElement as _, IntoElement, ParentElement as _, Point, Render, Role, ScrollStrategy,
+    SharedString, Size, Styled as _, Subscription, TestAppContext, Window, WindowBounds,
+    WindowOptions, div, px, size,
 };
-use gpui_base::Root;
 use gpui_material::{
     MaterialTheme, ThemeScope,
     data_views::{
@@ -25,7 +24,7 @@ fn open_test_window<V: Render>(
     width: f32,
     height: f32,
     build: impl FnOnce(&mut Window, &mut gpui::App) -> Entity<V> + 'static,
-) -> (WindowHandle<Root>, Entity<V>) {
+) -> (AnyWindowHandle, Entity<V>) {
     use gpui_material::test::TestAppContextExt as _;
 
     cx.update(|cx| gpui_material::init(MaterialTheme::default(), cx));
@@ -133,7 +132,7 @@ fn data_table_supports_pointer_sorting_row_selection_disabled_rows_and_keyboard_
 ) {
     let (handle, view) = open_test_window(cx, 640., 420., |_, cx| cx.new(TableTestView::new));
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -219,7 +218,7 @@ fn data_table_respects_density_rtl_mirroring_and_reduced_motion(cx: &mut TestApp
         cx.new(|_| TableLayoutProbe)
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -336,7 +335,7 @@ fn tree_supports_pointer_click_disabled_nodes_wai_aria_keyboard_and_events(
         cx.new(|cx| TreeTestView::new(Direction::Ltr, Density::Standard, cx))
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -410,7 +409,7 @@ fn tree_mirrors_rtl_navigation_and_scales_density_with_reduced_motion(cx: &mut T
     });
 
     let compact_height = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.activate_window();
             window.render_frame(cx);
 
@@ -454,7 +453,7 @@ fn tree_mirrors_rtl_navigation_and_scales_density_with_reduced_motion(cx: &mut T
         cx.new(|cx| TreeTestView::new(Direction::Ltr, Density::Comfortable, cx))
     });
     let comfortable_height = cx
-        .update_window(handle_comfy.into(), |_, window, cx| {
+        .update_window(handle_comfy, |_, window, cx| {
             window.activate_window();
             window.render_frame(cx);
             window.find_by_label("src").bounds().size.height
@@ -562,7 +561,7 @@ fn virtual_list_virtualizes_large_collections_supports_scroll_handle_keyboard_an
         cx.new(VirtualListTestView::new)
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -632,7 +631,7 @@ fn gallery_data_views_story_renders_and_handles_interaction(cx: &mut TestAppCont
         cx.new(|_| StoryWrapper(story_view))
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -750,7 +749,7 @@ fn data_table_supports_sticky_virtualized_scrolling_multiselect_column_resize_an
         cx.new(|_| DesktopTableTestView::new())
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 

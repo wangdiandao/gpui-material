@@ -148,12 +148,11 @@ pub use gpui_material_foundation::{
     ContrastPreference, InteractionSource, InteractionState, InteractionUpdate, MaterialRoot,
     PolygonMorph, ReduceMotionPreference, Scrim, Shape, ShapeFit, ShapeMorph, ShapeMorphSequence,
     ShapePolygon, Surface, SurfaceBorder, SurfaceFeedback, ThemeScope, appearance_from_window,
-    contrast_preference, current_base_theme, current_contrast, current_material_strings,
-    current_material_theme, material_strings, material_theme, observe_system_appearance,
-    observe_window_system_appearance, project_base_theme, set_contrast_preference,
-    set_material_strings, set_material_theme, set_reduce_motion_preference,
-    set_window_material_theme, sync_system_contrast, sync_system_reduce_motion, system_appearance,
-    system_contrast, window_material_theme,
+    contrast_preference, current_contrast, current_material_strings, current_material_theme,
+    material_strings, material_theme, observe_system_appearance, observe_window_system_appearance,
+    set_contrast_preference, set_material_strings, set_material_theme,
+    set_reduce_motion_preference, set_window_material_theme, sync_system_contrast,
+    sync_system_reduce_motion, system_appearance, system_contrast, window_material_theme,
 };
 pub use gpui_material_theme as theme;
 pub use gpui_material_theme::{
@@ -176,7 +175,15 @@ mod tests {
 
     #[test]
     fn root_exports_init_window_theme_and_logical_edges() {
+        type BuildEmptyView =
+            fn(&mut gpui::Window, &mut gpui::App) -> gpui::Entity<gpui::EmptyView>;
         let _init: fn(MaterialTheme, &mut gpui::App) = init;
+        let _open_window: fn(
+            gpui::WindowOptions,
+            &mut gpui::App,
+            BuildEmptyView,
+        ) -> gpui::Task<gpui::Result<gpui::AnyWindowHandle>> =
+            MaterialRoot::open_window::<gpui::EmptyView>;
         let _get_window_theme: for<'a, 'b> fn(
             &'b gpui::Window,
             &'a gpui::App,

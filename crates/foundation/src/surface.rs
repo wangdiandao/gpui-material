@@ -611,13 +611,13 @@ mod tests {
             },
         );
 
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             window.activate_window();
         })
         .unwrap();
         cx.run_until_parked();
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             // Outside the 90-degree rotated 2:1 polygon (horizontal wing).
             window.click_at("rot-btn", point(px(90.), px(50.)), cx);

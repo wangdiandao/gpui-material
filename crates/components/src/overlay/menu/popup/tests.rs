@@ -287,7 +287,7 @@ fn menu_a11y_expand_collapse_covers_lazy_uncontrolled_controlled_and_context(
             })
         },
     );
-    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let mut visual = VisualTestContext::from_window(handle, cx);
     visual.simulate_accessibility_activation();
 
     let render_twice = |visual: &mut VisualTestContext| {

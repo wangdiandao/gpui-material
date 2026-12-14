@@ -188,8 +188,7 @@ fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Example>, Entity<In
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
@@ -500,8 +499,7 @@ fn split_button_variants_keep_their_base_paint_and_name_icon_only_buttons(cx: &m
     });
     let handle = cx
         .open_material_window(Default::default(), |_, cx| cx.new(|_| Variants))
-        .0
-        .into();
+        .0;
     draw(cx, handle);
     cx.update_window(handle, |_, window, cx| {
         let quads = crate::painted_quads(window);
@@ -574,8 +572,7 @@ fn split_button_tone_overrides_apply_per_segment(cx: &mut TestAppContext) {
     });
     let handle = cx
         .open_material_window(Default::default(), |_, cx| cx.new(|_| TonedSplits))
-        .0
-        .into();
+        .0;
     draw(cx, handle);
     cx.update_window(handle, |_, window, cx| {
         let quads = crate::painted_quads(window);
@@ -639,8 +636,7 @@ fn split_button_menu_appearance_and_color_apply_to_opened_menu(cx: &mut TestAppC
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     draw(cx, handle);

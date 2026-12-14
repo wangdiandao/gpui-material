@@ -543,7 +543,7 @@ mod tests {
             |_, cx| cx.new(|_| BannerHost),
         );
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.render_frame(cx);
 
@@ -616,7 +616,7 @@ mod tests {
             |_, cx| cx.new(|_| EmptySlotBanners),
         );
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.render_frame(cx);
 

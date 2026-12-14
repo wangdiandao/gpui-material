@@ -93,13 +93,13 @@ fn measure_frames<V: Render + 'static>(
     });
     let (window, entity) = cx.open_material_window(bench_window_options(), build);
 
-    cx.update_window(window.into(), |_, window, _| window.activate_window())
+    cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
 
     for i in 0..WARMUP_FRAMES {
         cx.executor().advance_clock(FRAME_STEP);
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.simulate_next_frame(cx);
             step(i, &entity, window, cx);
             window.refresh();
@@ -114,7 +114,7 @@ fn measure_frames<V: Render + 'static>(
 
     for i in 0..SAMPLE_FRAMES {
         cx.executor().advance_clock(FRAME_STEP);
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             let drained = window.simulate_next_frame(cx);
             if i > 0 {
                 total_scheduled += drained;
@@ -129,7 +129,7 @@ fn measure_frames<V: Render + 'static>(
         .unwrap();
     }
 
-    cx.update_window(window.into(), |_, window, _| window.remove_window())
+    cx.update_window(window, |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();
 

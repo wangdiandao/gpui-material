@@ -101,7 +101,7 @@ fn navigation_drawer_supports_standard_roving_keyboard_rtl_and_modal_dismissal(
             closed_reasons: Vec::new(),
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(800.), px(520.)));
+    cx.simulate_window_resize(handle, size(px(800.), px(520.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
@@ -109,7 +109,7 @@ fn navigation_drawer_supports_standard_roving_keyboard_rtl_and_modal_dismissal(
     };
 
     // 1. Standard drawer geometry, role, badge description, roving keyboard skipping disabled item.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 
@@ -219,7 +219,7 @@ fn navigation_drawer_supports_standard_roving_keyboard_rtl_and_modal_dismissal(
     .unwrap();
 
     // 2. Modal drawer opens via DialogState, renders in RTL on right edge, closes on Escape, restores focus.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::baseline(Appearance::Light);
         theme.layout.direction = Direction::Rtl;
         set_window_material_theme(Some(theme), window, cx);
@@ -358,7 +358,7 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
     let view_for_window = view.clone();
     let (handle, _) =
         cx.open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window);
-    cx.simulate_window_resize(handle.into(), size(px(800.), px(520.)));
+    cx.simulate_window_resize(handle, size(px(800.), px(520.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
@@ -374,7 +374,7 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
     let archive_id: ElementId = (ElementId::from("anim-nav"), SharedString::from("archive")).into();
     let panel_id: ElementId = (ElementId::from("anim-drawer"), "drawer-panel").into();
 
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         window.activate_window();
     })
     .unwrap();
@@ -383,7 +383,7 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
     // 1. Settled drawer schedules zero frames; pressing an item without interaction_source
     // paints ripple + state-layer animation frames and emits no static outer button active quad.
     let full_row_width = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             assert_eq!(draw_and_count_frames(window, cx), 0);
             assert_eq!(
                 find(window, &[], &"anim-drawer".into())
@@ -410,7 +410,7 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
         })
         .unwrap();
     cx.executor().advance_clock(Duration::from_millis(40));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(
             draw_and_count_frames(window, cx) > 0,
             "pressing a drawer item without interaction_source must paint animated ripple/state-layer frames"
@@ -430,13 +430,13 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
     .unwrap();
 
     // 2. Selection transition animates pill indicator width/opacity and interpolates icon/label colors.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert_eq!(view.read(cx).selected, "archive");
         draw(window, cx);
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(45));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         let scale = window.scale_factor();
         let archive_bounds = find(window, &[], &archive_id).unwrap().bounds();
@@ -480,7 +480,7 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
     .unwrap();
 
     cx.executor().advance_clock(Duration::from_millis(500));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         let scale = window.scale_factor();
         let archive_bounds = find(window, &[], &archive_id).unwrap().bounds();
@@ -505,12 +505,12 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(75));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         let drawer_width = find(window, &[], &"anim-drawer".into())
             .unwrap()
@@ -531,12 +531,12 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
     .unwrap();
 
     cx.executor().advance_clock(Duration::from_millis(600));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
     })
     .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         assert_eq!(
             find(window, &[], &"anim-drawer".into())
@@ -564,7 +564,7 @@ fn navigation_drawer_animates_standard_open_indicator_colors_and_pill_ripple(
             cx.notify();
         });
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         assert_eq!(
             find(window, &[], &"anim-drawer".into())

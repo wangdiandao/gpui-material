@@ -64,7 +64,7 @@ fn bottom_app_bar_renders_actions_fab_rtl_and_scroll_hide_in_scaffold(cx: &mut T
             fab_clicks: 0,
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(520.), px(420.)));
+    cx.simulate_window_resize(handle, size(px(520.), px(420.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
@@ -72,7 +72,7 @@ fn bottom_app_bar_renders_actions_fab_rtl_and_scroll_hide_in_scaffold(cx: &mut T
     };
 
     // 1. LTR: actions on left, FAB on right, height 80px, Role::Toolbar.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::baseline(Appearance::Light);
         theme.layout.direction = Direction::Ltr;
         set_window_material_theme(Some(theme), window, cx);
@@ -149,7 +149,7 @@ fn bottom_app_bar_renders_actions_fab_rtl_and_scroll_hide_in_scaffold(cx: &mut T
     .unwrap();
 
     // 2. RTL: FAB mirrors to left, actions mirror to right.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::baseline(Appearance::Light);
         theme.layout.direction = Direction::Rtl;
         set_window_material_theme(Some(theme), window, cx);

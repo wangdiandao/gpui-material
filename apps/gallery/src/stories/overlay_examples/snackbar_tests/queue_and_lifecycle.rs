@@ -171,7 +171,7 @@ fn snackbar_advances_after_timeout_and_accepts_undo(cx: &mut TestAppContext) {
         cx.new(SnackbarExamples::new)
     });
     let click = |cx: &mut TestAppContext, id: ElementId| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let position = find(window, &[], &id).unwrap().bounds().center();
@@ -200,7 +200,7 @@ fn snackbar_advances_after_timeout_and_accepts_undo(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     let message = |cx: &mut TestAppContext, id| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(window, &[], &("snackbar-message", id).into())
@@ -210,7 +210,7 @@ fn snackbar_advances_after_timeout_and_accepts_undo(cx: &mut TestAppContext) {
     };
     click(cx, "save-region".into());
     let snackbar_bounds = |cx: &mut TestAppContext, state, id| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(window, &[], &(state, id).into()).map(|surface| surface.bounds())

@@ -105,13 +105,13 @@ fn observe_system_appearance_applies_initial_mode_skips_redundant_callbacks_and_
     assert_eq!(build_calls.get(), 1);
 
     // Window A retains its explicit dark window override while Window B inherits the synced app theme.
-    cx.update_window(override_window.into(), |_, window, cx| {
+    cx.update_window(override_window, |_, window, cx| {
         let local = window_material_theme(window, cx);
         assert_eq!(local.colors.appearance(), Appearance::Dark);
         assert_eq!(local.layout.density, Density::Comfortable);
     })
     .unwrap();
-    cx.update_window(synced_window.into(), |_, window, cx| {
+    cx.update_window(synced_window, |_, window, cx| {
         let local = window_material_theme(window, cx);
         assert_eq!(local.colors.appearance(), Appearance::Light);
         assert_eq!(local.layout.density, Density::Compact);
@@ -168,14 +168,14 @@ fn observe_window_system_appearance_scopes_updates_without_mutating_app_theme(
         assert_eq!(material_theme(cx).layout.density, Density::Standard);
     });
 
-    cx.update_window(window_a.into(), |_, window, cx| {
+    cx.update_window(window_a, |_, window, cx| {
         let local = window_material_theme(window, cx);
         assert_eq!(local.colors.appearance(), Appearance::Dark);
         assert_eq!(local.layout.density, Density::Compact);
     })
     .unwrap();
 
-    cx.update_window(window_b.into(), |_, window, cx| {
+    cx.update_window(window_b, |_, window, cx| {
         let local = window_material_theme(window, cx);
         assert_eq!(local.colors.appearance(), Appearance::Light);
         assert_eq!(local.layout.density, Density::Standard);
@@ -185,7 +185,7 @@ fn observe_window_system_appearance_scopes_updates_without_mutating_app_theme(
     // Window-scoped `AppearanceMode::System` follows window appearance and skips duplicate notifications.
     let calls = build_calls.clone();
     let _system_sub = cx
-        .update_window(window_a.into(), |_, window, cx| {
+        .update_window(window_a, |_, window, cx| {
             let sub = MaterialRoot::sync_window_system_appearance(
                 window,
                 cx,
@@ -207,7 +207,7 @@ fn observe_window_system_appearance_scopes_updates_without_mutating_app_theme(
     assert_eq!(build_calls.get(), 1);
 
     // Clearing the window override restores inheritance from the app theme.
-    cx.update_window(window_a.into(), |_, window, cx| {
+    cx.update_window(window_a, |_, window, cx| {
         set_window_material_theme(None, window, cx);
         assert_eq!(
             window_material_theme(window, cx).layout.density,
@@ -233,7 +233,7 @@ fn observe_system_appearance_honors_reduced_motion_and_smooth_transitions(cx: &m
 
     // With motion allowed and a window open, switching to Dark starts a smooth palette transition
     // while immediately updating layout/density.
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let _sub = observe_system_appearance(window, cx, AppearanceMode::Dark, |appearance| {
             MaterialTheme::baseline(appearance).density(Density::Compact)
         });
@@ -243,7 +243,7 @@ fn observe_system_appearance_honors_reduced_motion_and_smooth_transitions(cx: &m
     .unwrap();
 
     // Enabling reduced motion makes the next appearance sync apply colors immediately.
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         set_reduce_motion_preference(ReduceMotionPreference::Reduce, cx);
         let _sub = observe_system_appearance(window, cx, AppearanceMode::Dark, |appearance| {
             MaterialTheme::baseline(appearance).density(Density::Compact)

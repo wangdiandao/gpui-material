@@ -130,7 +130,7 @@ fn open(
     });
     let (window, view) =
         cx.open_material_window(Default::default(), move |_, cx| cx.new(|_| example));
-    (window.into(), view)
+    (window, view)
 }
 
 #[gpui::test]

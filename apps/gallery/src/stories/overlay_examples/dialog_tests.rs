@@ -105,8 +105,7 @@ fn open_probe(
                 }
             })
         })
-        .0
-        .into();
+        .0;
     (window, state, trigger, observations)
 }
 
@@ -394,7 +393,7 @@ fn escape_closes_nested_dialogs_and_restores_each_trigger(cx: &mut TestAppContex
         (view.primary.clone(), view.secondary.clone())
     });
     let trigger = cx
-        .update_window(window.into(), |_, window, cx| {
+        .update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             window.focus_next(cx);
@@ -408,18 +407,18 @@ fn escape_closes_nested_dialogs_and_restores_each_trigger(cx: &mut TestAppContex
             trigger
         })
         .unwrap();
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     cx.update(|cx| {
         assert!(first.read(cx).is_open());
         assert!(!second.read(cx).is_open());
     });
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), "escape");
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.simulate_keystrokes(window, "escape");
+    cx.update_window(window, |_, window, cx| {
         assert!(!first.read(cx).is_open());
         assert!(trigger.is_focused(window));
     })
@@ -439,7 +438,7 @@ fn dialog_body_stays_with_the_panel_during_dismissal(cx: &mut TestAppContext) {
         cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx))
     });
     let dialog = cx.read_entity(&view, |v, _| v.primary.clone());
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         dialog.update(cx, |dialog, cx| dialog.open(window, cx));
         window.refresh();
         window.draw(cx).clear(cx);
@@ -447,7 +446,7 @@ fn dialog_body_stays_with_the_panel_during_dismissal(cx: &mut TestAppContext) {
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(220));
     let body = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(window, &[], &"dialog-content".into()).map(|body| body.bounds())
@@ -455,7 +454,7 @@ fn dialog_body_stays_with_the_panel_during_dismissal(cx: &mut TestAppContext) {
         .unwrap()
     };
     let opened = body(cx).unwrap();
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     let first_exit = body(cx).unwrap();
     assert_eq!(first_exit.size, opened.size);
     assert!((first_exit.top() - opened.top()).abs() <= px(1.));
@@ -480,15 +479,15 @@ fn task_dialog_adapts_at_compact_breakpoint_without_losing_state(cx: &mut TestAp
         cx.new(|cx| ModalExamples::new(Story::Dialog, window, cx))
     });
     let state = cx.read_entity(&view, |v, _| v.secondary.clone());
-    cx.simulate_window_resize(window.into(), size(px(400.), px(600.)));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.simulate_window_resize(window, size(px(400.), px(600.)));
+    cx.update_window(window, |_, window, cx| {
         state.update(cx, |state, cx| state.open(window, cx));
         window.refresh();
         window.draw(cx).clear(cx);
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(250));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let panel = find(window, &[], &"guidelines-dialog".into())
@@ -507,13 +506,13 @@ fn task_dialog_adapts_at_compact_breakpoint_without_losing_state(cx: &mut TestAp
     })
     .unwrap();
     let focus = cx
-        .update_window(window.into(), |_, window, cx| {
+        .update_window(window, |_, window, cx| {
             window.focus_next(cx);
             window.focused(cx).unwrap()
         })
         .unwrap();
-    cx.simulate_window_resize(window.into(), size(px(800.), px(600.)));
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.simulate_window_resize(window, size(px(800.), px(600.)));
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert!(state.read(cx).is_open());
@@ -533,7 +532,7 @@ fn task_dialog_adapts_at_compact_breakpoint_without_losing_state(cx: &mut TestAp
         assert!(panel.size.height < window.viewport_size().height);
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     cx.update(|cx| assert!(!state.read(cx).is_open()));
 }
 
@@ -606,8 +605,7 @@ fn dialog_alert_on_confirm_and_confirm_tone_work_in_basic_and_full_screen_modes(
     let view_for_window = view.clone();
     let window = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
 
     cx.update_window(window, |_, window, cx| {
         window.activate_window();
@@ -698,7 +696,7 @@ fn dialog_confirm_disabled_loading_and_state_handles(cx: &mut TestAppContext) {
             }
         })
     });
-    let window: AnyWindowHandle = window.into();
+    let window: AnyWindowHandle = window;
 
     cx.update_window(window, |_, window, cx| {
         state.update(cx, |s, cx| s.open(window, cx));

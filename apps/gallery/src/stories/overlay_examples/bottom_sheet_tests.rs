@@ -181,8 +181,7 @@ impl Harness {
         let view_for_window = view.clone();
         let window = cx
             .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-            .0
-            .into();
+            .0;
         let this = Self {
             window,
             view,
@@ -490,7 +489,7 @@ fn bottom_sheet_cancels_drag_and_accepts_next_gesture(cx: &mut TestAppContext) {
         cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx))
     });
     let drag = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let start_height = find(window, &[], &"standard".into())
@@ -554,7 +553,7 @@ fn bottom_sheet_cancels_drag_and_accepts_next_gesture(cx: &mut TestAppContext) {
         .unwrap()
     };
     let release = |cx: &mut TestAppContext, position| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.dispatch_event(
                 MouseUpEvent {
                     button: MouseButton::Left,
@@ -569,14 +568,14 @@ fn bottom_sheet_cancels_drag_and_accepts_next_gesture(cx: &mut TestAppContext) {
         .unwrap();
     };
     let (destination, dragged_height) = drag(cx);
-    cx.simulate_keystrokes(window.into(), "escape");
+    cx.simulate_keystrokes(window, "escape");
     release(cx, destination);
     cx.update(|cx| {
         assert!(!cx.has_active_drag());
         assert!(!view.read(cx).sheet.as_ref().unwrap().expanded);
     });
     let height = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             find(window, &[], &"standard".into())
@@ -608,8 +607,8 @@ fn bottom_sheets_center_with_the_compose_width_limit(cx: &mut TestAppContext) {
     let (handle, examples) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx))
     });
-    cx.simulate_window_resize(handle.into(), size(px(1024.), px(720.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(1024.), px(720.)));
+    cx.update_window(handle, |_, window, cx| {
         let state = examples.read(cx).primary.clone();
         state.update(cx, |state, cx| state.open(window, cx));
         window.refresh();

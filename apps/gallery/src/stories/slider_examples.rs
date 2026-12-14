@@ -224,8 +224,8 @@ mod tests {
         let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
             cx.new(SliderExamples::new)
         });
-        cx.simulate_window_resize(handle.into(), size(px(640.), px(440.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(640.), px(440.)));
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.refresh();
             window.draw(cx).clear(cx);
@@ -290,11 +290,11 @@ mod tests {
             }
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "right");
+        cx.simulate_keystrokes(handle, "right");
         cx.run_until_parked();
         cx.update(|cx| assert_eq!(view.read(cx).range.read(cx).value(), (5.0, 7.0).into()));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let state = view.read(cx).range.clone();
             let bounds = state.read(cx).bounds();
             let at = |fraction| {

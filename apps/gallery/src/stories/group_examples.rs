@@ -238,7 +238,7 @@ fn split_button_keeps_primary_activation_and_menu_focus_separate(cx: &mut gpui::
         cx.new(|cx| GroupExamples::new(Story::SplitButton, cx))
     });
     let frame = |cx: &mut gpui::TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -247,12 +247,12 @@ fn split_button_keeps_primary_activation_and_menu_focus_separate(cx: &mut gpui::
     };
 
     frame(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         view.read(cx).split_focus.0.clone().focus(window, cx);
     })
     .unwrap();
     frame(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(view.read(cx).split_focus.0.is_focused(window));
         let keystroke = gpui::Keystroke::parse_with_os("space", cx.platform_info().os).unwrap();
         window.dispatch_event(
@@ -270,31 +270,31 @@ fn split_button_keeps_primary_activation_and_menu_focus_separate(cx: &mut gpui::
     frame(cx);
     cx.update(|cx| assert_eq!(view.read(cx).message, "Saved"));
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         view.read(cx).split_focus.1.clone().focus(window, cx);
     })
     .unwrap();
     frame(cx);
-    cx.simulate_keystrokes(handle.into(), "enter");
+    cx.simulate_keystrokes(handle, "enter");
     frame(cx);
     frame(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(find(window, &[], &"copy".into()).is_some());
     })
     .unwrap();
 
-    cx.simulate_keystrokes(handle.into(), "escape");
+    cx.simulate_keystrokes(handle, "escape");
     frame(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(view.read(cx).split_focus.1.is_focused(window));
     })
     .unwrap();
-    cx.simulate_keystrokes(handle.into(), "space");
+    cx.simulate_keystrokes(handle, "space");
     frame(cx);
     frame(cx);
-    cx.simulate_keystrokes(handle.into(), "down enter");
+    cx.simulate_keystrokes(handle, "down enter");
     frame(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert_eq!(view.read(cx).message, "Saved as template");
         assert!(view.read(cx).split_focus.1.is_focused(window));
     })

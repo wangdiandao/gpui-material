@@ -297,7 +297,7 @@ mod tests {
         variant: CarouselVariant,
         rtl: bool,
         reduced_motion: bool,
-    ) -> (gpui::WindowHandle<gpui_base::Root>, gpui::Entity<Fixture>) {
+    ) -> (gpui::AnyWindowHandle, gpui::Entity<Fixture>) {
         use gpui_material::test::TestAppContextExt as _;
 
         cx.update(|cx| {
@@ -327,8 +327,8 @@ mod tests {
         )
     }
 
-    fn draw(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {
-        cx.update_window(handle.into(), |_, window, cx| {
+    fn draw(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle) {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.refresh();
             window.draw(cx).clear(cx);
@@ -341,12 +341,8 @@ mod tests {
         (ElementId::from("carousel-test"), id).into()
     }
 
-    fn scroll(
-        cx: &mut TestAppContext,
-        handle: gpui::WindowHandle<gpui_base::Root>,
-        delta: ScrollDelta,
-    ) {
-        cx.update_window(handle.into(), |_, window, cx| {
+    fn scroll(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle, delta: ScrollDelta) {
+        cx.update_window(handle, |_, window, cx| {
             let region = find(window, &[], &"carousel-test".into()).unwrap();
             window.dispatch_event(
                 ScrollEvent {
@@ -368,21 +364,21 @@ mod tests {
     ) {
         let (handle, view) = open(cx, CarouselVariant::Hero, true, true);
         draw(cx, handle);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.focus_next(cx);
         })
         .unwrap();
         draw(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let first = find(window, &[], &item_id("cedar")).unwrap();
             assert_eq!(first.role(), Some(Role::Button));
             assert_eq!(first.focused(), Some(true));
         })
         .unwrap();
 
-        cx.simulate_keystrokes(handle.into(), "left");
+        cx.simulate_keystrokes(handle, "left");
         draw(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let region = find(window, &[], &"carousel-test".into()).unwrap();
             let market = find(window, &[], &item_id("market")).unwrap();
             assert_eq!(market.focused(), Some(true));
@@ -393,7 +389,7 @@ mod tests {
         .unwrap();
         cx.update(|cx| assert_eq!(view.read(cx).count, 0));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let keystroke = gpui::Keystroke::parse_with_os("enter", cx.platform_info().os).unwrap();
             window.dispatch_event(
                 gpui::KeyDownEvent {
@@ -414,14 +410,14 @@ mod tests {
         });
 
         let position = cx
-            .update_window(handle.into(), |_, window, _| {
+            .update_window(handle, |_, window, _| {
                 find(window, &[], &item_id("market"))
                     .unwrap()
                     .bounds()
                     .center()
             })
             .unwrap();
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.dispatch_event(
                 MouseDownEvent {
                     button: MouseButton::Left,
@@ -457,7 +453,7 @@ mod tests {
         draw(cx, handle);
         scroll(cx, handle, ScrollDelta::Pixels(point(px(0.), px(-150.))));
         draw(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             assert!(find(window, &[], &item_id("cedar")).is_some());
             assert!(find(window, &[], &item_id("harbor")).is_some());
         })
@@ -465,7 +461,7 @@ mod tests {
         cx.executor().advance_clock(Duration::from_millis(150));
         cx.run_until_parked();
         draw(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let region = find(window, &[], &"carousel-test".into()).unwrap();
             let visible = find(window, &[], &item_id("harbor")).unwrap();
             assert_eq!(visible.bounds(), region.bounds());

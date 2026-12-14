@@ -314,10 +314,7 @@ mod tests {
     fn open(
         cx: &mut TestAppContext,
         story: Story,
-    ) -> (
-        gpui::WindowHandle<gpui_base::Root>,
-        gpui::Entity<ToolbarExamples>,
-    ) {
+    ) -> (gpui::AnyWindowHandle, gpui::Entity<ToolbarExamples>) {
         use gpui_material::test::TestAppContextExt as _;
 
         cx.update(crate::init_gallery);
@@ -326,8 +323,8 @@ mod tests {
         })
     }
 
-    fn frame(cx: &mut TestAppContext, window: gpui::WindowHandle<gpui_base::Root>) {
-        cx.update_window(window.into(), |_, window, cx| {
+    fn frame(cx: &mut TestAppContext, window: gpui::AnyWindowHandle) {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -339,17 +336,17 @@ mod tests {
     fn fab_menu_selects_once_and_restores_focus_during_exit(cx: &mut TestAppContext) {
         let (handle, view) = open(cx, Story::FabMenu);
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             view.read(cx).menu_focus.clone().focus(window, cx);
         })
         .unwrap();
         frame(cx, handle);
-        cx.simulate_keystrokes(handle.into(), "enter");
+        cx.simulate_keystrokes(handle, "enter");
         frame(cx, handle);
         frame(cx, handle);
         let item = ElementId::from((ElementId::from("small"), "note"));
         let sibling = ElementId::from((ElementId::from("small"), "document"));
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let target = find(window, &[], &item).unwrap();
             assert_eq!(target.role(), Some(Role::MenuItem));
             assert_eq!(target.focused(), Some(true));
@@ -358,10 +355,10 @@ mod tests {
         let executor = cx.executor();
         executor.advance_clock(std::time::Duration::from_secs(1));
         frame(cx, handle);
-        cx.simulate_keystrokes(handle.into(), "escape");
+        cx.simulate_keystrokes(handle, "escape");
         frame(cx, handle);
         let exit = ElementId::from((ElementId::from("small"), "exit"));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert!(view.read(cx).menu_focus.is_focused(window));
             assert_eq!(&*view.read(cx).last_action, "No action yet");
             assert!(find(window, &[], &item).is_none());
@@ -370,33 +367,33 @@ mod tests {
         .unwrap();
         executor.advance_clock(std::time::Duration::from_secs(2));
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             assert!(find(window, &[], &exit).is_none());
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "space");
+        cx.simulate_keystrokes(handle, "space");
         frame(cx, handle);
         frame(cx, handle);
-        cx.simulate_keystrokes(handle.into(), "down");
+        cx.simulate_keystrokes(handle, "down");
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             assert_eq!(find(window, &[], &sibling).unwrap().focused(), Some(true));
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "enter");
+        cx.simulate_keystrokes(handle, "enter");
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert_eq!(&*view.read(cx).last_action, "New document");
             assert!(view.read(cx).menu_focus.is_focused(window));
         })
         .unwrap();
         cx.update(|cx| cx.set_reduce_motion(true));
-        cx.simulate_keystrokes(handle.into(), "space");
+        cx.simulate_keystrokes(handle, "space");
         frame(cx, handle);
         frame(cx, handle);
-        cx.simulate_keystrokes(handle.into(), "escape");
+        cx.simulate_keystrokes(handle, "escape");
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             assert!(find(window, &[], &exit).is_none());
         })
         .unwrap();
@@ -406,7 +403,7 @@ mod tests {
     fn toolbar_directional_focus_reveals_actions_and_skips_disabled(cx: &mut TestAppContext) {
         let (handle, view) = open(cx, Story::Toolbars);
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let mut theme = gpui_material::MaterialTheme::default();
             theme.layout.direction = Direction::Rtl;
             set_window_material_theme(Some(theme), window, cx);
@@ -417,7 +414,7 @@ mod tests {
         let edit = ElementId::from((toolbar.clone(), "edit"));
         let favorite = ElementId::from((toolbar.clone(), "favorite"));
         let strip = ElementId::from((toolbar.clone(), "actions"));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert_eq!(
                 find(window, &[], &toolbar).unwrap().role(),
                 Some(Role::Toolbar)
@@ -448,24 +445,24 @@ mod tests {
         })
         .unwrap();
         frame(cx, handle);
-        cx.simulate_keystrokes(handle.into(), "left");
+        cx.simulate_keystrokes(handle, "left");
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let item = find(window, &[], &favorite).unwrap();
             assert_eq!(item.focused(), Some(true));
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "left left left");
+        cx.simulate_keystrokes(handle, "left left left");
         frame(cx, handle);
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let last = find(window, &[], &(toolbar.clone(), "inbox").into()).unwrap();
             let strip = find(window, &[], &strip).unwrap();
             assert_eq!(last.focused(), Some(true));
             assert!(strip.bounds().contains(&last.bounds().center()));
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "enter");
+        cx.simulate_keystrokes(handle, "enter");
         frame(cx, handle);
         cx.update(|cx| assert_eq!(&*view.read(cx).last_action, "Inbox"));
     }
@@ -475,7 +472,7 @@ mod tests {
         let (handle, _) = open(cx, Story::Toolbars);
         frame(cx, handle);
         let docked = ElementId::from("vertical-docked");
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let search = find(window, &[], &(docked.clone(), "search").into())
                 .unwrap()
                 .bounds();
@@ -499,7 +496,7 @@ mod tests {
         let docked = ElementId::from("docked");
         let search = ElementId::from((docked.clone(), "search"));
         let overflow = ElementId::from((docked.clone(), "overflow"));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert!(find(window, &[], &search).is_some());
             view.read(cx)
                 .document_scroll
@@ -507,7 +504,7 @@ mod tests {
         })
         .unwrap();
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert!(find(window, &[], &search).is_none());
             assert!(find(window, &[], &overflow).is_some());
             view.read(cx)
@@ -516,7 +513,7 @@ mod tests {
         })
         .unwrap();
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert!(find(window, &[], &search).is_some());
             assert!(find(window, &[], &overflow).is_none());
             view.update(cx, |view, cx| {
@@ -526,7 +523,7 @@ mod tests {
         })
         .unwrap();
         frame(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             assert!(find(window, &[], &docked).is_none());
             assert!(find(window, &[], &"navigation".into()).is_some());
         })

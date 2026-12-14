@@ -52,10 +52,10 @@ fn feed_responsive_columns_rtl_role_and_scroll_anchor(cx: &mut TestAppContext) {
         })
     });
 
-    cx.simulate_window_resize(handle.into(), size(px(1700.), px(400.)));
+    cx.simulate_window_resize(handle, size(px(1700.), px(400.)));
 
     let draw = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -64,7 +64,7 @@ fn feed_responsive_columns_rtl_role_and_scroll_anchor(cx: &mut TestAppContext) {
 
     // 2 columns at Medium width (600 dp).
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let feed = find(window, &[], &"feed".into()).unwrap();
         assert_eq!(feed.role(), Some(Role::List));
         assert_eq!(feed.label(), Some("Updates feed"));
@@ -92,7 +92,7 @@ fn feed_responsive_columns_rtl_role_and_scroll_anchor(cx: &mut TestAppContext) {
         });
     });
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let c0 = find(window, &[], &ElementId::from(("feed-card-body", 0usize)))
             .unwrap()
             .bounds();
@@ -114,7 +114,7 @@ fn feed_responsive_columns_rtl_role_and_scroll_anchor(cx: &mut TestAppContext) {
         });
     });
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let c0 = find(window, &[], &ElementId::from(("feed-card-body", 0usize)))
             .unwrap()
             .bounds();
@@ -130,14 +130,14 @@ fn feed_responsive_columns_rtl_role_and_scroll_anchor(cx: &mut TestAppContext) {
     .unwrap();
 
     // RTL reverses card order within each row.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::baseline(Appearance::Light);
         theme.layout.direction = Direction::Rtl;
         set_window_material_theme(Some(theme), window, cx);
     })
     .unwrap();
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let c0 = find(window, &[], &ElementId::from(("feed-card-body", 0usize)))
             .unwrap()
             .bounds();
@@ -203,10 +203,10 @@ fn supporting_pane_narrow_toggle_and_rtl(cx: &mut TestAppContext) {
             show_support: false,
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(1200.), px(500.)));
+    cx.simulate_window_resize(handle, size(px(1200.), px(500.)));
 
     let draw = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -224,7 +224,7 @@ fn supporting_pane_narrow_toggle_and_rtl(cx: &mut TestAppContext) {
     )
         .into();
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(find(window, &[], &primary_pane).is_some());
         assert!(find(window, &[], &supporting_pane).is_none());
     })
@@ -237,7 +237,7 @@ fn supporting_pane_narrow_toggle_and_rtl(cx: &mut TestAppContext) {
         });
     });
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(find(window, &[], &primary_pane).is_none());
         assert!(find(window, &[], &supporting_pane).is_some());
     })
@@ -250,7 +250,7 @@ fn supporting_pane_narrow_toggle_and_rtl(cx: &mut TestAppContext) {
         });
     });
     draw(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let primary = find(window, &[], &primary_pane).unwrap().bounds();
         let support = find(window, &[], &supporting_pane).unwrap().bounds();
         assert!(primary.right() < support.left());
@@ -261,7 +261,7 @@ fn supporting_pane_narrow_toggle_and_rtl(cx: &mut TestAppContext) {
     })
     .unwrap();
     draw(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let primary = find(window, &[], &primary_pane).unwrap().bounds();
         let support = find(window, &[], &supporting_pane).unwrap().bounds();
         assert!(primary.left() > support.right());

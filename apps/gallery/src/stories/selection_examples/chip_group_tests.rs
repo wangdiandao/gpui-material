@@ -164,8 +164,7 @@ fn chip_group_supports_selection_modes_roving_focus_rtl_and_scroll_layout(cx: &m
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(300.), px(640.)));
 
     // Initial draw in LTR.
@@ -412,7 +411,7 @@ fn chip_group_applies_tonal_elevated_and_disabled_defaults_with_item_overrides(
             disabled_changes: 0,
         })
     });
-    let handle: gpui::AnyWindowHandle = handle.into();
+    let handle: gpui::AnyWindowHandle = handle;
 
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();
@@ -508,8 +507,7 @@ fn chip_group_tonal_propagates_resting_surface_fill_and_borderless_defaults(
         .open_material_window(gpui::WindowOptions::default(), |_, cx| {
             cx.new(|_| TonalGroupExample)
         })
-        .0
-        .into();
+        .0;
 
     cx.update_window(handle, |_, window, cx| {
         window.activate_window();

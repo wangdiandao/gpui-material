@@ -21,7 +21,7 @@ fn menu_skips_disabled_items_and_restores_trigger(cx: &mut TestAppContext) {
         cx.new(|cx| MenuTooltipExamples::new(Story::Menu, cx))
     });
     let frame = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -29,16 +29,16 @@ fn menu_skips_disabled_items_and_restores_trigger(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     frame(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         view.read(cx).trigger.clone().focus(window, cx);
     })
     .unwrap();
     frame(cx);
-    cx.simulate_keystrokes(window.into(), "enter");
+    cx.simulate_keystrokes(window, "enter");
     frame(cx);
     frame(cx);
     let bounds = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, _| {
+        cx.update_window(window, |_, window, _| {
             find(window, &[], &"menu".into()).unwrap().bounds()
         })
         .unwrap()
@@ -50,7 +50,7 @@ fn menu_skips_disabled_items_and_restores_trigger(cx: &mut TestAppContext) {
     assert!(collapsed.size.width < expanded.size.width);
     assert!(collapsed.size.height < expanded.size.height);
     assert_eq!(collapsed.top(), expanded.top());
-    cx.update_window(window.into(), |_, window, _| {
+    cx.update_window(window, |_, window, _| {
         let row = find(window, &[], &"labels".into()).unwrap();
         assert_eq!(
             row.bounds().size.height,
@@ -59,21 +59,21 @@ fn menu_skips_disabled_items_and_restores_trigger(cx: &mut TestAppContext) {
         );
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), "down");
+    cx.simulate_keystrokes(window, "down");
     frame(cx);
-    cx.simulate_keystrokes(window.into(), "right");
+    cx.simulate_keystrokes(window, "right");
     frame(cx);
     frame(cx);
-    cx.update_window(window.into(), |_, window, _| {
+    cx.update_window(window, |_, window, _| {
         assert!(
             find(window, &[], &"submenu-content".into()).is_some(),
             "submenu opened"
         );
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), "down enter");
+    cx.simulate_keystrokes(window, "down enter");
     frame(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let view = view.read(cx);
         assert_eq!(view.output.as_ref(), "Sort by date modified");
         assert!(view.trigger.is_focused(window));
@@ -92,7 +92,7 @@ fn submenu_accepts_pointer_selection_before_dismissing_its_parent(cx: &mut TestA
         cx.new(|cx| MenuTooltipExamples::new(Story::Menu, cx))
     });
     let frame = |cx: &mut TestAppContext| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -100,19 +100,19 @@ fn submenu_accepts_pointer_selection_before_dismissing_its_parent(cx: &mut TestA
         cx.run_until_parked();
     };
     frame(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         view.read(cx).trigger.clone().focus(window, cx);
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), "enter");
+    cx.simulate_keystrokes(window, "enter");
     frame(cx);
     frame(cx);
-    cx.simulate_keystrokes(window.into(), "down right");
+    cx.simulate_keystrokes(window, "down right");
     frame(cx);
     frame(cx);
     cx.executor().advance_clock(Duration::from_millis(250));
     frame(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let submenu = find(window, &[], &"submenu-content".into())
             .unwrap()
             .bounds();
@@ -143,7 +143,7 @@ fn submenu_accepts_pointer_selection_before_dismissing_its_parent(cx: &mut TestA
     })
     .unwrap();
     frame(cx);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         assert_eq!(view.read(cx).output.as_ref(), "Sort by date modified");
         assert!(find(window, &[], &"menu".into()).is_none());
         assert!(find(window, &[], &submenu_exit).is_some());
@@ -151,7 +151,7 @@ fn submenu_accepts_pointer_selection_before_dismissing_its_parent(cx: &mut TestA
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(250));
     frame(cx);
-    cx.update_window(window.into(), |_, window, _| {
+    cx.update_window(window, |_, window, _| {
         assert!(find(window, &[], &submenu_exit).is_none());
     })
     .unwrap();
@@ -196,7 +196,7 @@ fn composed_menu_toggles_live_visibility_before_redraw(cx: &mut TestAppContext) 
             requests: requests_init,
         })
     });
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let toggle = activate.borrow().as_ref().unwrap().clone();
@@ -278,7 +278,6 @@ fn controlled_menu_applies_only_accepted_requests_and_keeps_nested_escape_local(
     let view_for_window = view.clone();
     let (window, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
-    let window = window.into();
     let frame = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             window.refresh();
@@ -458,7 +457,7 @@ fn menu_trigger_accessibility_metadata_and_submenu_label_forwarding(cx: &mut Tes
     let (window, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
         cx.new(|_| Host { open: false })
     });
-    let mut visual = VisualTestContext::from_window(window.into(), cx);
+    let mut visual = VisualTestContext::from_window(window, cx);
     visual.simulate_accessibility_activation();
 
     let frame = |visual: &mut VisualTestContext| {

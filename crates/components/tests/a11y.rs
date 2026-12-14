@@ -52,7 +52,7 @@ fn open_test_window_with_view<V: Render + 'static>(
         },
         build,
     );
-    (handle.into(), view)
+    (handle, view)
 }
 
 fn assert_all_labels_have_non_blank_value(window: &Window) {

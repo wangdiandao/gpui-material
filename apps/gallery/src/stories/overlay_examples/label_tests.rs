@@ -67,11 +67,11 @@ impl Render for Observation {
     }
 }
 
-type Handle = gpui::WindowHandle<gpui_base::Root>;
+type Handle = gpui::AnyWindowHandle;
 
 fn draw(cx: &mut TestAppContext, handle: Handle) {
     for _ in 0..3 {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.simulate_next_frame(cx);
             window.draw(cx).clear(cx);
@@ -86,14 +86,12 @@ fn snapshot(window: &Window, id: &'static str) -> ElementSnapshot {
 }
 
 fn label(cx: &mut TestAppContext, handle: Handle) -> Option<ElementSnapshot> {
-    cx.update_window(handle.into(), |_, window, _| {
-        find(window, &[], &"label".into())
-    })
-    .unwrap()
+    cx.update_window(handle, |_, window, _| find(window, &[], &"label".into()))
+        .unwrap()
 }
 
 fn move_to(cx: &mut TestAppContext, handle: Handle, position: Point<gpui::Pixels>) {
-    VisualTestContext::from_window(handle.into(), cx).simulate_mouse_move(
+    VisualTestContext::from_window(handle, cx).simulate_mouse_move(
         position,
         None,
         Modifiers::default(),
@@ -102,7 +100,7 @@ fn move_to(cx: &mut TestAppContext, handle: Handle, position: Point<gpui::Pixels
 }
 
 fn center(cx: &mut TestAppContext, handle: Handle, id: &'static str) -> Point<gpui::Pixels> {
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         snapshot(window, id).bounds().center()
     })
     .unwrap()
@@ -138,7 +136,7 @@ fn label_observes_the_bound_control_and_leaves_keyboard_activation_with_the_anch
     assert_eq!(open.role(), Some(Role::Tooltip));
     assert_eq!(open.label(), Some("Measurement description"));
     assert_eq!(open.focused(), None);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert_eq!(snapshot(window, "primary").role(), Some(Role::Button));
         assert_eq!(snapshot(window, "primary").label(), Some("Measure"));
         assert!(
@@ -149,7 +147,7 @@ fn label_observes_the_bound_control_and_leaves_keyboard_activation_with_the_anch
     })
     .unwrap();
 
-    VisualTestContext::from_window(handle.into(), cx).simulate_mouse_down(
+    VisualTestContext::from_window(handle, cx).simulate_mouse_down(
         primary,
         MouseButton::Left,
         Modifiers::default(),
@@ -166,7 +164,7 @@ fn label_observes_the_bound_control_and_leaves_keyboard_activation_with_the_anch
         )
     });
     assert!(label(cx, handle).is_some());
-    VisualTestContext::from_window(handle.into(), cx).simulate_mouse_up(
+    VisualTestContext::from_window(handle, cx).simulate_mouse_up(
         primary,
         MouseButton::Left,
         Modifiers::default(),
@@ -175,7 +173,7 @@ fn label_observes_the_bound_control_and_leaves_keyboard_activation_with_the_anch
     assert!(label(cx, handle).is_none());
     assert_eq!(cx.update(|cx| view.read(cx).activated), 1);
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         view.read(cx).focus.clone().focus(window, cx);
         let key = Keystroke::parse_with_os("space", cx.platform_info().os).unwrap();
         window.dispatch_event(
@@ -193,7 +191,7 @@ fn label_observes_the_bound_control_and_leaves_keyboard_activation_with_the_anch
     draw(cx, handle);
     assert_eq!(cx.update(|cx| view.read(cx).activated), 2);
     assert!(label(cx, handle).is_some());
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(view.read(cx).focus.is_focused(window));
         window.blur(cx);
     })
@@ -312,7 +310,7 @@ fn persistent_label_fits_all_edges_and_does_not_capture_input(cx: &mut TestAppCo
     let view_for_window = view.clone();
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
-    cx.simulate_window_resize(handle.into(), size(px(320.), px(250.)));
+    cx.simulate_window_resize(handle, size(px(320.), px(250.)));
     for edge in [Edge::Top, Edge::Right, Edge::Bottom, Edge::Left] {
         cx.update(|cx| {
             view.update(cx, |view, cx| {
@@ -321,7 +319,7 @@ fn persistent_label_fits_all_edges_and_does_not_capture_input(cx: &mut TestAppCo
             })
         });
         draw(cx, handle);
-        cx.update_window(handle.into(), |_, window, _| {
+        cx.update_window(handle, |_, window, _| {
             let bounds = snapshot(window, "label").bounds();
             let viewport = window.viewport_size();
             let anchor = snapshot(window, "beneath-label").bounds();
@@ -333,8 +331,8 @@ fn persistent_label_fits_all_edges_and_does_not_capture_input(cx: &mut TestAppCo
         .unwrap();
     }
     let overlay = center(cx, handle, "label");
-    VisualTestContext::from_window(handle.into(), cx).simulate_click(overlay, Modifiers::default());
-    cx.simulate_keystrokes(handle.into(), "escape");
+    VisualTestContext::from_window(handle, cx).simulate_click(overlay, Modifiers::default());
+    cx.simulate_keystrokes(handle, "escape");
     draw(cx, handle);
     assert_eq!(cx.update(|cx| view.read(cx).clicks), 1);
     assert!(label(cx, handle).is_some());

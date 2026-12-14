@@ -33,7 +33,7 @@ pub(super) fn fixture(
     let (handle, view) = cx.open_material_window(WindowOptions::default(), move |window, cx| {
         cx.new(|cx| DateTimeExamples::new(story, window, cx))
     });
-    (handle.into(), view)
+    (handle, view)
 }
 
 pub(super) fn frame(handle: AnyWindowHandle, cx: &mut TestAppContext) {
@@ -287,7 +287,6 @@ fn standalone_time_panels_share_external_state_locale_and_rtl(cx: &mut TestAppCo
             StandaloneTime { state: picker }
         })
     });
-    let window = window.into();
     let state = cx.read_entity(&view, |v, _| v.state.clone());
     frame(window, cx);
     let hour = part("standalone-time", "hour-scroll");
@@ -428,7 +427,7 @@ fn time_dialog_reports_only_accepted_user_closes(cx: &mut TestAppContext) {
             }
         })
     });
-    let window = handle.into();
+    let window = handle;
     let state = cx.read_entity(&view, |v, _| v.state.clone());
     click(window, "custom-time-trigger", cx);
     assert_eq!(
@@ -548,7 +547,7 @@ fn time_picker_exposes_trigger_focus_disabled_and_dialog_options(cx: &mut TestAp
             }
         })
     });
-    let window = handle.into();
+    let window = handle;
     let (enabled_state, disabled_state) = cx.read_entity(&view, |v, _| {
         (v.enabled_state.clone(), v.disabled_state.clone())
     });

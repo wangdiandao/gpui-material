@@ -130,7 +130,7 @@ fn modal_sheet_scrim_top_inset_keeps_chrome_interactive_and_exposes_dialog_role(
 
     let mut expected_titlebar_clicks = 0usize;
     for (edge, placement) in cases {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             view.update(cx, |host, cx| {
                 host.edge.set(edge);
@@ -338,7 +338,7 @@ fn dialog_viewport_insets_keeps_excluded_regions_interactive_and_mirrors_rtl(
     );
 
     // 1. scrim_top_inset(48px): top bar remains clickable; rail below 48px is occluded by scrim.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         state.update(cx, |s, cx| s.open(window, cx));
         window.render_frame(cx);
@@ -362,7 +362,7 @@ fn dialog_viewport_insets_keeps_excluded_regions_interactive_and_mirrors_rtl(
 
     // 2. viewport_insets { start: 80, top: 48 } in LTR:
     //    both top bar and physical left rail stay interactive; physical right is inside scrim.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         view.update(cx, |host, cx| {
             host.use_top_convenience.set(false);
             cx.notify();
@@ -409,7 +409,7 @@ fn dialog_viewport_insets_keeps_excluded_regions_interactive_and_mirrors_rtl(
     // 3. Same viewport_insets { start: 80, top: 48 } in RTL:
     //    `start` mirrors to the physical RIGHT edge, so physical right rail stays interactive
     //    while physical left is now inside the scrim.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = window_material_theme(window, cx).clone();
         theme.layout.direction = Direction::Rtl;
         set_window_material_theme(Some(theme), window, cx);
@@ -459,8 +459,8 @@ fn dialog_viewport_insets_keeps_excluded_regions_interactive_and_mirrors_rtl(
 
     // 4. FullScreen dialog in compact window with scrim_top_inset(48px) fills only [48, 600]
     //    and leaves the titlebar interactive.
-    cx.simulate_window_resize(handle.into(), size(px(500.), px(600.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(500.), px(600.)));
+    cx.update_window(handle, |_, window, cx| {
         view.update(cx, |host, cx| {
             host.use_top_convenience.set(true);
             host.variant.set(DialogVariant::FullScreen);
@@ -579,7 +579,7 @@ fn exiting_modal_host_preserves_viewport_insets_during_exit_animation(cx: &mut T
     );
 
     // Open dialog, settle entrance, close, and inspect mid-exit bounds.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         dialog_state.update(cx, |s, cx| s.open(window, cx));
         window.render_frame(cx);
@@ -587,7 +587,7 @@ fn exiting_modal_host_preserves_viewport_insets_during_exit_animation(cx: &mut T
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(300));
     let opened_dialog = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let bounds = window.find("exiting-dialog").bounds();
             window.press("escape", cx);
@@ -596,7 +596,7 @@ fn exiting_modal_host_preserves_viewport_insets_during_exit_animation(cx: &mut T
         })
         .unwrap();
     cx.executor().advance_clock(Duration::from_millis(40));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let exiting = window.find("exiting-dialog").bounds();
         assert!(
@@ -612,7 +612,7 @@ fn exiting_modal_host_preserves_viewport_insets_during_exit_animation(cx: &mut T
 
     // Let dialog finish exiting, then test exiting Sheet keeps top == 48px.
     cx.executor().advance_clock(Duration::from_millis(400));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("exiting-dialog").is_none());
         sheet_state.update(cx, |s, cx| s.open(window, cx));
@@ -620,7 +620,7 @@ fn exiting_modal_host_preserves_viewport_insets_during_exit_animation(cx: &mut T
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(400));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let opened = window.find("exiting-sheet").bounds();
         assert!((opened.top() - px(48.)).abs() <= px(1.));
@@ -629,7 +629,7 @@ fn exiting_modal_host_preserves_viewport_insets_during_exit_animation(cx: &mut T
     })
     .unwrap();
     cx.executor().advance_clock(Duration::from_millis(40));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let exiting = window.find("exiting-sheet").bounds();
         assert!(

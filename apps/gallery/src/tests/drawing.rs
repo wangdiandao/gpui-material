@@ -219,7 +219,7 @@ mod tests {
         let (window, _) = cx.open_material_window(options, move |_, _| drawing_for_window);
         cx.run_until_parked();
 
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.activate_window();
             window.set_scale_factor(1.25);
             window.render_frame(cx);
@@ -228,7 +228,7 @@ mod tests {
         .unwrap();
         cx.run_until_parked();
         assert!(!cx.update(|cx| drawing.read(cx).expanded));
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.click("morph-shape", cx);
         })
         .unwrap();
@@ -237,7 +237,7 @@ mod tests {
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(50));
         let sample = |cx: &mut TestAppContext| {
-            cx.update_window(window.into(), |_, window, cx| {
+            cx.update_window(window, |_, window, cx| {
                 window.render_frame(cx);
                 drawing.read(cx).progress
             })
@@ -245,7 +245,7 @@ mod tests {
         };
         let outbound = sample(cx);
         assert!((0. ..1.).contains(&outbound));
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.click("morph-shape", cx);
         })
         .unwrap();
@@ -255,14 +255,11 @@ mod tests {
         assert_eq!(sample(cx), 0.);
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(2));
-        cx.update_window(window.into(), |_, window, cx| {
-            window.simulate_next_frame(cx)
-        })
-        .unwrap();
+        cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))
+            .unwrap();
         cx.run_until_parked();
         assert_eq!(
-            cx.update_window(window.into(), |_, window, cx| window
-                .simulate_next_frame(cx))
+            cx.update_window(window, |_, window, cx| window.simulate_next_frame(cx))
                 .unwrap(),
             0
         );

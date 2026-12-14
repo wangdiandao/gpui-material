@@ -219,9 +219,9 @@ mod gpui_tests {
                 trailing: trailing_init,
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+        cx.simulate_window_resize(handle, size(px(800.), px(400.)));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -280,9 +280,9 @@ mod gpui_tests {
                 below: below_init,
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+        cx.simulate_window_resize(handle, size(px(800.), px(400.)));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -323,9 +323,9 @@ mod gpui_tests {
         let (handle, _) = cx.open_material_window(WindowOptions::default(), |_, cx| {
             cx.new(|_| CaptionFocusChrome)
         });
-        cx.simulate_window_resize(handle.into(), size(px(600.), px(300.)));
+        cx.simulate_window_resize(handle, size(px(600.), px(300.)));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             window.refresh();
             window.draw(cx).clear(cx);
@@ -336,7 +336,7 @@ mod gpui_tests {
         let mut handles = Vec::new();
         for step in 0..3 {
             let focused = cx
-                .update_window(handle.into(), |_, window, cx| {
+                .update_window(handle, |_, window, cx| {
                     window.focus_next(cx);
                     window.refresh();
                     window.draw(cx).clear(cx);
@@ -409,7 +409,7 @@ mod gpui_tests {
                 with_side_slots: false,
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+        cx.simulate_window_resize(handle, size(px(800.), px(400.)));
 
         let drag_start_id = ElementId::from((ElementId::from("centered-bar"), "drag-region"));
         let drag_end_id = ElementId::from((ElementId::from("centered-bar"), "drag-region-end"));
@@ -423,7 +423,7 @@ mod gpui_tests {
             });
 
             for direction in [Direction::Ltr, Direction::Rtl] {
-                cx.update_window(handle.into(), |_, window, cx| {
+                cx.update_window(handle, |_, window, cx| {
                     let mut theme = MaterialTheme::baseline(Appearance::Light);
                     theme.layout.direction = direction;
                     set_window_material_theme(Some(theme), window, cx);
@@ -535,14 +535,14 @@ mod gpui_tests {
                 explicit_title: Some("App Window Title"),
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+        cx.simulate_window_resize(handle, size(px(800.), px(400.)));
 
         let drag_id = ElementId::from((ElementId::from("title-toggle-bar"), "drag-region"));
         let drag_end_id = ElementId::from((ElementId::from("title-toggle-bar"), "drag-region-end"));
         let title_id = ElementId::from((ElementId::from("title-toggle-bar"), "title"));
 
         // Default show_title(true) renders the title without creating a second drag region.
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let title = window.find(title_id.clone());
             assert!(title.visible());
@@ -571,7 +571,7 @@ mod gpui_tests {
             this.explicit_title = None;
             cx.notify();
         });
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(
                 window.try_find(title_id.clone()).is_none(),
@@ -589,7 +589,7 @@ mod gpui_tests {
             this.explicit_title = Some("Explicit Title");
             cx.notify();
         });
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(
                 window.try_find(title_id.clone()).is_none(),
@@ -631,10 +631,10 @@ mod gpui_tests {
                 title: "Workspace Overview",
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(800.), px(400.)));
+        cx.simulate_window_resize(handle, size(px(800.), px(400.)));
 
         let title_id = ElementId::from((ElementId::from("a11y-title-bar"), "title"));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let title = window.find(title_id.clone());
             assert_eq!(title.role(), Some(gpui::Role::Label));
@@ -647,7 +647,7 @@ mod gpui_tests {
             this.title = "   ";
             cx.notify();
         });
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(
                 window.try_find(title_id.clone()).is_none(),
@@ -709,7 +709,7 @@ mod gpui_tests {
                 show_title: false,
             })
         });
-        cx.simulate_window_resize(handle.into(), size(px(900.), px(400.)));
+        cx.simulate_window_resize(handle, size(px(900.), px(400.)));
 
         let drag_start_id = ElementId::from((ElementId::from("asym-bar"), "drag-region"));
         let drag_end_id = ElementId::from((ElementId::from("asym-bar"), "drag-region-end"));
@@ -729,7 +729,7 @@ mod gpui_tests {
             });
 
             for direction in [Direction::Ltr, Direction::Rtl] {
-                cx.update_window(handle.into(), |_, window, cx| {
+                cx.update_window(handle, |_, window, cx| {
                     let mut theme = MaterialTheme::baseline(Appearance::Light);
                     theme.layout.direction = direction;
                     set_window_material_theme(Some(theme), window, cx);
@@ -779,8 +779,8 @@ mod gpui_tests {
             this.show_title = true;
             cx.notify();
         });
-        cx.simulate_window_resize(handle.into(), size(px(520.), px(400.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(520.), px(400.)));
+        cx.update_window(handle, |_, window, cx| {
             let mut theme = MaterialTheme::baseline(Appearance::Light);
             theme.layout.direction = Direction::Ltr;
             set_window_material_theme(Some(theme), window, cx);
@@ -813,8 +813,8 @@ mod gpui_tests {
         .unwrap();
 
         // Ultra-narrow width below combined content width must not panic.
-        cx.simulate_window_resize(handle.into(), size(px(280.), px(400.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(280.), px(400.)));
+        cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(window.find("asym-center").visible());
         })

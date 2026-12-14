@@ -71,9 +71,9 @@ fn badge_content_color_geometry_and_host_focus(cx: &mut TestAppContext) {
     });
     let (handle, _) =
         cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
+    cx.simulate_window_scale_factor_change(handle, 1.);
     for direction in [Direction::Ltr, Direction::Rtl] {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let mut theme = MaterialTheme::baseline(Appearance::Light);
             theme.layout.direction = direction;
             let default = color(theme.colors.color(ColorRole::Error));
@@ -180,7 +180,7 @@ fn badge_tones_standalone_shorthands_and_element_ext_precedence(cx: &mut TestApp
         cx.new(|_| ToneBadges)
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let theme = MaterialTheme::baseline(Appearance::Light);
         let success = color(theme.colors.color(ColorRole::Success));
         let warning = color(theme.colors.color(ColorRole::Warning));
@@ -251,8 +251,8 @@ fn badge_supports_visible_and_offset(cx: &mut TestAppContext) {
     });
     let (handle, _) =
         cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_scale_factor_change(handle, 1.);
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
 

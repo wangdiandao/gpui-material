@@ -93,11 +93,11 @@ fn empty_state_renders_slots_shapes_rtl_actions_and_focus_order(cx: &mut TestApp
             secondary_clicks: 0,
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(720.), px(900.)));
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
+    cx.simulate_window_resize(handle, size(px(720.), px(900.)));
+    cx.simulate_window_scale_factor_change(handle, 1.);
 
     for direction in [Direction::Ltr, Direction::Rtl] {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let mut theme = MaterialTheme::baseline(Appearance::Light);
             theme.layout.direction = direction;
             let tertiary_bg = color(theme.colors.color(ColorRole::TertiaryContainer));
@@ -192,7 +192,7 @@ fn empty_state_renders_slots_shapes_rtl_actions_and_focus_order(cx: &mut TestApp
 
     // Clicking primary and secondary actions invokes caller handlers.
     let (primary_center, secondary_center) = cx
-        .update_window(handle.into(), |_, window, _| {
+        .update_window(handle, |_, window, _| {
             (
                 find(window, &[], &"empty-primary".into())
                     .unwrap()
@@ -207,7 +207,7 @@ fn empty_state_renders_slots_shapes_rtl_actions_and_focus_order(cx: &mut TestApp
         .unwrap();
 
     for center in [primary_center, secondary_center] {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.dispatch_event(
                 MouseDownEvent {
                     button: MouseButton::Left,

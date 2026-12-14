@@ -119,7 +119,7 @@ fn saves_form(cx: &mut TestAppContext) {
         cx.new(|cx| MyForm::new(window, cx))
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
         window.click("name", cx);

@@ -16,9 +16,9 @@ use gpui::{
     AnyWindowHandle, App, AppContext, Corners, Edges, ElementId, Entity, InputEvent, KeyDownEvent,
     KeyUpEvent, Keystroke, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Quad, Render, ScrollDelta, ScrollEvent,
-    TestAppContext, Window, WindowHandle, WindowOptions, point, px,
+    TestAppContext, Window, WindowOptions, point, px,
 };
-use gpui_base::{Root, test_support as observation};
+use gpui_base::test_support as observation;
 
 mod events;
 mod input;
@@ -676,15 +676,15 @@ fn input_text(window: &mut Window, text: &str, scope: Option<&[ElementId]>, cx: 
 /// Executor-aware helpers on [`TestAppContext`] that run outside
 /// a borrowed window update.
 pub trait TestAppContextExt {
-    /// Opens a headless Material window wrapped in [`gpui_base::Root`] and
+    /// Opens a headless Material window mounted under [`crate::MaterialRoot`] and
     /// resolves the asynchronous [`crate::MaterialRoot::open_window`] task on
-    /// the test executor, returning both the root window handle and the built
+    /// the test executor, returning both the window handle and the built
     /// view entity.
     fn open_material_window<V: Render>(
         &mut self,
         options: WindowOptions,
         build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
-    ) -> (WindowHandle<Root>, Entity<V>);
+    ) -> (AnyWindowHandle, Entity<V>);
 
     /// Repeatedly refreshes frames on the GPUI test clock (every 10 ms) until
     /// `predicate` returns `true`, or panics with all registered element paths
@@ -702,7 +702,7 @@ impl TestAppContextExt for TestAppContext {
         &mut self,
         options: WindowOptions,
         build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
-    ) -> (WindowHandle<Root>, Entity<V>) {
+    ) -> (AnyWindowHandle, Entity<V>) {
         let view = Rc::new(RefCell::new(None));
         let slot = view.clone();
         let (foreground, task) = self.update(|cx| {

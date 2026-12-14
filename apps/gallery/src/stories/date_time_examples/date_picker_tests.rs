@@ -185,7 +185,7 @@ impl Harness {
             });
         let state = cx.read_entity(&probe, |p, _| p.state.clone());
         Self {
-            window: handle.into(),
+            window: handle,
             state,
             target,
             opener,
@@ -586,7 +586,7 @@ fn date_picker_disabled_blocks_trigger_and_docked_enter_and_exposes_trigger_focu
     let (modal_state, docked_state) = cx.read_entity(&view, |v, _| {
         (v.modal_state.clone(), v.docked_state.clone())
     });
-    let window = handle.into();
+    let window = handle;
     cx.simulate_window_resize(window, size(px(500.), px(420.)));
 
     cx.update_window(window, |_, window, cx| {

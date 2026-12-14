@@ -17,10 +17,7 @@ use crate::story::Story;
 fn open_story(
     story: Story,
     cx: &mut TestAppContext,
-) -> (
-    gpui::WindowHandle<gpui_base::Root>,
-    Entity<RichTextExamples>,
-) {
+) -> (gpui::AnyWindowHandle, Entity<RichTextExamples>) {
     cx.update(|cx| {
         crate::init_gallery(cx);
         cx.set_reduce_motion(true);
@@ -28,8 +25,8 @@ fn open_story(
     let (window, view) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
         cx.new(|cx| RichTextExamples::new(story, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(800.), px(1000.)));
-    cx.update_window(window.into(), |_, window, cx| window.render_frame(cx))
+    cx.simulate_window_resize(window, size(px(800.), px(1000.)));
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
         .unwrap();
     (window, view)
 }
@@ -38,7 +35,7 @@ fn open_story(
 fn selectable_text_supports_drag_selection_copy_and_shared_groups(cx: &mut TestAppContext) {
     let (window, _view) = open_story(Story::SelectableText, cx);
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let heading = window.find("sel-heading");
         assert_eq!(heading.role(), Some(Role::Label));
         assert_eq!(heading.value(), Some("Selectable Material headline"));
@@ -101,7 +98,7 @@ fn selectable_text_supports_drag_selection_copy_and_shared_groups(cx: &mut TestA
 fn rich_text_renders_markdown_streams_updates_and_supports_theme_scope(cx: &mut TestAppContext) {
     let (window, view) = open_story(Story::RichText, cx);
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         let doc = window.find("rich-markdown");
         assert_eq!(doc.role(), Some(Role::Document));
         assert!(doc.bounds().size.height > px(100.));
@@ -118,7 +115,7 @@ fn rich_text_renders_markdown_streams_updates_and_supports_theme_scope(cx: &mut 
     .unwrap();
 
     cx.run_until_parked();
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let rendered = view.read(cx).rich_state.read(cx).rendered_text(cx);
         assert!(
@@ -161,7 +158,7 @@ fn rich_text_max_lines_clamps_long_markdown(cx: &mut TestAppContext) {
         }
         cx.new(|_| ClampedView(state))
     });
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let state = clamped_state.borrow().clone().unwrap();
         assert!(state.read(cx).is_clamped(cx));

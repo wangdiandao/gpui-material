@@ -74,9 +74,9 @@ fn styled_text_field_observes_layout_and_keeps_the_custom_outline_cutout(cx: &mu
             layouts: layouts_init,
         })
     });
-    cx.simulate_window_resize(window.into(), size(px(460.), px(300.)));
+    cx.simulate_window_resize(window, size(px(460.), px(300.)));
     let render = |cx: &mut TestAppContext, expected_tint| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let field = find(window, &[], &"styled-field".into()).unwrap();
@@ -139,14 +139,14 @@ fn styled_text_field_observes_layout_and_keeps_the_custom_outline_cutout(cx: &mu
     let stable_count = layouts.borrow().len();
     render(cx, 0x103355);
     assert_eq!(layouts.borrow().len(), stable_count);
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         view.read(cx)
             .state
             .clone()
             .update(cx, |state, cx| state.focus(window, cx));
     })
     .unwrap();
-    cx.simulate_keystrokes(window.into(), "home");
+    cx.simulate_keystrokes(window, "home");
     render(cx, 0x105500);
     assert!(observed(cx).focus_visible);
     view.update(cx, |view, cx| {
@@ -154,7 +154,7 @@ fn styled_text_field_observes_layout_and_keeps_the_custom_outline_cutout(cx: &mu
         cx.notify();
     });
     render(cx, 0x901800);
-    cx.update_window(window.into(), |_, _, cx| {
+    cx.update_window(window, |_, _, cx| {
         view.read(cx)
             .state
             .clone()
@@ -163,7 +163,7 @@ fn styled_text_field_observes_layout_and_keeps_the_custom_outline_cutout(cx: &mu
     .unwrap();
     render(cx, 0x666666);
     assert!(observed(cx).disabled);
-    cx.simulate_window_resize(window.into(), size(px(350.), px(300.)));
+    cx.simulate_window_resize(window, size(px(350.), px(300.)));
     render(cx, 0x666666);
     assert!(
         layouts.borrow().last().unwrap().editor_bounds.size.width < layout.editor_bounds.size.width
@@ -173,7 +173,7 @@ fn styled_text_field_observes_layout_and_keeps_the_custom_outline_cutout(cx: &mu
         view.variant = TextFieldVariant::Filled;
         cx.notify();
     });
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let field = find(window, &[], &"styled-field".into()).unwrap();
@@ -242,7 +242,7 @@ fn text_field_filled_and_outlined_shorthands_render_expected_variants(cx: &mut T
     let (filled_state, outlined_state) =
         cx.read_entity(&view, |v, _| (v.filled.clone(), v.outlined.clone()));
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let theme = window_material_theme(window, cx);
@@ -393,7 +393,7 @@ fn text_field_show_label_density_min_height_and_indicator_width(cx: &mut TestApp
             focus_indicator_outlined: cx.new(|cx| TextFieldState::new(window, cx)),
         })
     });
-    cx.simulate_window_resize(window.into(), size(px(440.), px(900.)));
+    cx.simulate_window_resize(window, size(px(440.), px(900.)));
 
     let custom_indicator: Hsla = rgb(CUSTOM_INDICATOR).into();
     let container_height = |window: &Window, id: &'static str| {
@@ -405,7 +405,7 @@ fn text_field_show_label_density_min_height_and_indicator_width(cx: &mut TestApp
             .height
     };
 
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
 

@@ -151,7 +151,7 @@ fn search_preview_updates_results_and_restores_focus(cx: &mut gpui::TestAppConte
         cx.new(|cx| SearchExamples::new(window, cx))
     });
     let frame = |cx: &mut gpui::TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -160,7 +160,7 @@ fn search_preview_updates_results_and_restores_focus(cx: &mut gpui::TestAppConte
     };
     frame(cx);
     let trigger = ElementId::from((ElementId::from("docked"), "search-trigger"));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         let position = find(window, &[], &trigger).unwrap().bounds().center();
         for event in [
@@ -186,7 +186,7 @@ fn search_preview_updates_results_and_restores_focus(cx: &mut gpui::TestAppConte
     .unwrap();
     frame(cx);
     frame(cx);
-    cx.simulate_input(handle.into(), "design");
+    cx.simulate_input(handle, "design");
     frame(cx);
     cx.update(|cx| {
         let state = view.read(cx).docked.read(cx);
@@ -195,29 +195,29 @@ fn search_preview_updates_results_and_restores_focus(cx: &mut gpui::TestAppConte
     });
     cx.executor().advance_clock(Duration::from_millis(250));
     frame(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(find(window, &[], &"design".into()).is_some());
     })
     .unwrap();
-    cx.simulate_keystrokes(handle.into(), "escape");
+    cx.simulate_keystrokes(handle, "escape");
     frame(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         assert!(!view.read(cx).docked.read(cx).is_open());
         assert!(window.focused(cx).is_some());
         assert_eq!(find(window, &[], &trigger).unwrap().focused(), Some(true));
     })
     .unwrap();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let fullscreen = view.read(cx).fullscreen.clone();
         fullscreen.update(cx, |state, cx| state.open(window, cx));
     })
     .unwrap();
     frame(cx);
-    cx.simulate_input(handle.into(), "meeting");
+    cx.simulate_input(handle, "meeting");
     frame(cx);
     cx.update(|cx| assert_eq!(view.read(cx).fullscreen.read(cx).query(), "meeting"));
-    cx.simulate_keystrokes(handle.into(), "escape");
+    cx.simulate_keystrokes(handle, "escape");
     frame(cx);
     cx.update(|cx| assert!(!view.read(cx).fullscreen.read(cx).is_open()));
 }
@@ -263,7 +263,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
         })
     });
     let frame = |cx: &mut gpui::TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -271,7 +271,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
         cx.run_until_parked();
     };
     frame(cx);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         view.read(cx).state.clone().update(cx, |state, cx| {
             state.open(window, cx);
@@ -301,7 +301,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     });
     frame(cx);
     frame(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let count = snapshots(window)
             .iter()
             .filter(|item| {
@@ -315,7 +315,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     .unwrap();
     // Scrolling with the editor focused must leave a visible Tab entry into
     // the collection even though result zero is no longer mounted.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         use gpui::InputEvent as _;
         let position = find(window, &[], &"result-1".into())
             .unwrap()
@@ -338,11 +338,11 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     frame(cx);
     // First Tab lands on the header's clear button (present when query is non-empty);
     // second Tab enters the virtualized results list.
-    cx.simulate_keystrokes(handle.into(), "tab");
+    cx.simulate_keystrokes(handle, "tab");
     frame(cx);
-    cx.simulate_keystrokes(handle.into(), "tab");
+    cx.simulate_keystrokes(handle, "tab");
     frame(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert!(snapshots(window).iter().any(|node| {
             node.focused() == Some(true)
                 && node
@@ -353,10 +353,10 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     })
     .unwrap();
     for _ in 0..15 {
-        cx.simulate_keystrokes(handle.into(), "up");
+        cx.simulate_keystrokes(handle, "up");
         frame(cx);
         if cx
-            .update_window(handle.into(), |_, window, _| {
+            .update_window(handle, |_, window, _| {
                 find(
                     window,
                     &[],
@@ -369,7 +369,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
             break;
         }
     }
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let last = find(
             window,
             &[],
@@ -381,7 +381,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     })
     .unwrap();
     // Refreshing the installed-font snapshot must retain the distant row anchor.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let theme = gpui_material::foundation::window_material_theme(window, cx).clone();
         let before = gpui_material::foundation::font_cache_revision(cx);
         gpui_material::foundation::set_window_material_theme(Some(theme), window, cx);
@@ -389,7 +389,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     })
     .unwrap();
     frame(cx);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let last = find(
             window,
             &[],
@@ -402,7 +402,7 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
     .unwrap();
     // Replace/reorder the model before the next frame. Focus remains attached
     // to the result's ID, not its old numeric position.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         view.read(cx)
             .state
             .clone()
@@ -418,10 +418,10 @@ fn large_search_virtualizes_variable_rows_and_navigates_by_stable_id(
         });
     });
     frame(cx);
-    cx.simulate_keystrokes(handle.into(), "down");
+    cx.simulate_keystrokes(handle, "down");
     frame(cx);
-    cx.simulate_keystrokes(handle.into(), "enter");
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_keystrokes(handle, "enter");
+    cx.update_window(handle, |_, window, cx| {
         use gpui::InputEvent as _;
         let keystroke = gpui::Keystroke::parse_with_os("enter", cx.platform_info().os).unwrap();
         window.dispatch_event(gpui::KeyUpEvent { keystroke }.to_platform_input(), cx);

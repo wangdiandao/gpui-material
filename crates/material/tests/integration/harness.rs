@@ -105,7 +105,7 @@ fn scoped_queries_accessibility_queries_and_step_events_work(cx: &mut TestAppCon
         },
     );
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -170,7 +170,7 @@ async fn wait_for_polls_test_clock_until_deferred_ui_appears(cx: &mut TestAppCon
         cx.new(|_| DeferredView { ready: false })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find("ready-badge").is_none());
     })
@@ -190,7 +190,7 @@ async fn wait_for_polls_test_clock_until_deferred_ui_appears(cx: &mut TestAppCon
         .detach();
     });
 
-    cx.wait_for(handle.into(), Duration::from_millis(200), |window, _| {
+    cx.wait_for(handle, Duration::from_millis(200), |window, _| {
         window
             .try_find("ready-badge")
             .is_some_and(|snapshot| snapshot.visible() && snapshot.label() == Some("Loaded"))
@@ -221,7 +221,7 @@ fn missed_focus_binding_order_is_diagnosed(cx: &mut TestAppContext) {
         cx.new(|cx| MisorderedFocus(cx.focus_handle()))
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let _ = window.find("broken-focus").focused();
     })

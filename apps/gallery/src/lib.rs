@@ -22,10 +22,8 @@ use gpui::App;
 use gpui::KeyBinding;
 #[cfg(all(not(target_arch = "wasm32"), feature = "desktop"))]
 use gpui::{
-    AppContext, TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, px, size,
+    AnyWindowHandle, AppContext, TitlebarOptions, Window, WindowBounds, WindowOptions, px, size,
 };
-#[cfg(all(not(target_arch = "wasm32"), feature = "desktop"))]
-use gpui_base::Root;
 use gpui_material::MaterialTheme;
 #[cfg(all(not(target_arch = "wasm32"), feature = "desktop"))]
 use gpui_material::{
@@ -68,7 +66,7 @@ pub fn open_gallery(
     local_dark: bool,
     initial_story: Story,
     window_chrome: bool,
-) -> gpui::Task<gpui::Result<WindowHandle<Root>>> {
+) -> gpui::Task<gpui::Result<AnyWindowHandle>> {
     open_gallery_page(
         cx,
         local_dark,
@@ -84,7 +82,7 @@ pub fn open_gallery_page(
     local_dark: bool,
     initial_page: GalleryPage,
     window_chrome: bool,
-) -> gpui::Task<gpui::Result<WindowHandle<Root>>> {
+) -> gpui::Task<gpui::Result<AnyWindowHandle>> {
     let options = WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some(if local_dark {

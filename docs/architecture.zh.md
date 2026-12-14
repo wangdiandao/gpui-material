@@ -43,7 +43,7 @@ GPUI Material 负责 Material Token、主题、视觉状态与组合；GPUI Base
 | [Material Symbols][symbols] | 锁定图标 SVG 与可变字体（Apache-2.0）。 | 按 crate 维护清单与许可。 |
 | `jiff 1.0` 与 [Base Calendar][calendar] | `date-time` 日期时间（`default-features = false`，MIT/Unlicense）。 | 在 `gpui_material::date_time` 下重导出。 |
 
-公开 API 允许的第三方边界（7 条 `pub use` 白名单由 `cargo xtask api-boundary` 校验，另含 `Root`/`Theme` 返回类型）：
+公开 API 允许的第三方边界（7 条 `pub use` 白名单由 `cargo xtask api-boundary` 校验，另含仅限于 `foundation` 的 `gpui_base::Theme` 返回类型）：
 
 | 公开边界 | 位置 |
 | --- | --- |
@@ -53,7 +53,7 @@ GPUI Material 负责 Material Token、主题、视觉状态与组合；GPUI Base
 | `gpui_base::TestSupportExt`、`gpui_base::test_support::{ElementSnapshot, TextSnapshot}` | `foundation::test`（`test-support`） |
 | `web_time::Instant` | `foundation::Instant`（不在门面根重导出） |
 | `jiff::civil::{Date, Time, Weekday}` | `extras::date_time`（`date-time`） |
-| `gpui_base::Root`、`gpui_base::Theme`（仅签名） | `foundation::MaterialRoot::open_window`、`current_base_theme`、`project_base_theme` |
+| `gpui_base::Theme`（仅签名） | `foundation::{current_base_theme, project_base_theme}`（不在门面根重导出） |
 
 严格私有：`material-color-utils`、`polymorpher`、`windows`、`raw-window-handle`。
 

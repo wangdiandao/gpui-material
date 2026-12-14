@@ -133,7 +133,7 @@ fn global_material_strings_update_default_component_labels(cx: &mut TestAppConte
     });
 
     // Baseline English defaults before any override.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
             window.find(id_pair("notice", "dismiss")).label(),
@@ -183,7 +183,7 @@ fn global_material_strings_update_default_component_labels(cx: &mut TestAppConte
         assert_eq!(material_strings(cx), &zh);
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
             window.find(id_pair("notice", "dismiss")).label(),
@@ -350,7 +350,7 @@ fn theme_scope_strings_override_subtree_and_deferred_overlays_without_mutating_g
         })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
 
         // Global strings remain untouched outside the ThemeScope.
@@ -493,7 +493,7 @@ fn explicit_component_label_setters_override_material_strings(cx: &mut TestAppCo
         })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
             window.find(id_pair("explicit-banner", "dismiss")).label(),
@@ -646,7 +646,7 @@ fn localized_breadcrumbs_stepper_dropdown_and_sheet_labels_respect_strings_and_o
         })
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
 
         assert_eq!(

@@ -73,10 +73,10 @@ fn window_themes_keep_base_editors_and_dialogs_local(cx: &mut TestAppContext) {
             };
             let theme = MaterialTheme::baseline(appearance);
             for modal in [false, true] {
-                cx.update_window((*handle).into(), |_, window, _| window.activate_window())
+                cx.update_window(*handle, |_, window, _| window.activate_window())
                     .unwrap();
                 cx.run_until_parked();
-                cx.update_window((*handle).into(), |_, window, cx| {
+                cx.update_window(*handle, |_, window, cx| {
                     let preview = view.read(cx);
                     let dialog = preview.dialog.clone();
                     let field = if modal {
@@ -139,7 +139,7 @@ fn window_themes_keep_base_editors_and_dialogs_local(cx: &mut TestAppContext) {
 
     // Clearing the local override rejoins the application theme on the next draw.
     let (handle, _) = &windows[1];
-    cx.update_window((*handle).into(), |_, window, cx| {
+    cx.update_window(*handle, |_, window, cx| {
         set_window_material_theme(None, window, cx);
         window.refresh();
         window.draw(cx).clear(cx);
@@ -242,7 +242,7 @@ fn application_theme_transition_handles_driver_window_close(cx: &mut TestAppCont
     let (second, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| EmptyThemeView));
 
-    cx.update_window(first.into(), |_, window, _| window.activate_window())
+    cx.update_window(first, |_, window, _| window.activate_window())
         .unwrap();
     cx.update(|cx| set_material_theme(dark.clone(), cx));
     cx.executor().advance_clock(Duration::from_millis(50));
@@ -301,7 +301,7 @@ fn window_override_bind_action_preserves_originating_window_theme(cx: &mut TestA
     let observed = Rc::new(RefCell::new(None));
     let observed_ref = observed.clone();
     let action = cx
-        .update_window(dark_window.into(), |_, window, cx| {
+        .update_window(dark_window, |_, window, cx| {
             ThemeScope::bind_action(
                 move |window, cx| {
                     *observed_ref.borrow_mut() =
@@ -314,7 +314,7 @@ fn window_override_bind_action_preserves_originating_window_theme(cx: &mut TestA
         .unwrap();
 
     // Invoking the bound action in the Light window still resolves the originating Dark window theme.
-    cx.update_window(light_window.into(), |_, window, cx| {
+    cx.update_window(light_window, |_, window, cx| {
         action(window, cx);
     })
     .unwrap();
@@ -345,7 +345,7 @@ fn redundant_theme_updates_skip_window_redraws(cx: &mut TestAppContext) {
             renders: renders_for_view,
         })
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -353,7 +353,7 @@ fn redundant_theme_updates_skip_window_redraws(cx: &mut TestAppContext) {
     renders.set(0);
 
     // Identical application and window theme calls should be no-ops.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let current = material_theme(cx).clone();
         set_material_theme(current, cx);
         set_window_material_theme(None, window, cx);
@@ -364,7 +364,7 @@ fn redundant_theme_updates_skip_window_redraws(cx: &mut TestAppContext) {
 
     // Applying a distinct window override refreshes once; repeating it does not.
     let dark = MaterialTheme::baseline(Appearance::Dark);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         set_window_material_theme(Some(dark.clone()), window, cx);
     })
     .unwrap();
@@ -372,7 +372,7 @@ fn redundant_theme_updates_skip_window_redraws(cx: &mut TestAppContext) {
     assert_eq!(renders.get(), 1);
 
     renders.set(0);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         set_window_material_theme(Some(dark), window, cx);
     })
     .unwrap();

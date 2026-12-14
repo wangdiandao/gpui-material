@@ -63,8 +63,8 @@ impl Render for StyledSurfaces {
     }
 }
 
-fn draw(cx: &mut TestAppContext, handle: gpui::WindowHandle<gpui_base::Root>) {
-    cx.update_window(handle.into(), |_, window, cx| {
+fn draw(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle) {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.simulate_next_frame(cx);
         window.refresh();
@@ -98,7 +98,7 @@ fn surface_passive_colors_and_explicit_shape_inherit_through_nested_layout(
     }
     assert_eq!(observed["override"], Hsla::from(rgb(0x215015)));
     assert_eq!(observed["paired"], paired);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         let quads = crate::painted_quads(window);
         let fill = quads
             .iter()
@@ -202,22 +202,15 @@ fn element(window: &Window, id: &'static str) -> ElementSnapshot {
 
 fn center(
     cx: &mut TestAppContext,
-    handle: gpui::WindowHandle<gpui_base::Root>,
+    handle: gpui::AnyWindowHandle,
     id: &'static str,
 ) -> Point<Pixels> {
-    cx.update_window(handle.into(), |_, window, _| {
-        element(window, id).bounds().center()
-    })
-    .unwrap()
+    cx.update_window(handle, |_, window, _| element(window, id).bounds().center())
+        .unwrap()
 }
 
-fn key(
-    cx: &mut TestAppContext,
-    handle: gpui::WindowHandle<gpui_base::Root>,
-    name: &str,
-    press: bool,
-) {
-    cx.update_window(handle.into(), |_, window, cx| {
+fn key(cx: &mut TestAppContext, handle: gpui::AnyWindowHandle, name: &str, press: bool) {
+    cx.update_window(handle, |_, window, cx| {
         let keystroke = Keystroke::parse_with_os(name, cx.platform_info().os).unwrap();
         if press {
             window.dispatch_event(
@@ -259,7 +252,7 @@ fn surface_interactive_semantics_controlled_values_and_feedback(cx: &mut TestApp
         })
     });
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let clicked = element(window, "inner");
         assert_eq!(clicked.role(), Some(Role::Button));
         assert_eq!(clicked.label(), Some("Inner action"));
@@ -282,20 +275,19 @@ fn surface_interactive_semantics_controlled_values_and_feedback(cx: &mut TestApp
     .unwrap();
     for id in ["inner", "selected", "disabled"] {
         let position = center(cx, handle, id);
-        VisualTestContext::from_window(handle.into(), cx)
-            .simulate_click(position, Modifiers::default());
+        VisualTestContext::from_window(handle, cx).simulate_click(position, Modifiers::default());
         draw(cx, handle);
     }
     assert_eq!(&*events.borrow(), &["inner", "selected"]);
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let check = view.read(cx).check.clone();
         check.focus(window, cx);
     })
     .unwrap();
     draw(cx, handle);
     key(cx, handle, "space", true);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let state = view
             .read(cx)
             .source
@@ -309,7 +301,7 @@ fn surface_interactive_semantics_controlled_values_and_feedback(cx: &mut TestApp
     .unwrap();
     key(cx, handle, "space", false);
     assert_eq!(&*requested.borrow(), &[true]);
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let state = view
             .read(cx)
             .source
@@ -329,7 +321,7 @@ fn surface_interactive_semantics_controlled_values_and_feedback(cx: &mut TestApp
         })
     });
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert_eq!(element(window, "checked").checked(), Some(true));
         assert_eq!(element(window, "selected").selected(), Some(true));
     })
@@ -405,7 +397,7 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
     draw(cx, handle);
 
     let (heart_bounds, morph_bounds) = cx
-        .update_window(handle.into(), |_, window, _| {
+        .update_window(handle, |_, window, _| {
             (
                 element(window, "shape-heart").bounds(),
                 element(window, "shape-morph").bounds(),
@@ -417,11 +409,11 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
     let outside_heart = heart_bounds.origin + point(px(4.), px(96.));
     let inside_heart = heart_bounds.center();
     {
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
+        let mut visual = VisualTestContext::from_window(handle, cx);
         visual.simulate_mouse_move(outside_heart, None, Modifiers::default());
     }
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, _, cx| {
+    cx.update_window(handle, |_, _, cx| {
         let state = view
             .read(cx)
             .source
@@ -431,8 +423,7 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
         assert!(!state.hovered, "hover must ignore points outside Heart");
     })
     .unwrap();
-    VisualTestContext::from_window(handle.into(), cx)
-        .simulate_click(outside_heart, Modifiers::default());
+    VisualTestContext::from_window(handle, cx).simulate_click(outside_heart, Modifiers::default());
     draw(cx, handle);
     assert!(
         activations.borrow().is_empty(),
@@ -441,11 +432,11 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
 
     // Moving and clicking inside Heart triggers hover and activation.
     {
-        let mut visual = VisualTestContext::from_window(handle.into(), cx);
+        let mut visual = VisualTestContext::from_window(handle, cx);
         visual.simulate_mouse_move(inside_heart, None, Modifiers::default());
     }
     draw(cx, handle);
-    cx.update_window(handle.into(), |_, _, cx| {
+    cx.update_window(handle, |_, _, cx| {
         let state = view
             .read(cx)
             .source
@@ -455,13 +446,12 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
         assert!(state.hovered, "hover must activate inside Heart");
     })
     .unwrap();
-    VisualTestContext::from_window(handle.into(), cx)
-        .simulate_click(inside_heart, Modifiers::default());
+    VisualTestContext::from_window(handle, cx).simulate_click(inside_heart, Modifiers::default());
     draw(cx, handle);
     assert_eq!(&*activations.borrow(), &["heart"]);
 
     // Keyboard activation still works regardless of pointer location.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         view.read(cx).heart_focus.clone().focus(window, cx);
     })
     .unwrap();
@@ -472,8 +462,7 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
 
     // Morphed surface hit region follows live progress (Square at 0.0 hits near corner; Circle at 1.0 misses).
     let near_corner = morph_bounds.center() + point(px(40.), px(34.));
-    VisualTestContext::from_window(handle.into(), cx)
-        .simulate_click(near_corner, Modifiers::default());
+    VisualTestContext::from_window(handle, cx).simulate_click(near_corner, Modifiers::default());
     draw(cx, handle);
     assert_eq!(&*activations.borrow(), &["heart", "heart", "morph"]);
 
@@ -484,8 +473,7 @@ fn polygon_surface_supports_expressive_morph_clipping_and_shape_hit_testing(
         });
     });
     draw(cx, handle);
-    VisualTestContext::from_window(handle.into(), cx)
-        .simulate_click(near_corner, Modifiers::default());
+    VisualTestContext::from_window(handle, cx).simulate_click(near_corner, Modifiers::default());
     draw(cx, handle);
     assert_eq!(
         &*activations.borrow(),

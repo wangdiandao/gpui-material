@@ -118,7 +118,7 @@ fn menu_open_scroll_and_exit_keep_surface_shadows_unclipped(cx: &mut TestAppCont
             })
         },
     );
-    let win = handle.into();
+    let win = handle;
 
     cx.background_executor
         .advance_clock(Duration::from_millis(400));
@@ -214,7 +214,7 @@ fn docked_date_picker_places_scroll_viewport_inside_padded_surface(cx: &mut Test
             cx.new(|_| DockedDateHost { state })
         },
     );
-    let win = handle.into();
+    let win = handle;
 
     cx.update_window(win, |_, window, cx| {
         window.render_frame(cx);
@@ -276,7 +276,7 @@ fn bottom_app_bar_keeps_top_elevation_shadow_unclipped(cx: &mut TestAppContext) 
         },
         |_, cx| cx.new(|_| BarHost),
     );
-    let win = handle.into();
+    let win = handle;
 
     cx.update_window(win, |_, window, cx| {
         window.render_frame(cx);
@@ -360,7 +360,7 @@ fn search_bar_scroll_trigger_keeps_shadows_unclipped_at_rest_and_edges_during_sc
             })
         },
     );
-    let win = handle.into();
+    let win = handle;
 
     cx.update_window(win, |_, window, cx| {
         window.render_frame(cx);
@@ -465,7 +465,7 @@ fn standard_sheet_presence_clips_only_hidden_edge(cx: &mut TestAppContext) {
             })
         },
     );
-    let win = handle.into();
+    let win = handle;
 
     // Bottom standard sheet entering: top shadow must stay unclipped while bottom edge clips.
     cx.update_window(win, |_, window, cx| {
@@ -601,7 +601,7 @@ fn floating_toolbar_slide_clips_only_hidden_edge(cx: &mut TestAppContext) {
             cx.new(|_| ToolbarHost { scroll })
         },
     );
-    let win = handle.into();
+    let win = handle;
 
     cx.update_window(win, |_, window, cx| {
         window.render_frame(cx);
@@ -702,7 +702,7 @@ fn polygon_surface_and_shape_view_render_with_clip_backdrop_and_shadows(cx: &mut
         },
         |_, cx| cx.new(|_| PolygonHost),
     );
-    let win = handle.into();
+    let win = handle;
 
     cx.update_window(win, |_, window, cx| {
         window.render_frame(cx);
@@ -770,7 +770,7 @@ fn scrollable_elevated_chip_group_and_swipe_to_dismiss_preserve_shadows(cx: &mut
             cx.new(|_| ContainerHost { swipe })
         },
     );
-    let win = handle.into();
+    let win = handle;
 
     cx.update_window(win, |_, window, cx| {
         window.render_frame(cx);

@@ -40,7 +40,7 @@ fn test_input_bridges_utf16_composition_on_text_field_state(cx: &mut TestAppCont
     });
 
     let (bounds, field) = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.activate_window();
             window.render_frame(cx);
             let field = host.read(cx).field.clone();
@@ -62,7 +62,7 @@ fn test_input_bridges_utf16_composition_on_text_field_state(cx: &mut TestAppCont
 
     input.commit_text("中", cx);
     assert_eq!(input.marked_text_range(cx), None);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert_eq!(window.find("editor").value(), Some("🙂中"));
     })
     .unwrap();
@@ -71,7 +71,7 @@ fn test_input_bridges_utf16_composition_on_text_field_state(cx: &mut TestAppCont
     assert_eq!(input.marked_text_range(cx), Some(3..6));
     input.unmark_text(cx);
     assert_eq!(input.marked_text_range(cx), None);
-    cx.update_window(handle.into(), |_, window, _| {
+    cx.update_window(handle, |_, window, _| {
         assert_eq!(window.find("editor").value(), Some("🙂中wen"));
     })
     .unwrap();
@@ -135,7 +135,7 @@ fn theme_scope_isolates_dark_rtl_subtree_without_mutating_global_theme(cx: &mut 
         },
     );
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         let mut rtl = window.within("rtl-scope");
         let scoped_field = rtl.within("scoped-field");

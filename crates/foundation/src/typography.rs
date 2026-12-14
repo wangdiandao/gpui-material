@@ -507,7 +507,7 @@ mod tests {
         let (handle, _) =
             cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty));
 
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let resolved_mono = monospace_font_family(cx);
             assert!(
                 MONOSPACE_CANDIDATES

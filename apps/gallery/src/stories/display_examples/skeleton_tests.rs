@@ -83,8 +83,7 @@ fn skeleton_presets_respect_a11y_reduced_motion_and_offscreen_zero_frames(cx: &m
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(gpui::WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(handle, size(px(480.), px(520.)));
 
     let draw_and_count_frames = |cx: &mut TestAppContext| {

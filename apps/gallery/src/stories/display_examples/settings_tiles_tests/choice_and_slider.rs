@@ -73,7 +73,7 @@ fn choice_tile_opens_anchored_menu_selects_option_and_restores_focus(cx: &mut Te
     )
         .into();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::baseline(Appearance::Light);
         theme.layout.direction = Direction::Rtl;
         set_window_material_theme(Some(theme), window, cx);
@@ -111,7 +111,7 @@ fn choice_tile_opens_anchored_menu_selects_option_and_restores_focus(cx: &mut Te
     .unwrap();
 
     // Flush deferred popover focus into the menu, then click the "Compact" option.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         let compact = find_all(window, &[], &compact_id)
             .into_iter()
@@ -144,7 +144,7 @@ fn choice_tile_opens_anchored_menu_selects_option_and_restores_focus(cx: &mut Te
     .unwrap();
 
     // Flush deferred focus restoration back to the trigger tile.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         assert_eq!(view.read(cx).selected, "compact");
         assert!(!view.read(cx).menu.read(cx).is_open());
@@ -204,7 +204,7 @@ fn slider_tile_renders_live_formatted_value_and_preserves_slider_interaction(
         window.draw(cx).clear(cx);
     };
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 

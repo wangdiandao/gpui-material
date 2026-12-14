@@ -42,7 +42,7 @@ fn open_test_window<V: Render + 'static>(
         ..Default::default()
     };
     let (handle, view) = cx.open_material_window(options, build);
-    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let mut visual = VisualTestContext::from_window(handle, cx);
     visual.simulate_accessibility_activation();
     visual.update(|window, cx| {
         window.activate_window();

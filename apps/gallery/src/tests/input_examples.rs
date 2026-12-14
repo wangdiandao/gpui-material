@@ -572,30 +572,30 @@ mod tests {
             .open_material_window(gpui::WindowOptions::default(), |window, cx| {
                 cx.new(|cx| InputExamples::new(window, cx))
             });
-        cx.simulate_window_resize(handle.into(), size(px(600.), px(440.)));
+        cx.simulate_window_resize(handle, size(px(600.), px(440.)));
         let draw = |window: &mut Window, cx: &mut gpui::App| {
             window.refresh();
             window.draw(cx).clear(cx);
         };
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.activate_window();
             draw(window, cx);
             view.read(cx).radios[0].clone().focus(window, cx);
             draw(window, cx);
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "right");
+        cx.simulate_keystrokes(handle, "right");
         cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert!(view.read(cx).radios[2].is_focused(window));
             assert_eq!(view.read(cx).choice, 2);
             view.read(cx).range_focus.clone().focus(window, cx);
             draw(window, cx);
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "right");
+        cx.simulate_keystrokes(handle, "right");
         cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             draw(window, cx);
             assert_eq!(
                 find(window, &[], &"level-label".into()).unwrap().label(),
@@ -633,9 +633,9 @@ mod tests {
             assert!(cx.has_active_drag());
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "escape");
+        cx.simulate_keystrokes(handle, "escape");
         cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert!(!cx.has_active_drag());
             assert_eq!(view.read(cx).drag_status, "Drag cancelled");
             let position = window.mouse_position();
@@ -654,7 +654,7 @@ mod tests {
             assert!(view.read(cx).dialog_trigger.is_focused(window));
         })
         .unwrap();
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let keystroke = gpui::Keystroke::parse_with_os("enter", cx.platform_info().os).unwrap();
             window.dispatch_event(
                 gpui::KeyDownEvent {
@@ -684,9 +684,9 @@ mod tests {
             assert_eq!(view.read(cx).outer_scroll.offset().y, px(0.));
         })
         .unwrap();
-        cx.simulate_keystrokes(handle.into(), "escape");
+        cx.simulate_keystrokes(handle, "escape");
         cx.run_until_parked();
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             assert!(!view.read(cx).dialog_open);
             assert!(view.read(cx).dialog_trigger.is_focused(window));
         })

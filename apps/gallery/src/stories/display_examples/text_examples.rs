@@ -122,8 +122,8 @@ fn text_previews_compare_scale_and_overflow(cx: &mut gpui::TestAppContext) {
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
     for width in [700., 300.] {
-        cx.simulate_window_resize(handle.into(), size(px(width), px(960.)));
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.simulate_window_resize(handle, size(px(width), px(960.)));
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let sample = |label: &'static str| {
@@ -202,8 +202,8 @@ fn text_supports_color_override_align_and_max_lines(cx: &mut gpui::TestAppContex
     });
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_resize(handle.into(), size(px(320.), px(480.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(320.), px(480.)));
+    cx.update_window(handle, |_, window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         assert_eq!(

@@ -82,7 +82,7 @@ fn stepper_handles_horizontal_vertical_roving_focus_rtl_and_status_semantics(
             vertical_active: 0,
         })
     });
-    cx.simulate_window_resize(handle.into(), size(px(640.), px(520.)));
+    cx.simulate_window_resize(handle, size(px(640.), px(520.)));
 
     let draw = |window: &mut Window, cx: &mut gpui::App| {
         window.refresh();
@@ -96,7 +96,7 @@ fn stepper_handles_horizontal_vertical_roving_focus_rtl_and_status_semantics(
         (ElementId::from("v-stepper"), SharedString::from(step)).into()
     };
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         draw(window, cx);
 
@@ -228,7 +228,7 @@ fn stepper_handles_horizontal_vertical_roving_focus_rtl_and_status_semantics(
     .unwrap();
 
     // RTL mirroring for horizontal stepper.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let mut theme = MaterialTheme::baseline(Appearance::Light);
         theme.layout.direction = Direction::Rtl;
         set_window_material_theme(Some(theme), window, cx);

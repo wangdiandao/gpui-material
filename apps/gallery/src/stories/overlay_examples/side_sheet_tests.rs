@@ -154,8 +154,7 @@ impl Harness {
         let view_for_window = view.clone();
         let window = cx
             .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-            .0
-            .into();
+            .0;
         let this = Self {
             window,
             view,
@@ -468,8 +467,7 @@ fn nested_side_sheets_close_the_active_layer_and_restore_each_opener(cx: &mut Te
     let view_for_window = view.clone();
     let window = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let (lower, upper, opener, inner) = cx.update(|cx| {
         let view = view.read(cx);
         (
@@ -521,14 +519,14 @@ fn modal_side_sheet_mirrors_and_fits_a_compact_scaled_window(cx: &mut TestAppCon
     let (window, view) = cx.open_material_window(WindowOptions::default(), |window, cx| {
         cx.new(|cx| ModalExamples::new(Story::Sheets, window, cx))
     });
-    cx.simulate_window_resize(window.into(), size(px(408.), px(420.)));
-    cx.simulate_window_scale_factor_change(window.into(), 1.5);
+    cx.simulate_window_resize(window, size(px(408.), px(420.)));
+    cx.simulate_window_scale_factor_change(window, 1.5);
     let sheet_content = |window: &Window| {
         find(window, &[], &"details-sheet".into())
             .and_then(|panel| find(window, panel.path(), &"sheet-content".into()))
     };
     let assert_side = |cx: &mut TestAppContext, side, reduced| {
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             cx.set_reduce_motion(reduced);
             let mut theme = material_theme(cx).clone();
             theme.layout.direction = side;
@@ -549,7 +547,7 @@ fn modal_side_sheet_mirrors_and_fits_a_compact_scaled_window(cx: &mut TestAppCon
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(60));
         if !reduced {
-            cx.update_window(window.into(), |_, window, cx| {
+            cx.update_window(window, |_, window, cx| {
                 window.refresh();
                 window.draw(cx).clear(cx);
                 let bounds = find(window, &[], &"details-sheet".into()).unwrap().bounds();
@@ -565,7 +563,7 @@ fn modal_side_sheet_mirrors_and_fits_a_compact_scaled_window(cx: &mut TestAppCon
         }
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(250));
-        cx.update_window(window.into(), |_, window, cx| {
+        cx.update_window(window, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             let sheet = find(window, &[], &"details-sheet".into()).unwrap();
@@ -588,7 +586,7 @@ fn modal_side_sheet_mirrors_and_fits_a_compact_scaled_window(cx: &mut TestAppCon
         if !reduced {
             cx.executor()
                 .advance_clock(std::time::Duration::from_millis(60));
-            cx.update_window(window.into(), |_, window, cx| {
+            cx.update_window(window, |_, window, cx| {
                 window.refresh();
                 window.draw(cx).clear(cx);
                 let body = sheet_content(window).unwrap().bounds();
@@ -637,7 +635,7 @@ fn expandable_sheet_drag_handle_is_not_a_keyboard_tab_stop(cx: &mut TestAppConte
             before: handle,
         })
     });
-    cx.update_window(window.into(), |_, window, cx| {
+    cx.update_window(window, |_, window, cx| {
         window.activate_window();
         before.focus(window, cx);
         window.refresh();
@@ -692,8 +690,7 @@ fn sheet_show_header_false_and_side_sheet_max_width_override(cx: &mut TestAppCon
                 WideHeaderlessSheet { state: s }
             })
         })
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(window, size(px(900.), px(600.)));
     cx.update_window(window, |_, window, cx| {
         state.update(cx, |s, cx| s.open(window, cx));
@@ -743,8 +740,7 @@ fn standard_sheet_without_open_preserves_always_open_rendering(cx: &mut TestAppC
             let state = cx.new(DialogState::new);
             cx.new(|_| AlwaysOpenProbe { state })
         })
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(window, size(px(640.), px(400.)));
     cx.update_window(window, |_, window, cx| {
         window.refresh();
@@ -831,8 +827,7 @@ fn standard_docked_side_sheet_animates_enter_exit_guards_close_and_moves_focus(
     let view_for_window = view.clone();
     let window: AnyWindowHandle = cx
         .open_material_window(WindowOptions::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_resize(window, size(px(640.), px(400.)));
 
     let presence_id: gpui::ElementId =
@@ -1032,7 +1027,7 @@ fn standard_detached_side_sheet_animates_enter_and_exit_and_unmounts(cx: &mut Te
         let state = cx.new(DialogState::new);
         cx.new(|_| DetachedProbe { state, open: false })
     });
-    let window: AnyWindowHandle = window.into();
+    let window: AnyWindowHandle = window;
     cx.simulate_window_resize(window, size(px(640.), px(400.)));
 
     let presence_id: gpui::ElementId = (
@@ -1166,7 +1161,7 @@ fn standard_bottom_sheet_animates_height_and_unmounts(cx: &mut TestAppContext) {
         let state = cx.new(DialogState::new);
         cx.new(|_| BottomProbe { state, open: true })
     });
-    let window: AnyWindowHandle = window.into();
+    let window: AnyWindowHandle = window;
     cx.simulate_window_resize(window, size(px(520.), px(460.)));
 
     let presence_id: gpui::ElementId =
@@ -1293,7 +1288,7 @@ fn standard_sheet_respects_reduced_motion_and_rtl_mirrored_slide_edges(cx: &mut 
             open: true,
         })
     });
-    let window: AnyWindowHandle = window.into();
+    let window: AnyWindowHandle = window;
     cx.simulate_window_resize(window, size(px(560.), px(400.)));
 
     let presence_id: gpui::ElementId =

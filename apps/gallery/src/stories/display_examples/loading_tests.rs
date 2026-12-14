@@ -63,8 +63,7 @@ fn facade_loading_indicators_report_progress_and_stop_idle_frames(cx: &mut TestA
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle, |_, window, cx| {
             window.simulate_next_frame(cx);
@@ -209,8 +208,7 @@ fn loading_indicator_custom_sizes_scale_bounds_contained_radii_and_gate_offscree
     let view_for_window = view.clone();
     let handle = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
 
     let draw = |cx: &mut TestAppContext| {
         cx.update_window(handle, |_, window, cx| {

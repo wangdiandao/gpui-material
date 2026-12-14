@@ -58,10 +58,10 @@ fn avatar_renders_sizes_shapes_colors_and_accessible_semantics(cx: &mut TestAppC
     });
     let (handle, _) =
         cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
+    cx.simulate_window_scale_factor_change(handle, 1.);
 
     for direction in [Direction::Ltr, Direction::Rtl] {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let mut theme = MaterialTheme::baseline(Appearance::Light);
             theme.layout.direction = direction;
             let default_bg = color(theme.colors.color(ColorRole::PrimaryContainer));
@@ -207,10 +207,10 @@ fn avatar_group_renders_overflow_rings_overlap_rtl_and_accessible_group(cx: &mut
     });
     let (handle, _) =
         cx.open_material_window(gpui::WindowOptions::default(), |_, cx| cx.new(|_| Example));
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
+    cx.simulate_window_scale_factor_change(handle, 1.);
 
     for direction in [Direction::Ltr, Direction::Rtl] {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             let mut theme = MaterialTheme::baseline(Appearance::Light);
             theme.layout.direction = direction;
             let overflow_default_bg = color(theme.colors.color(ColorRole::SurfaceContainerHighest));

@@ -85,7 +85,7 @@ fn open_test_window<V: Render + 'static>(
         },
         build,
     );
-    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    let mut visual = VisualTestContext::from_window(handle, cx);
     visual.simulate_accessibility_activation();
     render_frames(&mut visual, 2);
     (visual, view)

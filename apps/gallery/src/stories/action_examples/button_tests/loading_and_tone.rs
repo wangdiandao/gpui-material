@@ -71,7 +71,7 @@ fn button_tone_applies_semantic_palettes_and_yields_to_explicit_colors(cx: &mut 
     });
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| ToneView));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.refresh();
         window.draw(cx).clear(cx);
@@ -170,10 +170,10 @@ fn button_loading_suppresses_activation_preserves_width_and_respects_motion_and_
         window.draw(cx).clear(cx);
     };
 
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
 
         let resting_bounds = find(window, &[], &"save-btn".into()).unwrap().bounds();
@@ -417,10 +417,10 @@ fn toggle_buttons_support_variant_shorthands_and_loading_state(cx: &mut TestAppC
         window.draw(cx).clear(cx);
     };
 
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
 
         let resting_bounds = find(window, &[], &"toggle-save".into()).unwrap().bounds();
@@ -630,10 +630,10 @@ fn button_loading_style_supports_auto_circular_and_expressive_modes(cx: &mut Tes
             .count()
     };
 
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         let resting_btn_width = find(window, &[], &"style-btn".into())
             .unwrap()

@@ -133,7 +133,7 @@ fn command_palette_open_filter_keyboard_nav_execute_and_focus_restoration(
         cx.new(|cx| PaletteHarness::new(window, cx))
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -203,7 +203,7 @@ fn command_palette_escape_empty_state_strings_and_custom_filter(cx: &mut gpui::T
         cx.new(|cx| PaletteHarness::new(window, cx))
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         view.update(cx, |this, cx| {
             this.custom_strings = Some(MaterialStrings::default().no_results("Nothing matched"));
@@ -275,7 +275,7 @@ fn command_palette_pointer_click_disabled_and_rtl(cx: &mut gpui::TestAppContext)
         cx.new(|cx| PaletteHarness::new(window, cx))
     });
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -345,7 +345,7 @@ fn command_palette_clear_button_visibility_labels_click_and_clearable(
     let palette_state = cx.read_entity(&view, |this, _| this.palette.clone());
 
     // Open palette and type a query.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -363,7 +363,7 @@ fn command_palette_clear_button_visibility_labels_click_and_clearable(
     .unwrap();
 
     // Verify clear button appearance, label precedence, and click-to-clear.
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
 
         assert_eq!(palette_state.read(cx).query().as_ref(), "night");
@@ -410,7 +410,7 @@ fn command_palette_clear_button_visibility_labels_click_and_clearable(
     .unwrap();
 
     // Verify cleared state, restored results, retained focus, and clearable(false).
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
 
         assert!(palette_state.read(cx).is_open(cx));
@@ -440,7 +440,7 @@ fn command_palette_clear_button_visibility_labels_click_and_clearable(
     })
     .unwrap();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
 
         assert_eq!(palette_state.read(cx).query().as_ref(), "night");
@@ -485,7 +485,7 @@ fn command_palette_clear_button_rtl_layout(cx: &mut gpui::TestAppContext) {
     let close_id = ElementId::from((ElementId::from("cp"), "close"));
     let palette_state = cx.read_entity(&view, |this, _| this.palette.clone());
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         window.render_frame(cx);
 
@@ -495,7 +495,7 @@ fn command_palette_clear_button_rtl_layout(cx: &mut gpui::TestAppContext) {
     })
     .unwrap();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(window.try_find(embedded_clear_id).is_none());
 
@@ -516,7 +516,7 @@ fn command_palette_clear_button_rtl_layout(cx: &mut gpui::TestAppContext) {
     })
     .unwrap();
 
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert!(palette_state.read(cx).is_open(cx));
         assert_eq!(palette_state.read(cx).query().as_ref(), "");

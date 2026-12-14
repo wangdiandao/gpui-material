@@ -95,7 +95,7 @@ fn wheel_fixture(
             disabled: false,
         })
     });
-    (handle.into(), model)
+    (handle, model)
 }
 
 fn wheel_selection(

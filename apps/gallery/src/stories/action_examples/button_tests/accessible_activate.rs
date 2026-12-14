@@ -81,7 +81,7 @@ fn button_and_icon_button_on_accessible_activate_keeps_feedback_without_pointer_
     let view_for_window = view.clone();
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
-    let window = handle.into();
+    let window = handle;
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     let frame = |cx: &mut TestAppContext| {
@@ -273,7 +273,7 @@ fn accessible_activate_triggers_do_not_conflict_with_popover_or_menu_mouse_up(
     let view_for_window = view.clone();
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
-    let window = handle.into();
+    let window = handle;
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     let frame = |cx: &mut TestAppContext| {

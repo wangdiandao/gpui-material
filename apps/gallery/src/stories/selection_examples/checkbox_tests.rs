@@ -96,8 +96,7 @@ fn checkbox_facade_paints_states_and_observes_controlled_input(cx: &mut TestAppC
     let view_for_window = view.clone();
     let window = cx
         .open_material_window(Default::default(), move |_, _| view_for_window)
-        .0
-        .into();
+        .0;
     cx.simulate_window_scale_factor_change(window, 1.);
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
@@ -286,7 +285,7 @@ fn checkbox_show_label_and_label_content_keep_accessibility_and_interactivity(
             rich_requests: Vec::new(),
         })
     });
-    let window: gpui::AnyWindowHandle = window.into();
+    let window: gpui::AnyWindowHandle = window;
 
     cx.update_window(window, |_, window, cx| {
         window.activate_window();

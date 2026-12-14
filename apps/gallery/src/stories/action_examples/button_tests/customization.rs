@@ -132,11 +132,11 @@ fn icon_buttons_customize_paint_and_keep_controlled_keyboard_behavior(cx: &mut T
     let model_for_window = model.clone();
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| model_for_window);
-    cx.simulate_window_scale_factor_change(handle.into(), 1.);
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.simulate_window_scale_factor_change(handle, 1.);
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut App| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -288,7 +288,7 @@ fn icon_buttons_customize_paint_and_keep_controlled_keyboard_behavior(cx: &mut T
                 event.id == id.into() && event.state.is_some_and(|state| state.pressed)
             }));
         }
-        let handle: AnyWindowHandle = handle.into();
+        let handle: AnyWindowHandle = handle;
         let state = model
             .source
             .read(cx)
@@ -338,10 +338,10 @@ fn custom_button_states_and_slots_keep_token_defaults_and_controlled_values(
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| model_for_window);
 
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut App| {
             window.refresh();
             window.draw(cx).clear(cx);

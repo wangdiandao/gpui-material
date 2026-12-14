@@ -54,10 +54,10 @@ fn action_and_selection_feedback_clear_after_pointer_cancellation(cx: &mut TestA
     let (handle, model) = cx.open_material_window(WindowOptions::default(), |_, cx| {
         cx.new(|_| Controls::default())
     });
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut App| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -176,11 +176,11 @@ fn button_feedback_preserves_unrelated_cached_view(cx: &mut TestAppContext) {
     let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
         cx.new(|_| Panes(button_for_window, sibling_for_window))
     });
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
     let before = cx
-        .update_window(handle.into(), |_, window, cx| {
+        .update_window(handle, |_, window, cx| {
             window.draw(cx).clear(cx);
             let position = find(window, &[], &"local-feedback".into())
                 .unwrap()
@@ -208,7 +208,7 @@ fn button_feedback_preserves_unrelated_cached_view(cx: &mut TestAppContext) {
             counts
         })
         .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         window.draw(cx).clear(cx);
         assert!(button.read(cx).1 > before.0);
         assert_eq!(sibling.read(cx).0, before.1);
@@ -234,10 +234,10 @@ fn button_keyboard_press_does_not_resume_after_focus_returns(cx: &mut TestAppCon
     });
     let (handle, _) =
         cx.open_material_window(WindowOptions::default(), |_, cx| cx.new(|_| Buttons));
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut App| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -352,13 +352,13 @@ fn button_interaction_sources_deliver_short_presses_and_detach(cx: &mut TestAppC
     let first = ElementId::from("observed-button");
     let second = ElementId::from("observed-toggle");
     let window_id = cx
-        .update_window(handle.into(), |_, window, _| {
+        .update_window(handle, |_, window, _| {
             window.activate_window();
             window.window_handle().window_id()
         })
         .unwrap();
     let draw = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
         })
@@ -385,7 +385,7 @@ fn button_interaction_sources_deliver_short_presses_and_detach(cx: &mut TestAppC
             .collect::<Vec<_>>()
     };
     events.borrow_mut().clear();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let position = find(window, &[], &first).unwrap().bounds().center();
         window.dispatch_event(
             MouseDownEvent {
@@ -413,11 +413,11 @@ fn button_interaction_sources_deliver_short_presses_and_detach(cx: &mut TestAppC
     assert_eq!(press_edges(&first), [true, false]);
     assert_eq!(cx.update(|cx| model.read(cx).clicks), 1);
 
-    cx.update_window(handle.into(), |_, window, cx| window.focus_next(cx))
+    cx.update_window(handle, |_, window, cx| window.focus_next(cx))
         .unwrap();
     draw(cx);
     events.borrow_mut().clear();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let key = Keystroke::parse_with_os("space", cx.platform_info().os).unwrap();
         window.dispatch_event(
             KeyDownEvent {
@@ -477,7 +477,7 @@ fn extended_fab_interpolates_to_its_square_extent(cx: &mut TestAppContext) {
         cx.new(|_| ActionExamples::for_story(Story::ExtendedFab))
     });
     let widths = |cx: &mut TestAppContext| {
-        cx.update_window(handle.into(), |_, window, cx| {
+        cx.update_window(handle, |_, window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);
             [0_usize, 1, 2].map(|idx| {
@@ -516,15 +516,15 @@ fn material_buttons_activate_once_and_toggles_update_the_owner(cx: &mut TestAppC
     let (handle, view) = cx.open_material_window(WindowOptions::default(), |_, cx| {
         cx.new(|_| ActionExamples::default())
     });
-    cx.simulate_window_resize(handle.into(), size(px(1000.), px(2000.)));
+    cx.simulate_window_resize(handle, size(px(1000.), px(2000.)));
     let draw = |window: &mut Window, cx: &mut App| {
         window.refresh();
         window.draw(cx).clear(cx);
     };
-    cx.update_window(handle.into(), |_, window, _| window.activate_window())
+    cx.update_window(handle, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         draw(window, cx);
         for (id, expected, destination) in [
             (ElementId::from(("action-variant", 0_usize)), 1, None),
@@ -570,7 +570,7 @@ fn material_buttons_activate_once_and_toggles_update_the_owner(cx: &mut TestAppC
         assert_eq!(toggle.focused(), Some(true));
     })
     .unwrap();
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let keystroke = Keystroke::parse_with_os("space", cx.platform_info().os).unwrap();
         window.dispatch_event(
             KeyDownEvent {

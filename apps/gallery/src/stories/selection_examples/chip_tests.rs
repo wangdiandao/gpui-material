@@ -457,7 +457,7 @@ fn filter_removal_has_its_own_keyboard_action_and_restores_focus(cx: &mut TestAp
     let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
         cx.new(|cx| SelectionExamples::for_story(Story::Chip, cx))
     });
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.update_window(handle, |_, window, cx| {
         let draw = |window: &mut Window, cx: &mut gpui::App| {
             window.refresh();
             window.draw(cx).clear(cx);
@@ -510,8 +510,8 @@ fn controlled_selection_and_chip_removal(cx: &mut TestAppContext) {
     let (handle, view) = cx.open_material_window(gpui::WindowOptions::default(), |_, cx| {
         cx.new(SelectionExamples::new)
     });
-    cx.simulate_window_resize(handle.into(), size(px(850.), px(960.)));
-    cx.update_window(handle.into(), |_, window, cx| {
+    cx.simulate_window_resize(handle, size(px(850.), px(960.)));
+    cx.update_window(handle, |_, window, cx| {
         window.activate_window();
         let draw = |window: &mut Window, cx: &mut gpui::App| {
             window.refresh();

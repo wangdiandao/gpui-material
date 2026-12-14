@@ -97,7 +97,6 @@ fn expressive_menu_paints_group_row_and_position_overrides(cx: &mut TestAppConte
     let view_for_window = view.clone();
     let (window, _) =
         cx.open_material_window(WindowOptions::default(), move |_, _| view_for_window);
-    let window = window.into();
     for _ in 0..2 {
         cx.update_window(window, |_, window, cx| {
             window.refresh();
@@ -277,7 +276,6 @@ fn menu_item_divider_shortcut_destructive_and_context_menu_ext(cx: &mut TestAppC
             disabled_danger_ink: Rc::new(Cell::new(None)),
         })
     });
-    let window = window.into();
     let frame = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             window.refresh();

@@ -440,7 +440,7 @@ serde_json = {{ version = {json.dumps(serde_json_ver)}, optional = true }}
             """pub fn smoke_default(window: &gpui::Window, cx: &gpui::App) -> gpui_base::Theme {
     let _ = gpui_material::MaterialTheme::baseline(gpui_material::theme::Appearance::Light);
     let _ = gpui_material::Button::new("ok", "OK");
-    gpui_material::current_base_theme(window, cx)
+    gpui_material::foundation::current_base_theme(window, cx)
 }
 
 #[cfg(feature = "all-facade")]

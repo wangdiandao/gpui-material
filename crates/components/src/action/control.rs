@@ -220,7 +220,7 @@ impl ActionControl {
             &self.action,
             Action::Toggle { selected: true, .. } | Action::Select { selected: true, .. }
         ));
-        let palette = resolve_palette(style, layout, self.disabled, selected, window, cx);
+        let palette = resolve_palette(style, &layout, self.disabled, selected, window, cx);
         let (visual_height, target_height) =
             resolve_heights(style.height, layout.height, density, scale);
         let stretch_width = layout.full_width && layout.width.is_none();
@@ -246,10 +246,11 @@ impl ActionControl {
         let visuals = animate_visuals(
             &self.id,
             style,
-            layout,
+            &layout,
             interaction,
             selected,
             interactive,
+            crate::has_visible_fill(palette.background),
             scale,
             motion,
             effects,
@@ -259,7 +260,7 @@ impl ActionControl {
         );
         let visual = render_visual_surface(
             style,
-            layout,
+            layout.clone(),
             direction,
             scale,
             palette,
@@ -297,7 +298,7 @@ impl ActionControl {
             self.label,
             self.disabled,
             focus,
-            layout,
+            &layout,
             a11y,
             self.action,
             content,
@@ -355,7 +356,7 @@ fn render_action_control(
     label: SharedString,
     disabled: bool,
     focus: FocusHandle,
-    layout: ActionLayout,
+    layout: &ActionLayout,
     a11y: ActionA11y,
     action: Action,
     content: impl IntoElement,
@@ -510,7 +511,7 @@ fn build_select_button(
     set_position: Option<(usize, usize)>,
     disabled: bool,
     focus: &FocusHandle,
-    layout: ActionLayout,
+    layout: &ActionLayout,
     a11y: ActionA11y,
     on_activate: Option<InvokeAction>,
     interactive: bool,
@@ -749,7 +750,7 @@ mod tests {
                                 Some((1, 3)),
                                 false,
                                 &focus,
-                                ActionLayout::default(),
+                                &ActionLayout::default(),
                                 ActionA11y::default(),
                                 None,
                                 true,
@@ -769,7 +770,7 @@ mod tests {
                                 Some((2, 3)),
                                 false,
                                 &focus,
-                                ActionLayout::default(),
+                                &ActionLayout::default(),
                                 ActionA11y::default(),
                                 Some(InvokeAction::Full(Rc::new(|_, _| {}))),
                                 true,
@@ -789,7 +790,7 @@ mod tests {
                                 Some((3, 3)),
                                 true,
                                 &focus,
-                                ActionLayout::default(),
+                                &ActionLayout::default(),
                                 ActionA11y::default(),
                                 Some(InvokeAction::Full(Rc::new(|_, _| {}))),
                                 false,
@@ -809,7 +810,7 @@ mod tests {
                                 Some((1, 2)),
                                 false,
                                 &focus,
-                                ActionLayout::default(),
+                                &ActionLayout::default(),
                                 ActionA11y::default(),
                                 None,
                                 true,
@@ -829,7 +830,7 @@ mod tests {
                                 Some((2, 2)),
                                 false,
                                 &focus,
-                                ActionLayout::default(),
+                                &ActionLayout::default(),
                                 ActionA11y::default(),
                                 Some(InvokeAction::Full(Rc::new(|_, _| {}))),
                                 true,

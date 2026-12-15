@@ -423,3 +423,123 @@ fn offscreen_animated_shape_gates_animation_frames_via_is_bounds_visible(
         "offscreen LoopClock must stay paused"
     );
 }
+
+#[test]
+fn static_shadow_elevation_is_suppressed_for_transparent_or_non_finite_fill() {
+    assert_eq!(
+        resolved_static_shadow_elevation(None, Elevation::Level3),
+        Elevation::Level3
+    );
+    assert_eq!(
+        resolved_static_shadow_elevation(Some(gpui::rgb(0x336699).into()), Elevation::Level3),
+        Elevation::Level3
+    );
+    assert_eq!(
+        resolved_static_shadow_elevation(Some(gpui::transparent_black()), Elevation::Level3),
+        Elevation::Level0
+    );
+    assert_eq!(
+        resolved_static_shadow_elevation(
+            Some(gpui::Hsla {
+                h: 0.,
+                s: 0.,
+                l: 0.,
+                a: f32::NAN,
+            }),
+            Elevation::Level3
+        ),
+        Elevation::Level0
+    );
+}
+
+#[cfg(feature = "test-support")]
+#[gpui::test]
+fn animated_shape_skips_shadow_when_container_color_is_transparent(cx: &mut gpui::TestAppContext) {
+    use gpui::{AppContext, Context, Entity, Render, WindowBounds, WindowOptions};
+    use gpui_material_foundation::{
+        MaterialRoot,
+        test::{TestAppContextExt as _, TestWindowExt as _},
+    };
+    use gpui_material_theme::MaterialTheme;
+
+    struct ShadowHost {
+        transparent_motion: Rc<RefCell<Option<Entity<ShapeViewMotion>>>>,
+        opaque_motion: Rc<RefCell<Option<Entity<ShapeViewMotion>>>>,
+    }
+
+    impl Render for ShadowHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .flex()
+                .gap_4()
+                .p_4()
+                .child(
+                    MaterialShapeView::animated("transparent-shape", MaterialShape::Sunny)
+                        .size(px(64.))
+                        .container_color(gpui::transparent_black())
+                        .shadow_elevation(Elevation::Level3)
+                        .rotate_period(Duration::from_secs(8))
+                        .observe_motion(self.transparent_motion.clone()),
+                )
+                .child(
+                    MaterialShapeView::animated("opaque-shape", MaterialShape::Sunny)
+                        .size(px(64.))
+                        .shadow_elevation(Elevation::Level3)
+                        .rotate_period(Duration::from_secs(8))
+                        .observe_motion(self.opaque_motion.clone()),
+                )
+        }
+    }
+
+    let transparent_slot: Rc<RefCell<Option<Entity<ShapeViewMotion>>>> =
+        Rc::new(RefCell::new(None));
+    let opaque_slot: Rc<RefCell<Option<Entity<ShapeViewMotion>>>> = Rc::new(RefCell::new(None));
+    let host_transparent = transparent_slot.clone();
+    let host_opaque = opaque_slot.clone();
+    cx.update(|cx| {
+        MaterialRoot::init(MaterialTheme::default(), cx);
+        cx.set_reduce_motion(false);
+    });
+    let (handle, _) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(320.), px(200.)),
+            ))),
+            ..Default::default()
+        },
+        move |_, cx| {
+            cx.new(|_| ShadowHost {
+                transparent_motion: host_transparent,
+                opaque_motion: host_opaque,
+            })
+        },
+    );
+
+    cx.update_window(handle, |_, window, cx| {
+        window.activate_window();
+        window.render_frame(cx);
+        let transparent_paints = transparent_slot
+            .borrow()
+            .clone()
+            .expect("transparent motion entity")
+            .read(cx)
+            .shadow_paints;
+        let opaque_paints = opaque_slot
+            .borrow()
+            .clone()
+            .expect("opaque motion entity")
+            .read(cx)
+            .shadow_paints;
+        assert_eq!(
+            transparent_paints, 0,
+            "transparent animated MaterialShapeView must not paint shadows"
+        );
+        assert!(
+            opaque_paints >= 1,
+            "opaque animated MaterialShapeView should still paint shadows"
+        );
+    })
+    .unwrap();
+}

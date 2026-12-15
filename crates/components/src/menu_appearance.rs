@@ -242,16 +242,21 @@ impl Paint<'_> {
         } else {
             Elevation::Level2
         });
-        let surface = div()
+        let mut surface = div()
             .flex()
             .flex_col()
             .bg(background)
-            .text_color(self.color(palette.ink))
-            .shadow(elevation_shadows(
+            .text_color(self.color(palette.ink));
+        if crate::has_visible_fill(background) {
+            let shadows = elevation_shadows(
                 shadow.dp(),
                 self.motion.scale,
                 self.color(ColorRole::Shadow),
-            ));
+            );
+            if !shadows.is_empty() {
+                surface = surface.shadow(shadows);
+            }
+        }
         let surface = if let Some((width, role)) = style.border {
             let mut surface = surface.border_color(self.color(role));
             let width = Some(self.length(width).into());
@@ -315,5 +320,56 @@ mod tests {
         assert_eq!(style.tonal_elevation, Elevation::Level0);
         assert_eq!(style.padding, None);
         assert_eq!(style.spacing, None);
+    }
+
+    #[cfg(any(feature = "inputs", feature = "feedback"))]
+    #[test]
+    fn menu_surface_shell_omits_shadow_when_container_color_is_transparent() {
+        use gpui_material_theme::{Appearance, Argb};
+
+        let mut theme = MaterialTheme::baseline(Appearance::Light);
+        let palette = Palette {
+            container: ColorRole::SurfaceContainer,
+            ink: ColorRole::OnSurface,
+            #[cfg(feature = "feedback")]
+            muted: ColorRole::OnSurfaceVariant,
+            #[cfg(feature = "feedback")]
+            selected: ColorRole::SecondaryContainer,
+            #[cfg(feature = "feedback")]
+            selected_ink: ColorRole::OnSecondaryContainer,
+        };
+        let motion = OverlayMotion {
+            scale: 1.,
+            alpha: 1.,
+        };
+
+        let mut opaque_shell = Paint {
+            theme: &theme,
+            motion,
+            direction: Direction::Ltr,
+        }
+        .surface_shell(MenuSurfaceStyle::default(), palette, false);
+        assert!(
+            opaque_shell
+                .style()
+                .box_shadow
+                .as_ref()
+                .is_some_and(|shadows| !shadows.is_empty()),
+            "default opaque menu surface should attach drop shadows"
+        );
+
+        theme
+            .colors
+            .set_color(ColorRole::SurfaceContainer, Argb::from_u32(0x0000_0000));
+        let mut transparent_shell = Paint {
+            theme: &theme,
+            motion,
+            direction: Direction::Ltr,
+        }
+        .surface_shell(MenuSurfaceStyle::default(), palette, false);
+        assert!(
+            transparent_shell.style().box_shadow.is_none(),
+            "transparent menu surface must not attach drop shadows"
+        );
     }
 }

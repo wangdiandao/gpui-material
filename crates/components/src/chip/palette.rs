@@ -291,6 +291,27 @@ pub(super) fn build_chip_style(
     }
 }
 
+pub(super) fn resolve_chip_elevations(
+    elevations: ControlElevations,
+    container: Hsla,
+) -> ControlElevations {
+    if crate::has_visible_fill(container) {
+        ControlElevations {
+            dragged: elevations.dragged.or(Some(Elevation::Level4)),
+            ..elevations
+        }
+    } else {
+        ControlElevations {
+            resting: elevations.resting.or(Some(Elevation::Level0)),
+            hovered: elevations.hovered.or(Some(Elevation::Level0)),
+            focused: elevations.focused.or(Some(Elevation::Level0)),
+            pressed: elevations.pressed.or(Some(Elevation::Level0)),
+            dragged: elevations.dragged.or(Some(Elevation::Level0)),
+            disabled: elevations.disabled,
+        }
+    }
+}
+
 pub(super) fn build_chip_layout(
     split: bool,
     tab_stop: bool,
@@ -299,10 +320,7 @@ pub(super) fn build_chip_layout(
     elevations: ControlElevations,
     palette: ChipPalette,
 ) -> ActionLayout {
-    let resolved_elevations = ControlElevations {
-        dragged: elevations.dragged.or(Some(Elevation::Level4)),
-        ..elevations
-    };
+    let resolved_elevations = resolve_chip_elevations(elevations, palette.container);
     ActionLayout {
         tab_stop,
         dragged,
@@ -668,6 +686,156 @@ mod tests {
             cx.set_reduce_motion(true);
         });
         let (_, cx) = cx.add_window_view(move |_, _| PaletteProbe(flag));
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        assert!(verified.get());
+    }
+
+    #[test]
+    fn resolve_chip_elevations_suppresses_unset_elevations_for_transparent_containers() {
+        let transparent = gpui::transparent_black();
+        let opaque: Hsla = gpui::rgb(0x336699).into();
+        let translucent = opaque.opacity(0.35);
+        let nan_alpha = Hsla {
+            h: 0.,
+            s: 0.,
+            l: 0.,
+            a: f32::NAN,
+        };
+
+        // Transparent outlined unselected chip suppresses unset dragged/active elevations to Level0.
+        for empty_bg in [transparent, nan_alpha] {
+            let resolved = resolve_chip_elevations(ControlElevations::default(), empty_bg);
+            assert_eq!(resolved.resting, Some(Elevation::Level0));
+            assert_eq!(resolved.hovered, Some(Elevation::Level0));
+            assert_eq!(resolved.focused, Some(Elevation::Level0));
+            assert_eq!(resolved.pressed, Some(Elevation::Level0));
+            assert_eq!(resolved.dragged, Some(Elevation::Level0));
+            assert_eq!(resolved.disabled, None);
+        }
+
+        // Explicit caller overrides are preserved even on transparent containers.
+        let explicit = ControlElevations {
+            dragged: Some(Elevation::Level5),
+            ..Default::default()
+        };
+        assert_eq!(
+            resolve_chip_elevations(explicit, transparent).dragged,
+            Some(Elevation::Level5)
+        );
+
+        // Filled and tonal chips keep default dragged Level4 while leaving other unset slots None.
+        for visible_bg in [opaque, translucent] {
+            let resolved = resolve_chip_elevations(ControlElevations::default(), visible_bg);
+            assert_eq!(resolved.resting, None);
+            assert_eq!(resolved.hovered, None);
+            assert_eq!(resolved.focused, None);
+            assert_eq!(resolved.pressed, None);
+            assert_eq!(resolved.dragged, Some(Elevation::Level4));
+        }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn outlined_unselected_dragged_chip_and_split_chip_render_with_zero_elevation(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::{cell::Cell, rc::Rc};
+
+        use crate::chip::Chip;
+        use gpui::{ParentElement as _, Render, div};
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        struct DraggedChipProbe(Rc<Cell<bool>>);
+
+        impl Render for DraggedChipProbe {
+            fn render(
+                &mut self,
+                window: &mut Window,
+                cx: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                let outlined_palette = resolve_palette(
+                    &ElementId::from("outlined-dragged"),
+                    ChipVariant::Filter,
+                    true,
+                    false,
+                    false,
+                    SemanticTone::Default,
+                    false,
+                    false,
+                    ChipColors::default(),
+                    None,
+                    window,
+                    cx,
+                );
+                assert_eq!(outlined_palette.container.a, 0.);
+                let outlined_layout = build_chip_layout(
+                    false,
+                    true,
+                    true,
+                    ControlShapes::default(),
+                    ControlElevations::default(),
+                    outlined_palette,
+                );
+                assert_eq!(
+                    outlined_layout.appearance.elevations.dragged,
+                    Some(Elevation::Level0)
+                );
+
+                let selected_palette = resolve_palette(
+                    &ElementId::from("selected-dragged"),
+                    ChipVariant::Filter,
+                    true,
+                    true,
+                    false,
+                    SemanticTone::Default,
+                    false,
+                    false,
+                    ChipColors::default(),
+                    None,
+                    window,
+                    cx,
+                );
+                assert!(selected_palette.container.a > 0.);
+                let selected_layout = build_chip_layout(
+                    false,
+                    true,
+                    true,
+                    ControlShapes::default(),
+                    ControlElevations::default(),
+                    selected_palette,
+                );
+                assert_eq!(
+                    selected_layout.appearance.elevations.dragged,
+                    Some(Elevation::Level4)
+                );
+
+                self.0.set(true);
+                div()
+                    .child(
+                        Chip::filter("dragged-outlined", "Tag")
+                            .selected(false)
+                            .dragged(true),
+                    )
+                    .child(
+                        Chip::input("dragged-split", "Removable")
+                            .selected(false)
+                            .dragged(true)
+                            .on_remove("Remove", None, |_, _| {}),
+                    )
+            }
+        }
+
+        let verified = Rc::new(Cell::new(false));
+        let flag = verified.clone();
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            cx.set_reduce_motion(true);
+        });
+        let (_, cx) = cx.add_window_view(move |_, _| DraggedChipProbe(flag));
         cx.update(|window, cx| {
             window.refresh();
             window.draw(cx).clear(cx);

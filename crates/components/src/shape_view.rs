@@ -386,7 +386,15 @@ impl RenderOnce for MaterialShapeView {
                 if !visible {
                     return;
                 }
-                if let Some(shape) = bg_shape.borrow().as_ref() {
+                if let Some(shape) = bg_shape.borrow().as_ref()
+                    && crate::has_visible_fill(background)
+                {
+                    #[cfg(test)]
+                    if shadow_dp.is_finite() && shadow_dp > 0. {
+                        bg_motion.update(cx, |state, _| {
+                            state.shadow_paints += 1;
+                        });
+                    }
                     shape.paint_shadow(shadow_dp, 1., shadow_color, window);
                     shape.paint(background, window);
                 }
@@ -425,7 +433,10 @@ impl MaterialShapeView {
             .shape_fit(self.shape_fit)
             .shape_rotation(self.base_rotation_radians)
             .tonal_elevation(self.tonal_elevation)
-            .shadow_elevation(self.shadow_elevation)
+            .shadow_elevation(resolved_static_shadow_elevation(
+                self.container_color,
+                self.shadow_elevation,
+            ))
             .w(self.width)
             .h(self.height)
             .flex_none()
@@ -468,6 +479,8 @@ struct ShapeViewMotion {
     #[cfg(test)]
     frame_requests: usize,
     #[cfg(test)]
+    shadow_paints: usize,
+    #[cfg(test)]
     last_rotation_radians: f32,
     #[cfg(test)]
     last_scale: f32,
@@ -480,6 +493,8 @@ impl Default for ShapeViewMotion {
             visible: true,
             #[cfg(test)]
             frame_requests: 0,
+            #[cfg(test)]
+            shadow_paints: 0,
             #[cfg(test)]
             last_rotation_radians: 0.,
             #[cfg(test)]
@@ -511,6 +526,17 @@ impl ShapeViewMotion {
         }
         #[cfg(not(test))]
         let _ = base_rotation_radians;
+    }
+}
+
+fn resolved_static_shadow_elevation(
+    container_color: Option<Hsla>,
+    shadow_elevation: Elevation,
+) -> Elevation {
+    if container_color.is_some_and(|bg| !crate::has_visible_fill(bg)) {
+        Elevation::Level0
+    } else {
+        shadow_elevation
     }
 }
 

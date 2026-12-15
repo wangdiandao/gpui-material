@@ -266,27 +266,29 @@ fn default_layout(
         LogicalEdges::new(0., if has_trailing { 8. } else { 16. }, 0., 16.),
         direction,
     );
-    let surface = apply_scaled_corner_shape(
-        div()
-            .bg(message
-                .colors
-                .container
-                .unwrap_or_else(|| tone(container_role)))
-            .shadow(elevation_shadows(
-                Elevation::Level3.dp(),
-                motion.scale,
-                tone(ColorRole::Shadow),
-            ))
-            .flex()
-            .min_h(motion.px(48.))
-            .gap(spacing * 0.5)
-            .pl(motion.px(f32::from(edges.left)))
-            .pr(motion.px(f32::from(edges.right)))
-            .when(rtl, Styled::flex_row_reverse),
-        message.shape,
-        motion.safe_scale(),
-        direction,
-    );
+    let container = message
+        .colors
+        .container
+        .unwrap_or_else(|| tone(container_role));
+    let mut base = div()
+        .bg(container)
+        .flex()
+        .min_h(motion.px(48.))
+        .gap(spacing * 0.5)
+        .pl(motion.px(f32::from(edges.left)))
+        .pr(motion.px(f32::from(edges.right)))
+        .when(rtl, Styled::flex_row_reverse);
+    if crate::has_visible_fill(container) {
+        let shadows = elevation_shadows(
+            Elevation::Level3.dp(),
+            motion.scale,
+            tone(ColorRole::Shadow),
+        );
+        if !shadows.is_empty() {
+            base = base.shadow(shadows);
+        }
+    }
+    let surface = apply_scaled_corner_shape(base, message.shape, motion.safe_scale(), direction);
     match (message.action_on_new_line, action) {
         (true, Some(action)) => surface
             .flex_col()
@@ -357,5 +359,74 @@ mod tests {
                 (Role::Status, gpui::accesskit::Live::Polite)
             );
         }
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn snackbar_default_layout_omits_shadow_for_transparent_container(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::{cell::Cell, rc::Rc};
+
+        use crate::overlay::SnackbarColors;
+        use gpui::{IntoElement as _, Render};
+        use gpui_material_foundation::MaterialRoot;
+        use gpui_material_theme::MaterialTheme;
+
+        struct SnackbarProbe(Rc<Cell<bool>>);
+
+        impl Render for SnackbarProbe {
+            fn render(
+                &mut self,
+                window: &mut Window,
+                cx: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                let motion = OverlayMotion {
+                    scale: 1.,
+                    alpha: 1.,
+                };
+                let make_parts = || SnackbarParts {
+                    message: div().into_any_element(),
+                    action: None,
+                    dismiss: None,
+                    scale: 1.,
+                };
+
+                let opaque = Snackbar::new("Saved");
+                let mut opaque_surface = default_layout(&opaque, make_parts(), motion, window, cx);
+                assert!(
+                    opaque_surface
+                        .style()
+                        .box_shadow
+                        .as_ref()
+                        .is_some_and(|shadows| !shadows.is_empty()),
+                    "default opaque snackbar should attach drop shadows"
+                );
+
+                let transparent = Snackbar::new("Saved").colors(SnackbarColors {
+                    container: Some(gpui::transparent_black()),
+                    ..Default::default()
+                });
+                let mut transparent_surface =
+                    default_layout(&transparent, make_parts(), motion, window, cx);
+                assert!(
+                    transparent_surface.style().box_shadow.is_none(),
+                    "transparent snackbar must not attach drop shadows"
+                );
+
+                self.0.set(true);
+                div()
+            }
+        }
+
+        let verified = Rc::new(Cell::new(false));
+        let flag = verified.clone();
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (_, cx) = cx.add_window_view(move |_, _| SnackbarProbe(flag));
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        assert!(verified.get());
     }
 }

@@ -622,7 +622,7 @@ impl RenderOnce for ButtonGroup {
                     let Some(active_index) = active_selected_index else {
                         indicator_visible.set(false);
                         indicator_direction.set(direction);
-                        prepaint_animating.set(false);
+                        set_indicator_animating(&prepaint_animating, false, window);
                         return None;
                     };
                     let was_visible = indicator_visible.replace(true);
@@ -657,7 +657,7 @@ impl RenderOnce for ButtonGroup {
                         cx,
                     );
                     let animating = center_sample.is_running() || width_sample.is_running();
-                    prepaint_animating.set(animating);
+                    set_indicator_animating(&prepaint_animating, animating, window);
                     Some((center_sample.value, width_sample.value.max(0.), animating))
                 },
                 move |row_bounds, prepared, window, _| {
@@ -749,7 +749,7 @@ impl RenderOnce for ButtonGroup {
         } else {
             indicator_visible.set(false);
             indicator_direction.set(direction);
-            indicator_animating.set(false);
+            set_indicator_animating(&indicator_animating, false, window);
         }
 
         let mut set_index = 0usize;
@@ -899,5 +899,37 @@ impl RenderOnce for ButtonGroup {
             .absolute()
             .inset_0(),
         )
+    }
+}
+
+fn should_request_hover_recovery_frame(slot: &Cell<bool>, animating: bool, visible: bool) -> bool {
+    slot.replace(animating) && !animating && visible
+}
+
+fn set_indicator_animating(slot: &Cell<bool>, animating: bool, window: &mut Window) {
+    if should_request_hover_recovery_frame(slot, animating, window.is_visible()) {
+        window.request_animation_frame();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hover_recovery_frame_fires_only_on_visible_true_to_false_edge() {
+        let slot = Cell::new(false);
+        assert!(!should_request_hover_recovery_frame(&slot, false, true));
+        assert!(!should_request_hover_recovery_frame(&slot, true, true));
+        assert!(slot.get());
+        assert!(!should_request_hover_recovery_frame(&slot, true, true));
+        assert!(should_request_hover_recovery_frame(&slot, false, true));
+        assert!(!slot.get());
+        assert!(!should_request_hover_recovery_frame(&slot, false, true));
+
+        // Hidden window does not schedule an animation frame on settle.
+        slot.set(true);
+        assert!(!should_request_hover_recovery_frame(&slot, false, false));
+        assert!(!slot.get());
     }
 }

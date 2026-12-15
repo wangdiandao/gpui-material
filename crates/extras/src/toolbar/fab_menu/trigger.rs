@@ -90,7 +90,7 @@ impl TriggerVisual {
         shadow: Hsla,
         content: AnyElement,
     ) -> E {
-        apply_scaled_corner_shape(
+        let decorated = apply_scaled_corner_shape(
             element
                 .size(px(self.size * scale))
                 .flex_none()
@@ -100,9 +100,13 @@ impl TriggerVisual {
             CornerShape::Radii(self.corners),
             scale,
             Direction::Ltr,
-        )
-        .shadow(elevation_shadows(self.elevation * scale, scale, shadow))
-        .child(content)
+        );
+        let decorated = if should_paint_trigger_shadow(self.fill, self.elevation) {
+            decorated.shadow(elevation_shadows(self.elevation * scale, scale, shadow))
+        } else {
+            decorated
+        };
+        decorated.child(content)
     }
 }
 
@@ -311,5 +315,29 @@ impl FabMenu {
                 .content(ThemeScope::inherit(panel, window, cx));
         }
         popup.into_any_element()
+    }
+}
+
+fn should_paint_trigger_shadow(fill: Hsla, elevation: f32) -> bool {
+    fill.a.is_finite() && fill.a > 0. && elevation.is_finite() && elevation > 0.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trigger_shadow_requires_visible_fill_and_positive_elevation() {
+        let opaque = gpui::hsla(0.4, 0.6, 0.5, 1.0);
+        assert!(should_paint_trigger_shadow(opaque, Elevation::Level3.dp()));
+        assert!(!should_paint_trigger_shadow(
+            gpui::transparent_black(),
+            Elevation::Level3.dp()
+        ));
+        assert!(!should_paint_trigger_shadow(
+            gpui::hsla(0.4, 0.6, 0.5, f32::NAN),
+            Elevation::Level3.dp()
+        ));
+        assert!(!should_paint_trigger_shadow(opaque, 0.));
     }
 }

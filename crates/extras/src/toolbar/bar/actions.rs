@@ -127,7 +127,7 @@ fn style_action_button(
     let styled = styled.when_some(appearance.border, |button, border| {
         button.border_1().border_color(border)
     });
-    let styled = if appearance.elevation != Elevation::Level0 {
+    let styled = if should_paint_action_shadow(appearance.elevation, appearance.fill) {
         styled.shadow(elevation_shadows(appearance.elevation.dp(), 1., shadow))
     } else {
         styled
@@ -399,4 +399,28 @@ pub(super) fn sync_focused_scroll(
             *previous = target;
         }
     });
+}
+
+fn should_paint_action_shadow(elevation: Elevation, fill: Hsla) -> bool {
+    elevation != Elevation::Level0 && fill.a.is_finite() && fill.a > 0.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn action_shadow_skipped_for_level0_or_transparent_fill() {
+        let opaque = gpui::hsla(0.5, 0.5, 0.5, 1.0);
+        assert!(should_paint_action_shadow(Elevation::Level1, opaque));
+        assert!(!should_paint_action_shadow(Elevation::Level0, opaque));
+        assert!(!should_paint_action_shadow(
+            Elevation::Level2,
+            gpui::transparent_black()
+        ));
+        assert!(!should_paint_action_shadow(
+            Elevation::Level2,
+            gpui::hsla(0.5, 0.5, 0.5, f32::NAN)
+        ));
+    }
 }

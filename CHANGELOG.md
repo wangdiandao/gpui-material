@@ -4,16 +4,7 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
-### Foundation, components, and extras
-
-- Fix drop shadows darkening the interior of transparent-container surfaces across `gpui-material-foundation`, `gpui-material-components`, and `gpui-material-extras`:
-  - Guard drop-shadow painting in `paint_container_surface`, `Surface` (rounded and polygon), `Shape::paint_shadow`, `elevation_shadow_pair`, `MaterialShapeView`, rich `Tooltip`, `Snackbar`, `MenuSurfaceStyle`, `Toolbar` strips and actions, `FabMenu` triggers and item pills, `Combobox` menus, and `ButtonGroup` unified tracks so transparent or non-visible containers emit no drop shadows.
-  - Suppress unset active/hover/focus/press/drag elevation defaults on transparent `ButtonGroup` segments and overflow triggers (preserving explicit caller overrides) and on outlined unselected `Chip` / `SplitChip` controls when dragged, avoiding both shadow ghosting and wasted elevation animation frames.
-- Improve sliding-indicator motion and state-layer polish in `gpui-material-extras` (`ButtonGroup`, `Pagination`):
-  - Smoothly crossfade `ButtonGroup` segment foreground ink (labels, icons, checkmarks, hover state layers, and ripples) and `Pagination` page-pill foreground / `inactive_container` fills during sliding transitions (respecting `reduce_motion()`, `MotionSpec::Instant`, disabled states, semantic tones, and caller color overrides), and hide the enabled sliding capsule behind disabled selected `ButtonGroup` segments.
-  - Align active `ButtonGroup` segment feedback geometry (state layer, ripple, focus ring) with `ButtonGroupIndicatorStyle::{shape, inset}` and suppress stationary segment hover state layers while the indicator capsule is in flight.
-
-## 0.7.0 - 2026-12-14
+## 0.7.0 - 2026-12-15
 
 Changes since [v0.6.0](https://github.com/wangdiandao/gpui-material/releases/tag/v0.6.0).
 
@@ -27,6 +18,15 @@ Changes since [v0.6.0](https://github.com/wangdiandao/gpui-material/releases/tag
   - `MaterialRoot::open_window` now returns `gpui::Task<gpui::Result<gpui::AnyWindowHandle>>` and `TestAppContextExt::open_material_window` now returns `(gpui::AnyWindowHandle, gpui::Entity<V>)` instead of `gpui::WindowHandle<gpui_base::Root>`, aligning with `Dialog::open_window` and `TestAppContextExt::wait_for` and removing `gpui_base::Root` from public signatures.
   - Remove `current_base_theme` and `project_base_theme` from the `gpui_material` facade root; both remain available under `gpui_material::foundation` for callers explicitly integrating with `gpui-base`.
   - Migration: pass handles returned by `MaterialRoot::open_window` / `open_material_window` as `gpui::AnyWindowHandle` (dropping redundant `.into()` calls, or calling `.downcast::<gpui_base::Root>()` if typed access is required), and import `current_base_theme` / `project_base_theme` from `gpui_material::foundation`.
+
+### Foundation, components, and extras
+
+- Fix drop shadows darkening the interior of transparent-container surfaces across `gpui-material-foundation`, `gpui-material-components`, and `gpui-material-extras`:
+  - Guard drop-shadow painting in `paint_container_surface`, `Surface` (rounded and polygon), `Shape::paint_shadow`, `elevation_shadow_pair`, `MaterialShapeView`, rich `Tooltip`, `Snackbar`, `MenuSurfaceStyle`, `Toolbar` strips and actions, `FabMenu` triggers and item pills, `Combobox` menus, and `ButtonGroup` unified tracks so transparent or non-visible containers emit no drop shadows.
+  - Suppress unset active/hover/focus/press/drag elevation defaults on transparent `ButtonGroup` segments and overflow triggers (preserving explicit caller overrides) and on outlined unselected `Chip` / `SplitChip` controls when dragged, avoiding both shadow ghosting and wasted elevation animation frames.
+- Improve sliding-indicator motion and state-layer polish in `gpui-material-extras` (`ButtonGroup`, `Pagination`):
+  - Smoothly crossfade `ButtonGroup` segment foreground ink (labels, icons, checkmarks, hover state layers, and ripples) and `Pagination` page-pill foreground / `inactive_container` fills during sliding transitions (respecting `reduce_motion()`, `MotionSpec::Instant`, disabled states, semantic tones, and caller color overrides), and hide the enabled sliding capsule behind disabled selected `ButtonGroup` segments.
+  - Align active `ButtonGroup` segment feedback geometry (state layer, ripple, focus ring) with `ButtonGroupIndicatorStyle::{shape, inset}` and suppress stationary segment hover state layers while the indicator capsule is in flight.
 
 ### Gallery
 

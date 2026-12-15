@@ -204,21 +204,11 @@ pub fn paint_container_surface(
     {
         window.paint_drop_shadows(bounds, corners, &shadows);
     }
-    let (border_width, border_color) =
-        style
-            .border
-            .map_or((px(0.), gpui::transparent_black()), |border| {
-                let width = sanitize_non_negative_px(border.width);
-                if width > px(0.) && has_visible_alpha(border.color.a) {
-                    (width, border.color)
-                } else {
-                    (px(0.), gpui::transparent_black())
-                }
-            });
+    let (border_width, border_color, border_visible) = resolve_container_border(style.border);
     let background_visible = has_visible_alpha(style.background.a);
     // A zero-width outline is still visible through antialiasing on some
     // backends if its pigment is opaque.
-    if background_visible || border_width > px(0.) {
+    if background_visible || border_visible {
         let fill = if background_visible {
             style.background
         } else {
@@ -248,6 +238,19 @@ pub fn paint_container_surface(
                 .paint(fb.shape, fb.ripple, fb.now, fb.reduced_motion, window),
         }
     }
+}
+
+fn resolve_container_border(border: Option<SurfaceBorder>) -> (Pixels, Hsla, bool) {
+    border.map_or((px(0.), gpui::transparent_black(), false), |border| {
+        let width = sanitize_non_negative_px(border.width);
+        let visible = width > px(0.) && has_visible_alpha(border.color.a);
+        let color = if visible {
+            border.color
+        } else {
+            gpui::transparent_black()
+        };
+        (width, color, visible)
+    })
 }
 
 #[cfg(test)]
@@ -431,6 +434,39 @@ mod tests {
         assert_eq!(
             theme.colors.hsla(ColorRole::SurfaceContainerHigh),
             color(theme.colors.color(ColorRole::SurfaceContainerHigh))
+        );
+    }
+
+    #[test]
+    fn resolve_container_border_preserves_transparent_border_width_and_sanitizes_color() {
+        let opaque = color(Argb::from_rgb(10, 20, 30));
+        assert_eq!(
+            resolve_container_border(Some(SurfaceBorder {
+                width: px(1.),
+                color: gpui::transparent_black(),
+            })),
+            (px(1.), gpui::transparent_black(), false)
+        );
+        assert_eq!(
+            resolve_container_border(Some(SurfaceBorder {
+                width: px(1.),
+                color: gpui::hsla(0.5, 0.5, 0.5, f32::NAN),
+            })),
+            (px(1.), gpui::transparent_black(), false)
+        );
+        assert_eq!(
+            resolve_container_border(Some(SurfaceBorder {
+                width: px(0.),
+                color: opaque,
+            })),
+            (px(0.), gpui::transparent_black(), false)
+        );
+        assert_eq!(
+            resolve_container_border(Some(SurfaceBorder {
+                width: px(1.5),
+                color: opaque,
+            })),
+            (px(1.5), opaque, true)
         );
     }
 }

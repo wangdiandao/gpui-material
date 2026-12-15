@@ -14,6 +14,7 @@ use crate::{
     InteractionSource, Shape, ShapeFit, ShapePolygon, apply_corner_shape, current_material_theme,
 };
 
+pub(crate) use elevation::has_visible_alpha;
 pub use elevation::{
     ContainerSurfaceFeedback, ContainerSurfaceStyle, ThemeColorsExt, color, elevation_shadow_pair,
     elevation_shadows, hsla_to_argb, mix_color, paint_container_surface, resolve_color_spec,
@@ -358,12 +359,62 @@ impl ResolvedShape {
     }
 }
 
+pub(super) fn surface_opacity(opacity: Option<f32>) -> f32 {
+    match opacity {
+        Some(value) if value.is_finite() => value.clamp(0., 1.),
+        Some(_) => 0.,
+        None => 1.,
+    }
+}
+
+fn resolve_box_shadows(
+    background: Hsla,
+    opacity: Option<f32>,
+    elevation: f32,
+    scale: f32,
+    shadow: Hsla,
+) -> Option<Vec<gpui::BoxShadow>> {
+    let alpha = surface_opacity(opacity);
+    if !has_visible_alpha(background.a) || !has_visible_alpha(alpha) {
+        return None;
+    }
+    let shadows = elevation_shadows(elevation, scale, shadow);
+    (!shadows.is_empty()).then_some(shadows)
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct PolygonPaint {
     pub(super) background: Hsla,
     pub(super) shadow_elevation: f32,
     pub(super) shadow_scale: f32,
     pub(super) shadow_color: Hsla,
     pub(super) border: Option<(Pixels, Hsla)>,
+}
+
+impl PolygonPaint {
+    pub(super) fn should_paint_shadow(&self, alpha: f32) -> bool {
+        has_visible_alpha(self.background.a)
+            && has_visible_alpha(alpha)
+            && elevation_shadow_pair(self.shadow_elevation, self.shadow_scale, self.shadow_color)
+                .is_some()
+    }
+
+    pub(super) fn paint_background(&self, shape: &Shape, alpha: f32, window: &mut Window) {
+        if !has_visible_alpha(alpha) {
+            return;
+        }
+        if self.should_paint_shadow(alpha) {
+            shape.paint_shadow(
+                self.shadow_elevation,
+                self.shadow_scale,
+                self.shadow_color.opacity(alpha),
+                window,
+            );
+        }
+        if has_visible_alpha(self.background.a) {
+            shape.paint(self.background.opacity(alpha), window);
+        }
+    }
 }
 
 impl RenderOnce for Surface {
@@ -409,9 +460,13 @@ impl RenderOnce for Surface {
             })
         } else {
             self.style.background = Some(background.into());
-            let shadows =
-                elevation_shadows(self.shadow_elevation.dp(), self.shadow_scale, shadow_color);
-            if !shadows.is_empty() {
+            if let Some(shadows) = resolve_box_shadows(
+                background,
+                self.style.opacity,
+                self.shadow_elevation.dp(),
+                self.shadow_scale,
+                shadow_color,
+            ) {
                 self.style.box_shadow = Some(shadows);
             }
             if let Some(shape) = self.shape {
@@ -555,6 +610,108 @@ mod tests {
         assert!(rotated.contains(vertical_end));
     }
 
+    #[test]
+    fn surface_opacity_sanitizes_bounds_and_non_finite() {
+        assert_eq!(surface_opacity(None), 1.);
+        assert_eq!(surface_opacity(Some(0.4)), 0.4);
+        assert_eq!(surface_opacity(Some(1.5)), 1.);
+        assert_eq!(surface_opacity(Some(0.)), 0.);
+        assert_eq!(surface_opacity(Some(-0.5)), 0.);
+        assert_eq!(surface_opacity(Some(f32::NAN)), 0.);
+        assert_eq!(surface_opacity(Some(f32::INFINITY)), 0.);
+        assert_eq!(surface_opacity(Some(f32::NEG_INFINITY)), 0.);
+    }
+
+    #[test]
+    fn resolve_box_shadows_skips_transparent_or_invisible_surfaces() {
+        let opaque = color(gpui_material_theme::Argb::from_rgb(255, 255, 255));
+        let shadow = color(gpui_material_theme::Argb::from_rgb(0, 0, 0));
+
+        assert_eq!(
+            resolve_box_shadows(opaque, None, 6., 1., shadow)
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(
+            resolve_box_shadows(opaque.opacity(0.35), Some(0.5), 6., 1., shadow)
+                .unwrap()
+                .len(),
+            2
+        );
+
+        for bg_alpha in [0., -0., -0.2, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut bg = opaque;
+            bg.a = bg_alpha;
+            assert!(
+                resolve_box_shadows(bg, None, 6., 1., shadow).is_none(),
+                "expected no box_shadow for background.a = {bg_alpha:?}"
+            );
+        }
+
+        for opacity in [0., -0.2, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(
+                resolve_box_shadows(opaque, Some(opacity), 6., 1., shadow).is_none(),
+                "expected no box_shadow for opacity = {opacity:?}"
+            );
+        }
+
+        assert!(resolve_box_shadows(opaque, None, 0., 1., shadow).is_none());
+        assert!(resolve_box_shadows(opaque, None, 6., 1., gpui::transparent_black()).is_none());
+    }
+
+    #[test]
+    fn polygon_paint_should_paint_shadow_guards_background_opacity_and_shadow() {
+        let opaque = color(gpui_material_theme::Argb::from_rgb(255, 255, 255));
+        let shadow = color(gpui_material_theme::Argb::from_rgb(0, 0, 0));
+        let base = PolygonPaint {
+            background: opaque,
+            shadow_elevation: 6.,
+            shadow_scale: 1.,
+            shadow_color: shadow,
+            border: Some((px(1.), opaque)),
+        };
+
+        assert!(base.should_paint_shadow(1.));
+        assert!(base.should_paint_shadow(0.5));
+        assert!(
+            PolygonPaint {
+                background: opaque.opacity(0.35),
+                ..base
+            }
+            .should_paint_shadow(1.)
+        );
+
+        for bg_alpha in [0., -0.1, f32::NAN, f32::INFINITY] {
+            let mut bg = opaque;
+            bg.a = bg_alpha;
+            let transparent = PolygonPaint {
+                background: bg,
+                ..base
+            };
+            assert!(!transparent.should_paint_shadow(1.));
+        }
+
+        for alpha in [0., -0.1, f32::NAN, f32::INFINITY] {
+            assert!(!base.should_paint_shadow(alpha));
+        }
+
+        assert!(
+            !PolygonPaint {
+                shadow_color: gpui::transparent_black(),
+                ..base
+            }
+            .should_paint_shadow(1.)
+        );
+        assert!(
+            !PolygonPaint {
+                shadow_elevation: 0.,
+                ..base
+            }
+            .should_paint_shadow(1.)
+        );
+    }
+
     #[cfg(feature = "test-support")]
     #[gpui::test]
     fn clickable_polygon_surface_honors_shape_rotation_in_hit_testing(
@@ -625,6 +782,109 @@ mod tests {
             // Inside the 90-degree rotated 2:1 polygon (vertical wing).
             window.click_at("rot-btn", point(px(50.), px(90.)), cx);
             assert_eq!(clicks.get(), 1);
+        })
+        .unwrap();
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn transparent_and_zero_opacity_surfaces_render_cleanly_with_elevation(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::{
+            AppContext, Context, Render, WindowBounds, WindowOptions, canvas, div,
+            transparent_black,
+        };
+        use gpui_material_theme::{Argb, Elevation, MaterialShape};
+
+        use crate::{MaterialRoot, test::TestAppContextExt as _, test::TestWindowExt as _};
+
+        struct TransparentElevatedHost;
+
+        impl Render for TransparentElevatedHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let black = color(Argb::from_rgb(0, 0, 0));
+                div()
+                    .flex()
+                    .gap(px(4.))
+                    .child(
+                        Surface::new(ColorRole::Surface)
+                            .container_color(transparent_black())
+                            .shadow_elevation(Elevation::Level3)
+                            .size(px(32.)),
+                    )
+                    .child(
+                        Surface::new(ColorRole::Primary)
+                            .opacity(0.)
+                            .shadow_elevation(Elevation::Level3)
+                            .size(px(32.)),
+                    )
+                    .child(
+                        Surface::new(ColorRole::Surface)
+                            .polygon_shape(MaterialShape::Circle)
+                            .container_color(transparent_black())
+                            .shadow_elevation(Elevation::Level3)
+                            .border(SurfaceBorder {
+                                width: px(1.),
+                                color: black,
+                            })
+                            .size(px(32.)),
+                    )
+                    .child(
+                        Surface::clickable("poly-zero", "Zero opacity polygon", ColorRole::Primary)
+                            .polygon_shape(MaterialShape::Circle)
+                            .opacity(0.)
+                            .shadow_elevation(Elevation::Level3)
+                            .size(px(32.)),
+                    )
+                    .child(
+                        Surface::clickable(
+                            "poly-transparent",
+                            "Transparent polygon",
+                            ColorRole::Surface,
+                        )
+                        .polygon_shape(MaterialShape::Circle)
+                        .container_color(transparent_black())
+                        .shadow_elevation(Elevation::Level3)
+                        .size(px(32.)),
+                    )
+                    .child(
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, _, window, _| {
+                                let style = ContainerSurfaceStyle {
+                                    radii: [px(8.); 4],
+                                    elevation: Elevation::Level3.dp(),
+                                    scale: 1.,
+                                    shadow: black,
+                                    background: transparent_black(),
+                                    border: Some(SurfaceBorder {
+                                        width: px(1.),
+                                        color: black,
+                                    }),
+                                };
+                                paint_container_surface(bounds, &style, None, window);
+                            },
+                        )
+                        .size(px(32.)),
+                    )
+            }
+        }
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) = cx.open_material_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                    point(px(0.), px(0.)),
+                    size(px(260.), px(80.)),
+                ))),
+                ..Default::default()
+            },
+            |_, cx| cx.new(|_| TransparentElevatedHost),
+        );
+
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
         })
         .unwrap();
     }

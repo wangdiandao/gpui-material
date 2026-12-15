@@ -113,16 +113,25 @@ pub fn scrim_color(theme: &MaterialTheme, opacity: f32) -> Hsla {
     color(theme.colors.color(ColorRole::Scrim)).opacity(clamped)
 }
 
+pub(crate) fn has_visible_alpha(alpha: f32) -> bool {
+    alpha.is_finite() && alpha > 0.
+}
+
+fn is_valid_elevation_shadow(elevation: f32, scale: f32, shadow: Hsla) -> bool {
+    let dp = elevation * scale;
+    dp.is_finite() && dp > 0. && scale.is_finite() && scale > 0. && has_visible_alpha(shadow.a)
+}
+
 /// Stack-allocated two-layer desktop shadow projection for custom canvas painters.
 pub fn elevation_shadow_pair(
     elevation: f32,
     scale: f32,
     shadow: Hsla,
 ) -> Option<[gpui::BoxShadow; 2]> {
-    let dp = elevation * scale;
-    if !dp.is_finite() || dp <= 0. || !scale.is_finite() || scale <= 0. {
+    if !is_valid_elevation_shadow(elevation, scale, shadow) {
         return None;
     }
+    let dp = elevation * scale;
     Some([
         gpui_base::box_shadow(0., dp * 0.4, dp, 0., shadow.opacity(0.18)),
         gpui_base::box_shadow(0., scale, dp * 0.5, 0., shadow.opacity(0.13)),
@@ -170,6 +179,11 @@ pub struct ContainerSurfaceFeedback<'a> {
     pub reduced_motion: bool,
 }
 
+pub(crate) fn should_paint_container_shadows(style: &ContainerSurfaceStyle) -> bool {
+    has_visible_alpha(style.background.a)
+        && is_valid_elevation_shadow(style.elevation, style.scale, style.shadow)
+}
+
 /// Paints elevation drop shadows, container fill, optional border stroke, and optional
 /// [`InteractionFeedback`] for a rounded Material container surface.
 pub fn paint_container_surface(
@@ -185,7 +199,9 @@ pub fn paint_container_surface(
         bottom_left,
         bottom_right,
     };
-    if let Some(shadows) = elevation_shadow_pair(style.elevation, style.scale, style.shadow) {
+    if should_paint_container_shadows(style)
+        && let Some(shadows) = elevation_shadow_pair(style.elevation, style.scale, style.shadow)
+    {
         window.paint_drop_shadows(bounds, corners, &shadows);
     }
     let (border_width, border_color) =
@@ -193,20 +209,25 @@ pub fn paint_container_surface(
             .border
             .map_or((px(0.), gpui::transparent_black()), |border| {
                 let width = sanitize_non_negative_px(border.width);
-                let color = if width > px(0.) {
-                    border.color
+                if width > px(0.) && has_visible_alpha(border.color.a) {
+                    (width, border.color)
                 } else {
-                    gpui::transparent_black()
-                };
-                (width, color)
+                    (px(0.), gpui::transparent_black())
+                }
             });
+    let background_visible = has_visible_alpha(style.background.a);
     // A zero-width outline is still visible through antialiasing on some
     // backends if its pigment is opaque.
-    if style.background.a > 0. || border_width > px(0.) {
+    if background_visible || border_width > px(0.) {
+        let fill = if background_visible {
+            style.background
+        } else {
+            gpui::transparent_black()
+        };
         window.paint_quad(quad(
             bounds,
             corners,
-            style.background,
+            fill,
             border_width,
             border_color,
             BorderStyle::Solid,
@@ -248,9 +269,73 @@ mod tests {
             assert!(elevation_shadow_pair(elev, scale, shadow).is_none());
             assert!(elevation_shadows(elev, scale, shadow).is_empty());
         }
+        for invalid_alpha in [0., -0., -0.25, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut invalid_shadow = shadow;
+            invalid_shadow.a = invalid_alpha;
+            assert!(elevation_shadow_pair(6., 1., invalid_shadow).is_none());
+            assert!(elevation_shadows(6., 1., invalid_shadow).is_empty());
+        }
         let pair = elevation_shadow_pair(6., 1., shadow).unwrap();
         assert_eq!(pair.len(), 2);
         assert_eq!(elevation_shadows(6., 1., shadow).len(), 2);
+
+        let translucent_shadow = shadow.opacity(0.5);
+        assert_eq!(
+            elevation_shadow_pair(6., 1., translucent_shadow)
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn should_paint_container_shadows_requires_visible_background_and_valid_shadow() {
+        let shadow = color(Argb::from_rgb(0, 0, 0));
+        let opaque = color(Argb::from_rgb(255, 255, 255));
+        let base_style = ContainerSurfaceStyle {
+            radii: [px(8.); 4],
+            elevation: 6.,
+            scale: 1.,
+            shadow,
+            background: opaque,
+            border: Some(SurfaceBorder {
+                width: px(1.),
+                color: opaque,
+            }),
+        };
+
+        assert!(should_paint_container_shadows(&base_style));
+
+        let translucent = ContainerSurfaceStyle {
+            background: opaque.opacity(0.35),
+            ..base_style
+        };
+        assert!(should_paint_container_shadows(&translucent));
+
+        for alpha in [0., -0., -0.1, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut bg = opaque;
+            bg.a = alpha;
+            let transparent_style = ContainerSurfaceStyle {
+                background: bg,
+                ..base_style
+            };
+            assert!(
+                !should_paint_container_shadows(&transparent_style),
+                "expected no container shadows for background.a = {alpha:?}"
+            );
+        }
+
+        let transparent_shadow = ContainerSurfaceStyle {
+            shadow: gpui::transparent_black(),
+            ..base_style
+        };
+        assert!(!should_paint_container_shadows(&transparent_shadow));
+
+        let zero_elevation = ContainerSurfaceStyle {
+            elevation: 0.,
+            ..base_style
+        };
+        assert!(!should_paint_container_shadows(&zero_elevation));
     }
 
     #[test]

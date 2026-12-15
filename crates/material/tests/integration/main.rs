@@ -18,6 +18,8 @@ mod shadow_clipping;
 mod strings;
 mod system_sync;
 #[cfg(feature = "full")]
+mod transparent_shadows_and_sliding;
+#[cfg(feature = "full")]
 mod ui;
 #[cfg(feature = "full")]
 mod width_modes_and_indicators;

@@ -10,12 +10,11 @@ use gpui_material_components::{
     button_composition::{ButtonPart, Segment},
 };
 use gpui_material_foundation::current_material_strings;
-use gpui_material_theme::Elevation;
 
 use super::{
     ButtonGroupItem, Command, Decoration, ItemContent, ToggleChange, TriggerContent,
     layout::{required_device_pixels, sanitize_scale_factor, visible_count},
-    measure::{LayoutMeasure, MeasuredIndicatorBounds},
+    measure::{LayoutMeasure, MeasuredIndicatorBounds, suppress_unset_elevations},
     render::SyncedGroupState,
 };
 
@@ -222,17 +221,14 @@ pub(super) fn build_overflow_trigger(
                 .segment(params.segment)
                 .shapes(params.shapes)
                 .when(use_unified_track, |button| {
+                    let mut elevations = ControlElevations::default();
+                    suppress_unset_elevations(&mut elevations);
                     button
                         .colors(ButtonColors {
                             container: Some(gpui::transparent_black()),
                             ..Default::default()
                         })
-                        .when(appearance == ButtonVariant::Elevated, |button| {
-                            button.elevations(ControlElevations {
-                                resting: Some(Elevation::Level0),
-                                ..Default::default()
-                            })
-                        })
+                        .elevations(elevations)
                 })
                 .track_focus(&overflow_focus)
                 .tab_stop(params.tab_stop)

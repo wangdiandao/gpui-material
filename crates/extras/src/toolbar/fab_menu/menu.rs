@@ -312,9 +312,10 @@ where
         .rounded_full()
         .bg(fill)
         .text_color(ink)
-        .when(!item.disabled, |pill| {
-            pill.shadow(elevation_shadows(Elevation::Level3.dp(), 1., style.shadow))
-        })
+        .when(
+            should_paint_pill_shadow(item.disabled, fill, style.alpha),
+            |pill| pill.shadow(elevation_shadows(Elevation::Level3.dp(), 1., style.shadow)),
+        )
         .opacity(style.alpha)
         .px(px(24.).min(width / 3.))
         .gap(px(8.))
@@ -328,4 +329,27 @@ where
             item_part_id(menu_id, "fab-menu-label", item.id),
             label,
         ))
+}
+
+fn should_paint_pill_shadow(disabled: bool, fill: Hsla, alpha: f32) -> bool {
+    !disabled && fill.a.is_finite() && fill.a > 0. && alpha.is_finite() && alpha > 0.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_pill_shadow_skipped_when_disabled_transparent_or_zero_alpha() {
+        let opaque = gpui::hsla(0.2, 0.5, 0.5, 1.0);
+        assert!(should_paint_pill_shadow(false, opaque, 1.0));
+        assert!(!should_paint_pill_shadow(true, opaque, 1.0));
+        assert!(!should_paint_pill_shadow(
+            false,
+            gpui::transparent_black(),
+            1.0
+        ));
+        assert!(!should_paint_pill_shadow(false, opaque, 0.0));
+        assert!(!should_paint_pill_shadow(false, opaque, f32::NAN));
+    }
 }

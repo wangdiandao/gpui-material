@@ -1,12 +1,15 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Role, SharedString,
     Styled, Window, div, px,
 };
-use gpui_material_foundation::current_material_theme;
-use gpui_material_theme::{CornerRole, LogicalEdges, TypographyEmphasis, non_negative_f32};
+use gpui_material_foundation::{current_material_theme, sanitize_non_negative_px};
+use gpui_material_theme::{
+    ColorRole, CornerRole, CornerShape, LogicalEdges, TypographyEmphasis, non_negative_f32,
+};
 
+use crate::SemanticTone;
 use crate::action::{
     Action, ActionControl, ActionLayout, Change, InvokeAction, SegmentShape, icon_slot,
 };
@@ -47,6 +50,9 @@ pub struct ButtonPart {
     width: Option<Pixels>,
     tab_stop: bool,
     icon_width: Option<IconButtonWidth>,
+    feedback_inset: Pixels,
+    feedback_shape: Option<CornerShape>,
+    suppress_state_layer: Option<Rc<Cell<bool>>>,
 }
 
 impl ButtonPart {
@@ -66,6 +72,9 @@ impl ButtonPart {
             width: Some(width),
             tab_stop: true,
             icon_width: None,
+            feedback_inset: px(0.),
+            feedback_shape: None,
+            suppress_state_layer: None,
         }
     }
 
@@ -144,6 +153,24 @@ impl ButtonPart {
         callback: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_activate = Some(InvokeAction::AccessibleOnly(Rc::new(callback)));
+        self
+    }
+
+    /// Insets interaction feedback geometry on all four sides while keeping container bounds unchanged.
+    pub fn feedback_inset(mut self, inset: Pixels) -> Self {
+        self.feedback_inset = sanitize_non_negative_px(inset);
+        self
+    }
+
+    /// Overrides the interaction feedback shape without changing the container corner geometry.
+    pub fn feedback_shape(mut self, shape: Option<CornerShape>) -> Self {
+        self.feedback_shape = shape;
+        self
+    }
+
+    /// Suppresses painted state-layer opacity whenever `suppress.get()` is `true`.
+    pub fn suppress_state_layer(mut self, suppress: Rc<Cell<bool>>) -> Self {
+        self.suppress_state_layer = Some(suppress);
         self
     }
 }
@@ -301,6 +328,9 @@ impl RenderOnce for ButtonPart {
                 tab_stop: self.tab_stop,
                 appearance: self.common.appearance,
                 presentation_selected: self.presentation_selected,
+                feedback_inset: self.feedback_inset,
+                feedback_shape: self.feedback_shape,
+                suppress_state_layer: self.suppress_state_layer,
                 ..Default::default()
             },
             self.common.interaction_source.as_ref(),
@@ -327,6 +357,15 @@ fn split_padding(size: ControlSize, segment: Option<Segment>) -> Option<LogicalE
         _ => return None,
     };
     Some(LogicalEdges::new(0., end, 0., start))
+}
+
+/// Returns the default Material foreground color role for a button variant, selection state, and tone.
+pub fn foreground_role(
+    variant: ButtonVariant,
+    selected: Option<bool>,
+    tone: SemanticTone,
+) -> ColorRole {
+    button_appearance(variant, selected, tone).foreground
 }
 
 pub fn label_width(size: ControlSize, label: SharedString, window: &Window, cx: &App) -> Pixels {
@@ -477,6 +516,89 @@ mod tests {
             assert_eq!(t2.role(), Some(Role::Tab));
             assert_eq!(t2.selected(), Some(false));
             assert_eq!(t2.checked(), None);
+        })
+        .unwrap();
+    }
+
+    #[gpui::test]
+    fn composition_hooks_expose_foreground_role_and_configure_feedback_overrides(
+        cx: &mut TestAppContext,
+    ) {
+        // foreground_role matches button_appearance across variants, selection states, and tones.
+        for variant in [
+            ButtonVariant::Elevated,
+            ButtonVariant::Filled,
+            ButtonVariant::FilledTonal,
+            ButtonVariant::Outlined,
+            ButtonVariant::Text,
+        ] {
+            for selected in [None, Some(false), Some(true)] {
+                for tone in [
+                    SemanticTone::Default,
+                    SemanticTone::Danger,
+                    SemanticTone::Success,
+                    SemanticTone::Warning,
+                    SemanticTone::Info,
+                ] {
+                    assert_eq!(
+                        foreground_role(variant, selected, tone),
+                        button_appearance(variant, selected, tone).foreground
+                    );
+                }
+            }
+        }
+
+        // feedback_inset sanitizes negative and non-finite inputs.
+        assert_eq!(
+            ButtonPart::new("neg", "Neg", px(80.))
+                .feedback_inset(px(-5.))
+                .feedback_inset,
+            px(0.)
+        );
+        assert_eq!(
+            ButtonPart::new("nan", "NaN", px(80.))
+                .feedback_inset(px(f32::NAN))
+                .feedback_inset,
+            px(0.)
+        );
+        let suppress = Rc::new(Cell::new(true));
+        let shaped = ButtonPart::new("part", "Part", px(80.))
+            .feedback_inset(px(3.))
+            .feedback_shape(Some(CornerRole::Medium.shape()))
+            .suppress_state_layer(suppress.clone());
+        assert_eq!(shaped.feedback_inset, px(3.));
+        assert_eq!(shaped.feedback_shape, Some(CornerRole::Medium.shape()));
+        assert!(
+            shaped
+                .suppress_state_layer
+                .as_ref()
+                .is_some_and(|s| s.get())
+        );
+
+        struct HookHost(Rc<Cell<bool>>);
+
+        impl Render for HookHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().flex().gap_2().child(
+                    ButtonPart::new("hooked", "Hooked", px(96.))
+                        .selected(Some(true))
+                        .feedback_inset(px(4.))
+                        .feedback_shape(Some(CornerRole::Full.shape()))
+                        .suppress_state_layer(self.0.clone())
+                        .on_activate(|_, _| {}),
+                )
+            }
+        }
+
+        use gpui_material_foundation::test::TestAppContextExt as _;
+
+        cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+        let (handle, _) = cx.open_material_window(WindowOptions::default(), move |_, cx| {
+            cx.new(|_| HookHost(suppress))
+        });
+        cx.update_window(handle, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(find(window, &[], &"hooked".into()).is_some());
         })
         .unwrap();
     }

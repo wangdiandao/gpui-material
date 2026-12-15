@@ -488,11 +488,17 @@ impl Shape {
 
     /// Paints the fill path with `color`.
     pub fn paint(&self, color: Hsla, window: &mut Window) {
+        if !crate::surface::has_visible_alpha(color.a) {
+            return;
+        }
         window.paint_path(self.fill.clone(), color);
     }
 
     /// Paints a stroked outline around this shape.
     pub fn paint_stroke(&self, width: Pixels, color: Hsla, window: &mut Window) {
+        if !crate::surface::has_visible_alpha(color.a) {
+            return;
+        }
         if let Some(path) = self.stroke_path(width) {
             window.paint_path(path, color);
         }
@@ -534,7 +540,12 @@ impl Shape {
     /// Approximates a shape-matched elevation shadow with three translucent fills.
     pub fn paint_shadow(&self, elevation: f32, scale: f32, shadow: Hsla, window: &mut Window) {
         let dp = elevation * scale;
-        if !dp.is_finite() || dp <= 0. || !scale.is_finite() || scale <= 0. {
+        if !dp.is_finite()
+            || dp <= 0.
+            || !scale.is_finite()
+            || scale <= 0.
+            || !crate::surface::has_visible_alpha(shadow.a)
+        {
             return;
         }
         let key = (elevation.to_bits(), scale.to_bits());

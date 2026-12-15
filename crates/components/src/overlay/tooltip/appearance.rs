@@ -298,7 +298,7 @@ impl Appearance {
 impl SurfaceStyle {
     pub(super) fn apply(self, div: Div) -> Div {
         let scale = self.motion.scale;
-        let surface = div
+        let mut surface = div
             .flex()
             .flex_col()
             .bg(self.container)
@@ -307,8 +307,13 @@ impl SurfaceStyle {
             .min_h(self.height.min(px(24.)) * scale)
             .max_w(self.width * scale)
             .max_h(self.height * scale)
-            .overflow_hidden()
-            .shadow(elevation_shadows(self.elevation.dp(), scale, self.shadow));
+            .overflow_hidden();
+        if crate::has_visible_fill(self.container) {
+            let shadows = elevation_shadows(self.elevation.dp(), scale, self.shadow);
+            if !shadows.is_empty() {
+                surface = surface.shadow(shadows);
+            }
+        }
         let surface = apply_scaled_corner_shape(
             surface,
             self.shape,
@@ -323,5 +328,46 @@ impl SurfaceStyle {
                 .py(self.motion.px(4.))
                 .justify_center()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::div;
+
+    #[test]
+    fn rich_tooltip_omits_shadow_when_container_is_transparent() {
+        let theme = MaterialTheme::baseline(gpui_material_theme::Appearance::Light);
+        let viewport = size(px(800.), px(600.));
+
+        let motion = OverlayMotion {
+            scale: 1.,
+            alpha: 1.,
+        };
+        let opaque_style = Appearance::default().resolve(true, viewport, motion, &theme);
+        let mut opaque_div = opaque_style.apply(div());
+        assert!(
+            opaque_div
+                .style()
+                .box_shadow
+                .as_ref()
+                .is_some_and(|shadows| !shadows.is_empty()),
+            "default opaque rich tooltip should attach drop shadows"
+        );
+
+        let transparent_appearance = Appearance {
+            colors: TooltipColors {
+                container: Some(gpui::transparent_black()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let transparent_style = transparent_appearance.resolve(true, viewport, motion, &theme);
+        let mut transparent_div = transparent_style.apply(div());
+        assert!(
+            transparent_div.style().box_shadow.is_none(),
+            "transparent rich tooltip must not attach drop shadows"
+        );
     }
 }

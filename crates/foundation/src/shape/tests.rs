@@ -575,3 +575,100 @@ fn apply_corner_shape_and_scaled_corner_shape_respect_direction_and_full() {
     let mut full = apply_corner_shape(div(), CornerShape::Full, Direction::Ltr);
     assert!(full.style().corner_radii.top_left.is_some());
 }
+
+#[cfg(feature = "test-support")]
+#[gpui::test]
+fn paint_shadow_and_stroke_skip_transparent_and_non_finite_colors(cx: &mut gpui::TestAppContext) {
+    use std::cell::RefCell;
+
+    use gpui::{
+        AppContext, Context, IntoElement, ParentElement, Render, WindowBounds, WindowOptions,
+        canvas, div,
+    };
+    use gpui_material_theme::{Argb, MaterialTheme};
+
+    use crate::{MaterialRoot, color, test::TestAppContextExt as _, test::TestWindowExt as _};
+
+    struct ShadowProbeHost {
+        shape: Shape,
+        phase: Rc<RefCell<u8>>,
+    }
+
+    impl Render for ShadowProbeHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let shape = self.shape.clone();
+            let phase = *self.phase.borrow();
+            div().size_full().child(
+                canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        let black = color(Argb::from_rgb(0, 0, 0));
+                        if phase == 0 {
+                            for alpha in [0., -0., -0.2, f32::NAN, f32::INFINITY, f32::NEG_INFINITY]
+                            {
+                                let mut c = black;
+                                c.a = alpha;
+                                shape.paint_shadow(6., 1., c, window);
+                                shape.paint_stroke(px(2.), c, window);
+                            }
+                        } else {
+                            shape.paint_shadow(6., 1., black, window);
+                            shape.paint_stroke(px(2.), black, window);
+                        }
+                    },
+                )
+                .size_full(),
+            )
+        }
+    }
+
+    let bounds = Bounds::new(point(px(10.), px(10.)), size(px(80.), px(80.)));
+    let shape = Shape::material(bounds, MaterialShape::Circle).unwrap();
+    let probe_shape = shape.clone();
+    let phase = Rc::new(RefCell::new(0u8));
+    let host_phase = phase.clone();
+
+    cx.update(|cx| MaterialRoot::init(MaterialTheme::default(), cx));
+    let (handle, _) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(120.), px(120.)),
+            ))),
+            ..Default::default()
+        },
+        move |_, cx| {
+            cx.new(|_| ShadowProbeHost {
+                shape: probe_shape,
+                phase: host_phase,
+            })
+        },
+    );
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .unwrap();
+    assert!(
+        shape.caches.shadows.borrow().is_none(),
+        "transparent/non-finite shadows must not build or cache shadow paths"
+    );
+    assert!(
+        shape.caches.strokes.borrow().is_empty(),
+        "transparent/non-finite strokes must not build or cache stroke paths"
+    );
+
+    *phase.borrow_mut() = 1;
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+    })
+    .unwrap();
+    assert!(
+        shape.caches.shadows.borrow().is_some(),
+        "visible shadow should populate shadow path cache"
+    );
+    assert!(
+        !shape.caches.strokes.borrow().is_empty(),
+        "visible stroke should populate stroke path cache"
+    );
+}

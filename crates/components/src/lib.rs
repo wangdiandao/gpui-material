@@ -203,3 +203,7 @@ pub fn init_components(cx: &mut gpui::App) {
     #[cfg(not(feature = "feedback"))]
     let _ = cx;
 }
+
+pub(crate) fn has_visible_fill(color: gpui::Hsla) -> bool {
+    color.a.is_finite() && color.a > 0.
+}

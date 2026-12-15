@@ -12,11 +12,11 @@ use gpui_base::{
 };
 use gpui_material_components::{Icon, IconName, Text};
 use gpui_material_foundation::{
-    FocusRingPlacement, ThemeScope, animate_with_status, color,
+    FocusRingPlacement, ThemeScope, animate, animate_with_status, color,
     control_feedback::{
         activate_feedback, feedback_overlay, feedback_target, keyed_focus_in_scope, ripple_state,
     },
-    current_material_strings, current_material_theme_rc, move_roving_focus,
+    current_material_strings, current_material_theme_rc, mix_color, move_roving_focus,
 };
 use gpui_material_theme::{
     ColorRole, CornerRole, CornerShape, DISABLED_CONTAINER_OPACITY, DISABLED_CONTENT_OPACITY,
@@ -221,6 +221,10 @@ impl RenderOnce for Pagination {
             theme
                 .motion
                 .spec(MotionKind::Spatial, MotionSpeed::Fast, reduced_motion);
+        let effects_motion =
+            theme
+                .motion
+                .spec(MotionKind::Effects, MotionSpeed::Fast, reduced_motion);
 
         let indicator_state =
             window.use_keyed_state((self.id.clone(), "pagination-indicator"), cx, |_, _| {
@@ -579,17 +583,28 @@ impl RenderOnce for Pagination {
                     let feedback = ripple_state(&pill_id, enabled, window, cx);
                     let interaction = feedback.borrow().interaction(enabled, &focus, window);
 
-                    let bg = if is_active {
-                        None
+                    let (bg, fg) = if !enabled {
+                        (
+                            (!is_active)
+                                .then_some(self.colors.inactive_container)
+                                .flatten(),
+                            disabled_fg,
+                        )
                     } else {
-                        self.colors.inactive_container
-                    };
-                    let fg = if !enabled {
-                        disabled_fg
-                    } else if is_active {
-                        active_fg
-                    } else {
-                        inactive_fg
+                        let active_progress = animate(
+                            (pill_id.clone(), "page-active"),
+                            f32::from(is_active),
+                            effects_motion,
+                            window,
+                            cx,
+                        )
+                        .clamp(0., 1.);
+                        resolve_page_pill_colors(
+                            self.colors.inactive_container,
+                            inactive_fg,
+                            active_fg,
+                            active_progress,
+                        )
                     };
                     let aria_name: SharedString = if let Some(formatter) = &self.page_label {
                         formatter(page, is_active)
@@ -759,6 +774,19 @@ impl RenderOnce for Pagination {
     }
 }
 
+fn resolve_page_pill_colors(
+    inactive_container: Option<Hsla>,
+    inactive_fg: Hsla,
+    active_fg: Hsla,
+    active_progress: f32,
+) -> (Option<Hsla>, Hsla) {
+    let progress = active_progress.clamp(0., 1.);
+    let bg = inactive_container
+        .map(|fill| fill.opacity(1. - progress))
+        .filter(|fill| fill.a.is_finite() && fill.a > 0.);
+    (bg, mix_color(inactive_fg, active_fg, progress))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -783,5 +811,134 @@ mod tests {
                 .count()
                 == 2
         );
+    }
+
+    #[test]
+    fn page_pill_colors_crossfade_foreground_and_fade_inactive_container() {
+        let inactive_bg = gpui::hsla(0.5, 0.2, 0.8, 0.8);
+        let inactive_fg = gpui::hsla(0.0, 0.0, 0.2, 1.0);
+        let active_fg = gpui::hsla(0.6, 0.7, 0.5, 1.0);
+
+        let (bg0, fg0) = resolve_page_pill_colors(Some(inactive_bg), inactive_fg, active_fg, 0.0);
+        assert_eq!(bg0, Some(inactive_bg));
+        assert_eq!(fg0, inactive_fg);
+
+        let (bg_mid, fg_mid) =
+            resolve_page_pill_colors(Some(inactive_bg), inactive_fg, active_fg, 0.5);
+        assert!((bg_mid.expect("mid inactive bg").a - 0.4).abs() < 1e-4);
+        assert_eq!(fg_mid, mix_color(inactive_fg, active_fg, 0.5));
+
+        let (bg1, fg1) = resolve_page_pill_colors(Some(inactive_bg), inactive_fg, active_fg, 1.0);
+        assert_eq!(bg1, None);
+        assert_eq!(fg1, active_fg);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn pagination_inactive_container_fades_smoothly_and_snaps_under_reduce_motion(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::time::Duration;
+
+        use gpui::{AppContext as _, Context, Render, VisualTestContext, hsla};
+        use gpui_material_foundation::{MaterialRoot, test::painted_quads};
+        use gpui_material_theme::MaterialTheme;
+
+        struct PagHost {
+            page: usize,
+            inactive_bg: Hsla,
+        }
+
+        impl Render for PagHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                Pagination::new("pag-fade", self.page, 3).colors(PaginationColors {
+                    inactive_container: Some(self.inactive_bg),
+                    ..Default::default()
+                })
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            cx.run_until_parked();
+        };
+
+        let inactive_bg = hsla(0.55, 0.4, 0.75, 0.8);
+        cx.update(|cx| {
+            MaterialRoot::init(MaterialTheme::default(), cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(false);
+        });
+        let mut view_handle = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            window.activate_window();
+            let view = cx.new(|_| PagHost {
+                page: 1,
+                inactive_bg,
+            });
+            view_handle = Some(view.clone());
+            gpui_base::Root::new(view, window, cx)
+        });
+        let view = view_handle.expect("pagination host view created");
+        draw(cx);
+        draw(cx);
+
+        cx.update(|_, cx| {
+            view.update(cx, |this, cx| {
+                this.page = 2;
+                cx.notify();
+            });
+        });
+        draw(cx);
+        let mut saw_fading_quad = false;
+        for _ in 0..8 {
+            cx.executor().advance_clock(Duration::from_millis(20));
+            draw(cx);
+            cx.update(|window, _| {
+                if painted_quads(window).iter().any(|quad| {
+                    let Some(bg) = quad.background.as_solid() else {
+                        return false;
+                    };
+                    (bg.h - inactive_bg.h).abs() < 0.02
+                        && (bg.s - inactive_bg.s).abs() < 0.02
+                        && bg.a > 0.05
+                        && bg.a < inactive_bg.a - 0.05
+                }) {
+                    saw_fading_quad = true;
+                }
+            });
+            if saw_fading_quad {
+                break;
+            }
+        }
+        assert!(
+            saw_fading_quad,
+            "Pagination should fade inactive_container smoothly during page transitions"
+        );
+
+        cx.executor().advance_clock(Duration::from_millis(500));
+        draw(cx);
+
+        cx.update(|_, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |this, cx| {
+                this.page = 3;
+                cx.notify();
+            });
+        });
+        draw(cx);
+        cx.update(|window, _| {
+            let count_exact = painted_quads(window)
+                .iter()
+                .filter(|quad| quad.background == inactive_bg.into())
+                .count();
+            assert_eq!(
+                count_exact, 2,
+                "reduced motion should snap both inactive page containers immediately"
+            );
+        });
     }
 }

@@ -20,7 +20,7 @@ use crate::action::{
 use crate::control_style::{ButtonStyle, ControlBorder, ControlElevations};
 use crate::{Icon, IconName};
 
-use super::palette::{ChipPalette, action_colors};
+use super::palette::{ChipPalette, action_colors, resolve_chip_elevations};
 use super::render::logical_edges;
 
 pub(super) fn split_action_style(style: ActionStyle, min_width: f32) -> ActionStyle {
@@ -103,7 +103,7 @@ pub(super) fn render_split_chip(
     let surface = SplitSurface {
         id,
         style,
-        layout,
+        layout: layout.clone(),
         direction,
         selected,
         container: palette.container,
@@ -111,10 +111,7 @@ pub(super) fn render_split_chip(
             width: palette.border_width,
             color: palette.border_color,
         },
-        elevations: ControlElevations {
-            dragged: elevations.dragged.or(Some(Elevation::Level4)),
-            ..elevations
-        },
+        elevations: resolve_chip_elevations(elevations, palette.container),
         min_visual_height,
         visual_bounds,
     }
@@ -132,7 +129,7 @@ pub(super) fn render_split_chip(
         } else {
             ActionAlign::End
         },
-        ..layout
+        ..layout.clone()
     };
     let remove_layout = ActionLayout {
         segment: Some(SegmentShape {
@@ -230,13 +227,17 @@ impl SplitSurface {
         } else {
             self.style.elevation
         };
-        let elevation = self
-            .elevations
-            .for_state(state)
-            .unwrap_or(default_elevation);
+        let target_elevation = if crate::has_visible_fill(self.container) {
+            self.elevations
+                .for_state(state)
+                .unwrap_or(default_elevation)
+                .dp()
+        } else {
+            0.
+        };
         let elevation = animate(
             (self.id.clone(), "chip-elevation"),
-            elevation.dp(),
+            target_elevation,
             effects,
             window,
             cx,
@@ -270,7 +271,7 @@ impl SplitSurface {
                     bounds.size.height = height;
                 }
                 let shape =
-                    interpolated_corners(bounds, self.style, selected, pressed, 1., self.layout);
+                    interpolated_corners(bounds, self.style, selected, pressed, 1., &self.layout);
                 let radii = shape
                     .radii(
                         f32::from(bounds.size.width),

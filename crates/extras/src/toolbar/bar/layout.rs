@@ -242,7 +242,7 @@ impl StripGeometry {
                         bottom_right,
                         bottom_left,
                     };
-                    if elevation > 0. {
+                    if should_paint_strip_shadows(elevation, surface) {
                         window.paint_drop_shadows(
                             bounds,
                             corners,
@@ -295,5 +295,30 @@ impl StripGeometry {
         } else {
             result.into_any_element()
         }
+    }
+}
+
+fn should_paint_strip_shadows(elevation: f32, surface: Hsla) -> bool {
+    elevation.is_finite() && elevation > 0. && surface.a.is_finite() && surface.a > 0.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_shadows_require_positive_elevation_and_visible_surface() {
+        let opaque = gpui::hsla(0.5, 0.4, 0.5, 1.0);
+        let translucent = gpui::hsla(0.5, 0.4, 0.5, 0.5);
+        let transparent = gpui::transparent_black();
+        let nan_alpha = gpui::hsla(0.5, 0.4, 0.5, f32::NAN);
+
+        assert!(should_paint_strip_shadows(6., opaque));
+        assert!(should_paint_strip_shadows(3., translucent));
+        assert!(!should_paint_strip_shadows(6., transparent));
+        assert!(!should_paint_strip_shadows(6., nan_alpha));
+        assert!(!should_paint_strip_shadows(0., opaque));
+        assert!(!should_paint_strip_shadows(-2., opaque));
+        assert!(!should_paint_strip_shadows(f32::NAN, opaque));
     }
 }

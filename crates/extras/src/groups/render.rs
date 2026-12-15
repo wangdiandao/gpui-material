@@ -6,7 +6,7 @@ use std::{
 
 use gpui::{
     App, AppContext, Axis, BorderStyle, Bounds, ContentMask, Corners, ElementId, Entity,
-    FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
+    FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role,
     SharedString, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder,
     px, quad, size,
 };
@@ -32,8 +32,8 @@ use super::{
     },
     measure::{
         LabelWidthCache, LayoutMeasure, MeasuredIndicatorBounds, UnifiedTrackStyle,
-        analytical_segment_x_and_width, control_size_height, default_indicator_color,
-        default_text_checked_content, is_opaque_variant, outer_corner_shape, record_measured_width,
+        analytical_segment_x_and_width, apply_segment_indicator_style, control_size_height,
+        default_indicator_color, is_opaque_variant, outer_corner_shape, record_measured_width,
         resting_track_color, visual_bounds_for_segment,
     },
     overflow::{
@@ -51,6 +51,7 @@ struct GroupState {
     last_width_mode: Cell<ButtonGroupWidth>,
     indicator_visible: Rc<Cell<bool>>,
     indicator_direction: Rc<Cell<Direction>>,
+    indicator_animating: Rc<Cell<bool>>,
     focus: HashMap<SharedString, FocusHandle>,
     scope: FocusHandle,
     overflow_focus: FocusHandle,
@@ -315,6 +316,7 @@ impl RenderOnce for ButtonGroup {
                 last_width_mode: Cell::new(self.width),
                 indicator_visible: Rc::new(Cell::new(false)),
                 indicator_direction: Rc::new(Cell::new(direction)),
+                indicator_animating: Rc::new(Cell::new(false)),
                 focus: HashMap::new(),
                 scope: cx.focus_handle(),
                 overflow_focus: cx.focus_handle(),
@@ -374,7 +376,7 @@ impl RenderOnce for ButtonGroup {
             .and_then(|(width, _)| nonnegative(*width))
             .filter(|width| *width > px(0.))
             .unwrap_or_else(|| px(density.interactive_size(split_trailing_size(self.size).1)));
-        let (measure, indicator_visible, indicator_direction) = {
+        let (measure, indicator_visible, indicator_direction, indicator_animating) = {
             let group_state = state.read(cx);
             let mut last_preferred = group_state.last_preferred.borrow_mut();
             let preferred_changed = *last_preferred != preferred;
@@ -396,6 +398,7 @@ impl RenderOnce for ButtonGroup {
                 group_state.measure.clone(),
                 group_state.indicator_visible.clone(),
                 group_state.indicator_direction.clone(),
+                group_state.indicator_animating.clone(),
             )
         };
         let ResolvedOverflow {
@@ -545,7 +548,8 @@ impl RenderOnce for ButtonGroup {
         let active_selected_index = indicator_enabled
             .then(|| {
                 self.items[..shown].iter().position(|item| {
-                    matches!(item.behavior, ItemBehavior::Grouped(_))
+                    !item.disabled
+                        && matches!(item.behavior, ItemBehavior::Grouped(_))
                         && selected.first().is_some_and(|id| id == &item.id)
                 })
             })
@@ -554,24 +558,27 @@ impl RenderOnce for ButtonGroup {
             indicator_enabled && connected && is_opaque_variant(self.appearance);
         let measured_bounds =
             indicator_enabled.then(|| Rc::new(MeasuredIndicatorBounds::default()));
-        let text_checked_contents: Vec<Option<Hsla>> = if indicator_enabled {
-            let theme = current_material_theme(window, cx);
-            self.items[..shown]
-                .iter()
-                .map(|item| {
-                    let item_variant = item.variant.unwrap_or(self.appearance);
-                    (item_variant == ButtonVariant::Text
-                        && matches!(item.behavior, ItemBehavior::Grouped(_))
-                        && item.style.colors.checked_content.is_none())
-                    .then(|| default_text_checked_content(item.tone.unwrap_or(self.tone), &theme))
-                })
-                .collect()
+        let capsule_shape = self
+            .indicator_style
+            .and_then(|style| style.shape)
+            .unwrap_or_else(|| CornerRole::Full.shape());
+        let inset = self
+            .indicator_style
+            .and_then(|style| nonnegative(style.inset))
+            .unwrap_or(px(0.));
+        let indicator_motion = self
+            .indicator_style
+            .and_then(|style| style.motion)
+            .unwrap_or(spec);
+        let fg_motion = if matches!(indicator_motion, MotionSpec::Instant) {
+            MotionSpec::Instant
         } else {
-            Vec::new()
+            theme
+                .motion
+                .spec(MotionKind::Effects, MotionSpeed::Fast, cx.reduce_motion())
         };
 
         if let Some(measured_bounds) = &measured_bounds {
-            let theme = current_material_theme(window, cx);
             let tier_height = control_size_height(self.size);
             let visual_height = px(density.visual_size(tier_height));
             let target_height = px(density.interactive_size(tier_height));
@@ -584,18 +591,6 @@ impl RenderOnce for ButtonGroup {
                     .or(item.style.colors.checked_container)
                     .unwrap_or_else(|| default_indicator_color(item_variant, item_tone, &theme))
             });
-            let capsule_shape = self
-                .indicator_style
-                .and_then(|style| style.shape)
-                .unwrap_or_else(|| CornerRole::Full.shape());
-            let inset = self
-                .indicator_style
-                .and_then(|style| nonnegative(style.inset))
-                .unwrap_or(px(0.));
-            let indicator_motion = self
-                .indicator_style
-                .and_then(|style| style.motion)
-                .unwrap_or(spec);
             let track_style = use_unified_track
                 .then(|| {
                     resting_track_color(self.appearance, self.tone, &theme).map(|track_color| {
@@ -620,12 +615,14 @@ impl RenderOnce for ButtonGroup {
             let alignment = self.alignment;
             let prepaint_bounds = measured_bounds.clone();
             let paint_bounds = measured_bounds.clone();
+            let prepaint_animating = indicator_animating.clone();
             let indicator_layer = gpui::canvas(
                 move |row_bounds, window, cx| {
                     prepaint_bounds.clear();
                     let Some(active_index) = active_selected_index else {
                         indicator_visible.set(false);
                         indicator_direction.set(direction);
+                        set_indicator_animating(&prepaint_animating, false, window);
                         return None;
                     };
                     let was_visible = indicator_visible.replace(true);
@@ -659,11 +656,9 @@ impl RenderOnce for ButtonGroup {
                         window,
                         cx,
                     );
-                    Some((
-                        center_sample.value,
-                        width_sample.value.max(0.),
-                        center_sample.is_running() || width_sample.is_running(),
-                    ))
+                    let animating = center_sample.is_running() || width_sample.is_running();
+                    set_indicator_animating(&prepaint_animating, animating, window);
+                    Some((center_sample.value, width_sample.value.max(0.), animating))
                 },
                 move |row_bounds, prepared, window, _| {
                     if let Some(track) = track_style
@@ -687,6 +682,8 @@ impl RenderOnce for ButtonGroup {
                                 bottom_right,
                             };
                             if track.elevation > 0.
+                                && track.color.a.is_finite()
+                                && track.color.a > 0.
                                 && let Some(shadows) =
                                     elevation_shadow_pair(track.elevation, 1., track.shadow)
                             {
@@ -752,6 +749,7 @@ impl RenderOnce for ButtonGroup {
         } else {
             indicator_visible.set(false);
             indicator_direction.set(direction);
+            set_indicator_animating(&indicator_animating, false, window);
         }
 
         let mut set_index = 0usize;
@@ -772,32 +770,36 @@ impl RenderOnce for ButtonGroup {
             let width = item_widths[index];
             let shape = segment_at(connected, index, count);
             let item_variant = item.variant.unwrap_or(self.appearance);
+            let item_tone = item.tone.unwrap_or(self.tone);
+            let is_grouped = matches!(item.behavior, ItemBehavior::Grouped(_));
+            let fg_progress = (indicator_enabled && is_grouped && !item.disabled).then(|| {
+                animate(
+                    (id.clone(), "indicator-fg"),
+                    f32::from(selected_state == Some(true)),
+                    fg_motion,
+                    window,
+                    cx,
+                )
+                .clamp(0., 1.)
+            });
             let mut item_style = item.style;
-            if indicator_enabled {
-                if use_unified_track && is_opaque_variant(item_variant) {
-                    if item_style.colors.container.is_none() {
-                        item_style.colors.container = Some(gpui::transparent_black());
-                    }
-                    if item_variant == ButtonVariant::Elevated
-                        && item_style.elevations.resting.is_none()
-                    {
-                        item_style.elevations.resting = Some(Elevation::Level0);
-                    }
-                }
-                if matches!(item.behavior, ItemBehavior::Grouped(_)) {
-                    item_style.colors.checked_container = Some(gpui::transparent_black());
-                    if let Some(checked_content) =
-                        text_checked_contents.get(index).copied().flatten()
-                    {
-                        item_style.colors.checked_content = Some(checked_content);
-                    }
-                }
-            }
+            apply_segment_indicator_style(
+                &mut item_style,
+                item_variant,
+                item_tone,
+                is_grouped,
+                selected_state,
+                indicator_enabled,
+                use_unified_track,
+                fg_progress,
+                &theme,
+            );
+            let is_active_indicator_segment = active_selected_index == Some(index);
             let button = ButtonPart::new(id, item.label.clone(), width)
                 .size(self.size)
                 .shape(self.shape)
                 .variant(item_variant)
-                .tone(item.tone.unwrap_or(self.tone))
+                .tone(item_tone)
                 .segment(shape)
                 .disabled(item.disabled)
                 .track_focus(&synced.handles[index])
@@ -806,6 +808,14 @@ impl RenderOnce for ButtonGroup {
                 .selection_role(selection_role)
                 .set_position(set_position)
                 .interaction_source(item.source.as_ref().unwrap_or(&synced.source))
+                .when(indicator_enabled, |button| {
+                    button.suppress_state_layer(indicator_animating.clone())
+                })
+                .when(is_active_indicator_segment, |button| {
+                    button
+                        .feedback_inset(inset)
+                        .feedback_shape(Some(capsule_shape))
+                })
                 .when_some(action, |button, action| {
                     button.on_activate(move |window, cx| action(window, cx))
                 });
@@ -889,5 +899,37 @@ impl RenderOnce for ButtonGroup {
             .absolute()
             .inset_0(),
         )
+    }
+}
+
+fn should_request_hover_recovery_frame(slot: &Cell<bool>, animating: bool, visible: bool) -> bool {
+    slot.replace(animating) && !animating && visible
+}
+
+fn set_indicator_animating(slot: &Cell<bool>, animating: bool, window: &mut Window) {
+    if should_request_hover_recovery_frame(slot, animating, window.is_visible()) {
+        window.request_animation_frame();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hover_recovery_frame_fires_only_on_visible_true_to_false_edge() {
+        let slot = Cell::new(false);
+        assert!(!should_request_hover_recovery_frame(&slot, false, true));
+        assert!(!should_request_hover_recovery_frame(&slot, true, true));
+        assert!(slot.get());
+        assert!(!should_request_hover_recovery_frame(&slot, true, true));
+        assert!(should_request_hover_recovery_frame(&slot, false, true));
+        assert!(!slot.get());
+        assert!(!should_request_hover_recovery_frame(&slot, false, true));
+
+        // Hidden window does not schedule an animation frame on settle.
+        slot.set(true);
+        assert!(!should_request_hover_recovery_frame(&slot, false, false));
+        assert!(!slot.get());
     }
 }

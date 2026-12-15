@@ -70,7 +70,7 @@ impl Surface {
             )
             .clamp(0., 1.)
         };
-        let alpha = self.style.opacity.unwrap_or(1.).clamp(0., 1.);
+        let alpha = super::surface_opacity(self.style.opacity);
         let clip_backdrop = self.clip_backdrop;
         let border = polygon_paint.as_ref().and_then(|paint| paint.border);
         let mask_state = state.clone();
@@ -152,13 +152,7 @@ impl Surface {
         {
             layers = layers.before(move |_, window, _| {
                 if let Some(shape) = bg_paint.borrow().shape() {
-                    shape.paint_shadow(
-                        paint.shadow_elevation,
-                        paint.shadow_scale,
-                        paint.shadow_color.opacity(alpha),
-                        window,
-                    );
-                    shape.paint(paint.background.opacity(alpha), window);
+                    paint.paint_background(shape, alpha, window);
                 }
             });
         }

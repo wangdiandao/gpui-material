@@ -836,4 +836,341 @@ mod tests {
             );
         });
     }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn sliding_indicator_hides_capsule_for_disabled_selected_item(cx: &mut gpui::TestAppContext) {
+        use gpui::{
+            AppContext as _, Context, ParentElement as _, Render, Styled as _, VisualTestContext,
+            div, px,
+        };
+        use gpui_material_foundation::{MaterialRoot, color, test::painted_quads};
+        use gpui_material_theme::{ColorRole, MaterialTheme};
+
+        struct DisabledHost;
+
+        impl Render for DisabledHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().w(px(400.)).child(
+                    ButtonGroup::connected(
+                        "disabled-slide",
+                        "Disabled selection",
+                        [
+                            ButtonGroupItem::new("a", "Alpha").disabled(true),
+                            ButtonGroupItem::new("b", "Beta"),
+                        ],
+                    )
+                    .appearance(ButtonVariant::Filled)
+                    .sliding_indicator(true)
+                    .single_select("a", |_, _, _| {}),
+                )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            for _ in 0..3 {
+                cx.update(|window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                });
+                cx.run_until_parked();
+            }
+        };
+
+        let theme = MaterialTheme::default();
+        let primary = color(theme.colors.color(ColorRole::Primary));
+        cx.update(|cx| {
+            MaterialRoot::init(theme, cx);
+            gpui_material_components::init_components(cx);
+        });
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            window.activate_window();
+            let view = cx.new(|_| DisabledHost);
+            gpui_base::Root::new(view, window, cx)
+        });
+        draw(cx);
+
+        cx.update(|window, _| {
+            let quads = painted_quads(window);
+            assert!(
+                !quads.iter().any(|q| q.background == primary.into()),
+                "disabled selected segment must not paint an enabled Primary sliding capsule underneath its disabled container"
+            );
+        });
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn sliding_indicator_foreground_crossfades_smoothly_and_snaps_under_reduce_motion(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::{cell::Cell, time::Duration};
+
+        use gpui::{
+            AppContext as _, Context, ParentElement as _, Render, Styled as _, VisualTestContext,
+            canvas, div, px,
+        };
+        use gpui_material_foundation::{MaterialRoot, color, mix_color};
+        use gpui_material_theme::{ColorRole, MaterialTheme};
+
+        struct CrossfadeHost {
+            selected: SharedString,
+            a_fg: Rc<Cell<Hsla>>,
+            b_fg: Rc<Cell<Hsla>>,
+        }
+
+        impl Render for CrossfadeHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let probe = |slot: Rc<Cell<Hsla>>| {
+                    move || {
+                        let slot = slot.clone();
+                        canvas(
+                            |_, _, _| (),
+                            move |_, (), window, _| {
+                                slot.set(window.text_style().color);
+                            },
+                        )
+                        .size_full()
+                    }
+                };
+                div().w(px(400.)).child(
+                    ButtonGroup::connected(
+                        "fg-slide",
+                        "Foreground crossfade",
+                        [
+                            ButtonGroupItem::new("a", "Alpha")
+                                .content(px(90.), probe(self.a_fg.clone())),
+                            ButtonGroupItem::new("b", "Beta")
+                                .content(px(90.), probe(self.b_fg.clone())),
+                        ],
+                    )
+                    .appearance(ButtonVariant::Filled)
+                    .sliding_indicator(true)
+                    .single_select(self.selected.clone(), |_, _, _| {}),
+                )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            cx.run_until_parked();
+        };
+
+        let theme = MaterialTheme::default();
+        let on_primary = color(theme.colors.color(ColorRole::OnPrimary));
+        let on_surface_variant = color(theme.colors.color(ColorRole::OnSurfaceVariant));
+        let a_fg = Rc::new(Cell::new(gpui::transparent_black()));
+        let b_fg = Rc::new(Cell::new(gpui::transparent_black()));
+
+        cx.update(|cx| {
+            MaterialRoot::init(theme, cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(false);
+        });
+        let a_slot = a_fg.clone();
+        let b_slot = b_fg.clone();
+        let mut view_handle = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            window.activate_window();
+            let view = cx.new(|_| CrossfadeHost {
+                selected: "a".into(),
+                a_fg: a_slot,
+                b_fg: b_slot,
+            });
+            view_handle = Some(view.clone());
+            gpui_base::Root::new(view, window, cx)
+        });
+        let view = view_handle.expect("host view created");
+        draw(cx);
+        draw(cx);
+        assert_eq!(a_fg.get(), on_primary);
+        assert_eq!(b_fg.get(), on_surface_variant);
+
+        // Switch selection from `a` to `b` with motion enabled -> intermediate blended colors.
+        cx.update(|_, cx| {
+            view.update(cx, |this, cx| {
+                this.selected = "b".into();
+                cx.notify();
+            });
+        });
+        draw(cx);
+        let mut saw_intermediate = false;
+        for _ in 0..8 {
+            cx.executor().advance_clock(Duration::from_millis(20));
+            draw(cx);
+            let a_now = a_fg.get();
+            let b_now = b_fg.get();
+            if a_now != on_primary
+                && a_now != on_surface_variant
+                && b_now != on_primary
+                && b_now != on_surface_variant
+            {
+                saw_intermediate = true;
+                break;
+            }
+        }
+        assert!(
+            saw_intermediate,
+            "sliding_indicator should smoothly crossfade foreground ink instead of snapping"
+        );
+
+        // Let animation settle on `b`.
+        cx.executor().advance_clock(Duration::from_millis(500));
+        draw(cx);
+        assert_eq!(a_fg.get(), mix_color(on_surface_variant, on_primary, 0.0));
+        assert_eq!(b_fg.get(), mix_color(on_surface_variant, on_primary, 1.0));
+
+        // Under reduced motion, switching `b` -> `a` snaps on the very next frame.
+        cx.update(|_, cx| {
+            cx.set_reduce_motion(true);
+            view.update(cx, |this, cx| {
+                this.selected = "a".into();
+                cx.notify();
+            });
+        });
+        draw(cx);
+        assert_eq!(a_fg.get(), on_primary);
+        assert_eq!(b_fg.get(), on_surface_variant);
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui::test]
+    fn sliding_indicator_custom_shape_inset_and_checkmark_render_and_hover_cleanly(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use std::time::Duration;
+
+        use gpui::{
+            AppContext as _, Context, MouseMoveEvent, ParentElement as _, Render, Styled as _,
+            VisualTestContext, div, px,
+        };
+        use gpui_base::test_support::find;
+        use gpui_material_foundation::{MaterialRoot, color, test::painted_quads};
+        use gpui_material_theme::{ColorRole, CornerRole, MaterialTheme};
+
+        struct ShapeInsetHost {
+            selected: SharedString,
+        }
+
+        impl Render for ShapeInsetHost {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+                    .w(px(460.))
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(
+                        ButtonGroup::connected(
+                            "inset-slide",
+                            "Inset sliding",
+                            [
+                                ButtonGroupItem::new("a", "Alpha"),
+                                ButtonGroupItem::new("b", "Beta"),
+                            ],
+                        )
+                        .appearance(ButtonVariant::Elevated)
+                        .show_selected_checkmark(true)
+                        .indicator_style(ButtonGroupIndicatorStyle {
+                            shape: Some(CornerRole::Medium.shape()),
+                            inset: px(4.),
+                            ..Default::default()
+                        })
+                        .single_select(self.selected.clone(), |_, _, _| {}),
+                    )
+                    .child(
+                        ButtonGroup::new(
+                            "std-slide",
+                            "Standard sliding",
+                            [
+                                ButtonGroupItem::new("x", "One"),
+                                ButtonGroupItem::new("y", "Two"),
+                            ],
+                        )
+                        .appearance(ButtonVariant::Elevated)
+                        .sliding_indicator(true)
+                        .single_select("x", |_, _, _| {}),
+                    )
+            }
+        }
+
+        let draw = |cx: &mut VisualTestContext| {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            cx.run_until_parked();
+        };
+
+        let theme = MaterialTheme::default();
+        let primary = color(theme.colors.color(ColorRole::Primary));
+        cx.update(|cx| {
+            MaterialRoot::init(theme, cx);
+            gpui_material_components::init_components(cx);
+            cx.set_reduce_motion(false);
+        });
+        let mut view_handle = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            window.activate_window();
+            let view = cx.new(|_| ShapeInsetHost {
+                selected: "a".into(),
+            });
+            view_handle = Some(view.clone());
+            gpui_base::Root::new(view, window, cx)
+        });
+        let view = view_handle.expect("host view created");
+        draw(cx);
+        draw(cx);
+
+        // Hover over active segment `a` and unselected segment `b` while settled and while sliding.
+        let (a_center, b_center) = cx.update(|window, _| {
+            let a_id: ElementId = (ElementId::from("inset-slide"), SharedString::from("a")).into();
+            let b_id: ElementId = (ElementId::from("inset-slide"), SharedString::from("b")).into();
+            let a = find(window, &[], &a_id).expect("segment a").bounds();
+            let b = find(window, &[], &b_id).expect("segment b").bounds();
+            let check_a: ElementId = (
+                ElementId::from((ElementId::from("inset-slide"), "selected-checkmark")),
+                SharedString::from("a"),
+            )
+                .into();
+            assert!(
+                find(window, &[], &check_a).is_some(),
+                "selected segment with sliding_indicator and show_selected_checkmark renders checkmark"
+            );
+            assert!(
+                painted_quads(window)
+                    .iter()
+                    .any(|q| q.background == primary.into()),
+                "Elevated sliding indicator should paint Primary capsule"
+            );
+            (a.center(), b.center())
+        });
+
+        cx.simulate_event(MouseMoveEvent {
+            position: a_center,
+            pressed_button: None,
+            modifiers: Default::default(),
+        });
+        draw(cx);
+
+        // Trigger slide to `b` while hovering `b` — exercises suppress_state_layer during slide.
+        cx.simulate_event(MouseMoveEvent {
+            position: b_center,
+            pressed_button: None,
+            modifiers: Default::default(),
+        });
+        cx.update(|_, cx| {
+            view.update(cx, |this, cx| {
+                this.selected = "b".into();
+                cx.notify();
+            });
+        });
+        draw(cx);
+        cx.executor().advance_clock(Duration::from_millis(40));
+        draw(cx);
+        cx.executor().advance_clock(Duration::from_millis(500));
+        draw(cx);
+    }
 }

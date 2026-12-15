@@ -110,12 +110,14 @@ fn menu_surface(style: MenuSurfaceStyle, theme: &MaterialTheme, motion: OverlayM
         .flex()
         .flex_col()
         .bg(background)
-        .text_color(color(theme.colors.color(ColorRole::OnSurface)))
-        .shadow(elevation_shadows(
+        .text_color(color(theme.colors.color(ColorRole::OnSurface)));
+    if should_paint_menu_shadow(background) {
+        surface = surface.shadow(elevation_shadows(
             shadow.dp(),
             motion.scale,
             color(theme.colors.color(ColorRole::Shadow)),
         ));
+    }
     if let Some((width, role)) = style.border {
         let width_px = motion.px(if f32::from(width).is_finite() {
             f32::from(width).max(0.)
@@ -654,4 +656,25 @@ fn render_create_tag_row(
             });
     }
     row.into_any_element()
+}
+
+fn should_paint_menu_shadow(background: Hsla) -> bool {
+    background.a.is_finite() && background.a > 0.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn combobox_menu_surface_shadow_requires_visible_background() {
+        assert!(should_paint_menu_shadow(gpui::hsla(0.1, 0.2, 0.9, 1.0)));
+        assert!(!should_paint_menu_shadow(gpui::transparent_black()));
+        assert!(!should_paint_menu_shadow(gpui::hsla(
+            0.1,
+            0.2,
+            0.9,
+            f32::NAN
+        )));
+    }
 }

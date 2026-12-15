@@ -22,7 +22,7 @@ impl Surface {
                 .into_any_element();
         }
         let hidden = self.style.visibility == Some(Visibility::Hidden);
-        let alpha = self.style.opacity.unwrap_or(1.).clamp(0., 1.);
+        let alpha = super::surface_opacity(self.style.opacity);
         let prepared: Rc<RefCell<Option<Shape>>> = Rc::new(RefCell::new(None));
         let border = polygon_paint.as_ref().and_then(|paint| paint.border);
         let mask_shape = prepared.clone();
@@ -54,13 +54,7 @@ impl Surface {
             let bg_shape = prepared.clone();
             layers = layers.before(move |_, window, _| {
                 if let Some(shape) = bg_shape.borrow().as_ref() {
-                    shape.paint_shadow(
-                        paint.shadow_elevation,
-                        paint.shadow_scale,
-                        paint.shadow_color.opacity(alpha),
-                        window,
-                    );
-                    shape.paint(paint.background.opacity(alpha), window);
+                    paint.paint_background(shape, alpha, window);
                 }
             });
         }

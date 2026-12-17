@@ -1,19 +1,25 @@
 # Section fingerprints for the English and Chinese pages.
 /gpui-material:
-  en: "9541cff6384bdd9e"
-  zh: "06aba648adce1257"
+  en: "4eec2a9c5a5d99c0"
+  zh: "26479d866018eb55"
+/gpui-material/highlights:
+  en: "0e87738168ebe870"
+  zh: "a4ab4ec5f3e29234"
+/gpui-material/gallery-showcase:
+  en: "660d45c2837dc36b"
+  zh: "559934d57bb85be0"
+/gpui-material/quick-start:
+  en: "d8bf98d5217e5e4e"
+  zh: "2c2c6006c308b7b8"
 /gpui-material/try-the-gallery:
-  en: "45986d4a3207aa8b"
-  zh: "554c2f7bd6484f56"
-/gpui-material/use-in-an-application:
-  en: "21472c7613b07c60"
-  zh: "f29102fee9bc9716"
+  en: "70dd2dabd92bf5ce"
+  zh: "c62b2ae4c359821f"
 /gpui-material/components-and-features:
-  en: "21bf0c2051fd154e"
-  zh: "b8869958987ca06d"
-/gpui-material/project-documentation:
-  en: "3c57b52eb7ab5bac"
-  zh: "3d202b538caff74a"
+  en: "9ffed059fb9a47e2"
+  zh: "cbec7050619bee38"
+/gpui-material/documentation:
+  en: "7d2cf3d4fcbb3ab4"
+  zh: "798e24f66a1544ca"
 /gpui-material/license:
   en: "53bc15af58f3fcaf"
   zh: "89b1acf4654924d9"

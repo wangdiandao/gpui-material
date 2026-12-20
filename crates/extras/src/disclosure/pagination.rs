@@ -12,7 +12,7 @@ use gpui_base::{
 };
 use gpui_material_components::{Icon, IconName, Text};
 use gpui_material_foundation::{
-    FocusRingPlacement, ThemeScope, animate, animate_with_status, color,
+    FocusRingPlacement, ThemeScope, animate, animate_with_status, clamp_sliding_span, color,
     control_feedback::{
         activate_feedback, feedback_overlay, feedback_target, keyed_focus_in_scope, ripple_state,
     },
@@ -238,6 +238,7 @@ impl RenderOnce for Pagination {
             (state.visible.clone(), state.direction.clone())
         };
         let active_bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+        let pages_bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
         let animated_capsule: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
 
         let mut base_state = BasePaginationState::new(self.current_page, self.total_pages)
@@ -486,11 +487,13 @@ impl RenderOnce for Pagination {
         });
 
         let clear_active = active_bounds.clone();
+        let clear_pages = pages_bounds.clone();
         let clear_capsule = animated_capsule.clone();
         let paint_capsule = animated_capsule.clone();
         let indicator_layer = canvas(
             move |_, _, _| {
                 clear_active.set(None);
+                clear_pages.set(None);
                 clear_capsule.set(None);
             },
             move |row_bounds, _, window, _| {
@@ -640,16 +643,24 @@ impl RenderOnce for Pagination {
                         .when_some(bg, Styled::bg)
                         .aria_selected(is_active)
                         .when(enabled && !is_active, Styled::cursor_pointer)
-                        .when(is_active, |pill| {
-                            let active_bounds = active_bounds.clone();
-                            pill.child(
-                                canvas(
-                                    move |bounds, _, _| active_bounds.set(Some(bounds)),
-                                    |_, _, _, _| {},
-                                )
-                                .absolute()
-                                .inset_0(),
+                        .child({
+                            let record_pages = pages_bounds.clone();
+                            let record_active = is_active.then(|| active_bounds.clone());
+                            canvas(
+                                move |bounds, _, _| {
+                                    let next = match record_pages.get() {
+                                        Some(existing) => existing.union(&bounds),
+                                        None => bounds,
+                                    };
+                                    record_pages.set(Some(next));
+                                    if let Some(active_bounds) = &record_active {
+                                        active_bounds.set(Some(bounds));
+                                    }
+                                },
+                                |_, _, _, _| {},
                             )
+                            .absolute()
+                            .inset_0()
                         })
                         .child(
                             feedback_overlay(
@@ -714,6 +725,7 @@ impl RenderOnce for Pagination {
 
         let pag_id = self.id.clone();
         let read_active = active_bounds;
+        let read_pages = pages_bounds;
         let write_capsule = animated_capsule;
         let indicator_probe = canvas(
             move |row_bounds, window, cx| {
@@ -751,9 +763,14 @@ impl RenderOnce for Pagination {
                 let rect = if animating {
                     let width = px(width_sample.value.max(0.));
                     let left = row_bounds.left() + px(center_sample.value) - width / 2.;
+                    let clamp_bounds = read_pages.get().unwrap_or(row_bounds);
+                    let min_x = clamp_bounds.left().max(row_bounds.left());
+                    let max_x = clamp_bounds.right().min(row_bounds.right());
+                    let (clamped_left, clamped_width) =
+                        clamp_sliding_span(left, width, min_x, max_x);
                     Bounds::new(
-                        point(left, active.origin.y),
-                        size(width, active.size.height),
+                        point(clamped_left, active.origin.y),
+                        size(clamped_width, active.size.height),
                     )
                 } else {
                     active

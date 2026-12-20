@@ -578,3 +578,31 @@ pub fn animate(
 ) -> f32 {
     animate_with_status(id, target, spec, window, cx).value
 }
+
+/// Clamps a sliding indicator's `(left, width)` span to stay within `[min_x, max_x]`,
+/// preventing underdamped spring overshoot from hard-clipping against container masks
+/// or bleeding outside rounded track corners.
+#[doc(hidden)]
+pub fn clamp_sliding_span(
+    left: Pixels,
+    width: Pixels,
+    min_x: Pixels,
+    max_x: Pixels,
+) -> (Pixels, Pixels) {
+    if !f32::from(min_x).is_finite() || !f32::from(max_x).is_finite() {
+        return (px(0.), px(0.));
+    }
+    let span = (max_x - min_x).max(px(0.));
+    let clamped_width = if f32::from(width).is_finite() {
+        width.clamp(px(0.), span)
+    } else {
+        px(0.)
+    };
+    let max_left = (max_x - clamped_width).max(min_x);
+    let clamped_left = if f32::from(left).is_finite() {
+        left.clamp(min_x, max_left)
+    } else {
+        min_x
+    };
+    (clamped_left, clamped_width)
+}

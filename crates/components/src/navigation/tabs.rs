@@ -5,7 +5,7 @@ use gpui::{
     InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, point, px, quad, size,
 };
-use gpui_material_foundation::{animate, current_material_theme};
+use gpui_material_foundation::{animate, clamp_sliding_span, current_material_theme};
 use gpui_material_theme::{CornerShape, Direction, MotionKind, MotionSpec, MotionSpeed};
 
 use super::items::{NavigationItems, Presentation};
@@ -311,6 +311,7 @@ impl TabReveal {
 #[derive(Default)]
 pub(super) struct TabIndicatorTarget {
     pub tab_bounds: Cell<Option<Bounds<Pixels>>>,
+    pub strip_bounds: Cell<Option<Bounds<Pixels>>>,
     pub content_width: Cell<Pixels>,
 }
 
@@ -403,12 +404,29 @@ impl TabDecoration {
                     return None;
                 }
                 let edge = viewport.bottom() - divider_height;
+                let raw_left = viewport.left() + px(center) - width / 2.;
+                let (clamped_left, clamped_width) =
+                    if let Some(strip) = self.target.strip_bounds.get() {
+                        let (min_x, max_x) = if self.scroll.is_some() {
+                            (strip.left(), strip.right())
+                        } else {
+                            (
+                                strip.left().max(viewport.left()),
+                                strip.right().min(viewport.right()),
+                            )
+                        };
+                        clamp_sliding_span(raw_left, width, min_x, max_x)
+                    } else if self.scroll.is_none() {
+                        clamp_sliding_span(raw_left, width, viewport.left(), viewport.right())
+                    } else {
+                        (raw_left, width)
+                    };
+                if clamped_width == px(0.) {
+                    return None;
+                }
                 let bounds = Bounds::new(
-                    point(
-                        viewport.left() + offset + px(center) - width / 2.,
-                        edge - height,
-                    ),
-                    size(width, height),
+                    point(clamped_left + offset, edge - height),
+                    size(clamped_width, height),
                 );
                 let tab_bounds = Bounds::new(tab.origin + point(offset, px(0.)), tab.size);
                 let layout = TabIndicatorLayout {
@@ -425,7 +443,7 @@ impl TabDecoration {
                         (self.row, "custom-indicator").into(),
                         content(layout.clone()),
                     )
-                    .w(width)
+                    .w(clamped_width)
                     .h(height)
                     .text_color(self.color)
                     .into_any_element();

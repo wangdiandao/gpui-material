@@ -407,11 +407,25 @@ impl NavigationItems {
                 let indicator_target = indicator_target.clone();
                 row.on_children_prepainted(move |bounds, window, cx| {
                     if let Some((index, target)) = &indicator_target {
-                        target.tab_bounds.set(if scrollable {
-                            scroll.bounds_for_item(*index)
+                        if scrollable {
+                            target.tab_bounds.set(scroll.bounds_for_item(*index));
+                            let first = scroll.bounds_for_item(0);
+                            let last = count
+                                .checked_sub(1)
+                                .and_then(|end| scroll.bounds_for_item(end));
+                            target.strip_bounds.set(match (first, last) {
+                                (Some(first), Some(last)) => Some(first.union(&last)),
+                                (first, last) => first.or(last),
+                            });
                         } else {
-                            bounds.get(*index).copied()
-                        });
+                            target.tab_bounds.set(bounds.get(*index).copied());
+                            target
+                                .strip_bounds
+                                .set(match (bounds.first(), bounds.last()) {
+                                    (Some(first), Some(last)) => Some(first.union(last)),
+                                    _ => None,
+                                });
+                        }
                     }
                     if let Some(index) = reveal_index {
                         state.update(cx, |state, _| {

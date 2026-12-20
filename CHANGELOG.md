@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Components and extras
+
+- Clamp sliding active indicator spans to their track/strip boundaries in `ButtonGroup`, `Pagination`, and `Tabs` so underdamped spring overshoot (such as `MotionScheme::Expressive`) no longer hard-clips rounded indicator caps against rectangular container masks, bleeds past unified track corners, or overlaps adjacent navigation arrows and overflow triggers (while preserving scrollable `Tabs` scroll-offset translation).
+
 ### Gallery
 
 - Paint Overview theme-preset swatch discs with a single GPUI fill-and-border `quad` instead of separate background and border quads so light outer rings no longer exhibit dark anti-aliasing fringe artifacts.

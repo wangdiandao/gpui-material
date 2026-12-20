@@ -121,21 +121,30 @@ pub(super) fn record_measured_width(
 #[derive(Default)]
 pub(super) struct MeasuredIndicatorBounds {
     pub(super) track: Cell<Option<Bounds<Pixels>>>,
+    pub(super) indicator_span: Cell<Option<Bounds<Pixels>>>,
     pub(super) active: Cell<Option<Bounds<Pixels>>>,
 }
 
 impl MeasuredIndicatorBounds {
     pub(super) fn clear(&self) {
         self.track.set(None);
+        self.indicator_span.set(None);
         self.active.set(None);
     }
 
-    pub(super) fn record_segment(&self, bounds: Bounds<Pixels>, is_active: bool) {
+    pub(super) fn record_segment(&self, bounds: Bounds<Pixels>, is_grouped: bool, is_active: bool) {
         let next = match self.track.get() {
             Some(existing) => existing.union(&bounds),
             None => bounds,
         };
         self.track.set(Some(next));
+        if is_grouped {
+            let next_span = match self.indicator_span.get() {
+                Some(existing) => existing.union(&bounds),
+                None => bounds,
+            };
+            self.indicator_span.set(Some(next_span));
+        }
         if is_active {
             self.active.set(Some(bounds));
         }

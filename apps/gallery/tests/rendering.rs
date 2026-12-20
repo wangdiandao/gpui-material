@@ -17,9 +17,9 @@ mod rendering {
     use std::{borrow::Cow, ops::Range};
 
     use gpui::{
-        AnyWindowHandle, App, AppContext, AssetSource, Bounds, Context, Entity, IntoElement,
-        ParentElement, Pixels, Point, Render, Result, SharedString, Size, Styled, Window,
-        WindowBounds, WindowOptions, div, px, size,
+        AnyWindowHandle, App, AppContext, AssetSource, BorderStyle, Bounds, Context, Corners,
+        Edges, Entity, IntoElement, ParentElement, Pixels, Point, Render, Result, SharedString,
+        Size, Styled, Window, WindowBounds, WindowOptions, canvas, div, px, quad, size,
     };
     use gpui_material::{
         Button, Checkbox, CheckboxState, CircularProgress, Icon, IconName, ListItem,
@@ -27,7 +27,7 @@ mod rendering {
         TextFieldState, TextFieldVariant, ThemeScope,
         foundation::color,
         test::TestWindowExt as _,
-        theme::{Appearance, Argb, ColorRole, CornerShape, Direction, Elevation},
+        theme::{Appearance, Argb, ColorRole, CornerShape, Direction, Elevation, ThemePreset},
     };
 
     struct EmptyAssets;
@@ -906,6 +906,115 @@ mod rendering {
             .await;
     }
 
+    /// Verifies that painting a circular swatch fill and light outer border in a
+    /// single `gpui::quad` produces a clean outer antialiasing transition without
+    /// dark fill pixels bleeding past the border rim.
+    async fn test_single_quad_swatch_avoids_outer_antialiasing_fringe(runner: &mut Runner) {
+        struct SwatchScene;
+
+        impl Render for SwatchScene {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let surface = color(
+                    MaterialTheme::baseline(Appearance::Light)
+                        .colors
+                        .color(ColorRole::SurfaceContainerLow),
+                );
+                let vibrant = ThemePreset::Vibrant.colors(Appearance::Light);
+                let fill = color(vibrant.color(ColorRole::Primary));
+                let border = color(vibrant.color(ColorRole::PrimaryContainer));
+
+                div()
+                    .size_full()
+                    .bg(surface)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, _, window, _| {
+                                let radius = bounds.size.width.min(bounds.size.height) / 2.;
+                                window.paint_quad(quad(
+                                    bounds,
+                                    Corners::all(radius),
+                                    fill,
+                                    Edges::all(px(2.)),
+                                    border,
+                                    BorderStyle::Solid,
+                                ));
+                            },
+                        )
+                        .size(px(32.)),
+                    )
+            }
+        }
+
+        runner
+            .with_scene(
+                MaterialTheme::baseline(Appearance::Light),
+                size(px(80.), px(80.)),
+                |_, cx| cx.new(|_| SwatchScene),
+                |session| {
+                    let scale = session.update_window(|window, _| window.scale_factor());
+                    let frame = session.capture_rgba();
+                    let cx = frame.width as f32 / 2.0;
+                    let cy = frame.height as f32 / 2.0;
+                    let r_inner = 14.0 * scale;
+                    let r_outer = 16.0 * scale;
+
+                    let vibrant = ThemePreset::Vibrant.colors(Appearance::Light);
+                    let border_g = vibrant.color(ColorRole::PrimaryContainer).green();
+                    let surface_g = MaterialTheme::baseline(Appearance::Light)
+                        .colors
+                        .color(ColorRole::SurfaceContainerLow)
+                        .green();
+                    let min_expected_outer_g = border_g.min(surface_g).saturating_sub(6);
+
+                    let mut interior_pixels = 0usize;
+                    let mut ring_pixels = 0usize;
+                    let mut outer_fringe_pixels = 0usize;
+
+                    for y in 0..frame.height {
+                        for x in 0..frame.width {
+                            let dx = (x as f32 + 0.5) - cx;
+                            let dy = (y as f32 + 0.5) - cy;
+                            let dist = dx.hypot(dy);
+                            let px = frame.pixel_at(x, y);
+
+                            if dist < r_inner - 1.5 {
+                                assert!(
+                                    px[1] < 80,
+                                    "swatch interior ({x},{y}) must render dark vibrant primary fill, got {px:?}"
+                                );
+                                interior_pixels += 1;
+                            } else if dist > r_inner + 0.75 && dist < r_outer + 1.5 {
+                                if dist < r_outer - 0.75 {
+                                    ring_pixels += 1;
+                                }
+                                if px[1] < min_expected_outer_g {
+                                    outer_fringe_pixels += 1;
+                                }
+                            }
+                        }
+                    }
+
+                    assert!(
+                        interior_pixels > 200,
+                        "expected filled swatch interior (got {interior_pixels} px)"
+                    );
+                    assert!(
+                        ring_pixels > 10,
+                        "expected visible outer ring pixels (got {ring_pixels} px)"
+                    );
+                    assert_eq!(
+                        outer_fringe_pixels, 0,
+                        "single-quad circular swatch must not bleed dark fill pixels below G={min_expected_outer_g} into the outer border/AA rim"
+                    );
+                },
+            )
+            .await;
+    }
+
     async fn run_all_checks(runner: &mut Runner) -> usize {
         test_embedded_icons_filled_and_rtl(runner).await;
         test_checkbox_renders_in_light_and_dark_themes(runner).await;
@@ -915,7 +1024,8 @@ mod rendering {
         test_expressive_polygon_surface_and_shape_clip_backdrop(runner).await;
         test_high_contrast_and_tonal_elevation_differentiation(runner).await;
         test_rtl_layout_mirroring(runner).await;
-        8
+        test_single_quad_swatch_avoids_outer_antialiasing_fringe(runner).await;
+        9
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]

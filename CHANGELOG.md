@@ -4,6 +4,10 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+### Gallery
+
+- Paint Overview theme-preset swatch discs with a single GPUI fill-and-border `quad` instead of separate background and border quads so light outer rings no longer exhibit dark anti-aliasing fringe artifacts.
+
 ## 0.7.0 - 2026-12-15
 
 Changes since [v0.6.0](https://github.com/wangdiandao/gpui-material/releases/tag/v0.6.0).

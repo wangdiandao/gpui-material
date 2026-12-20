@@ -1142,3 +1142,90 @@ fn section_tabs_fit_components_label_across_expanded_and_compact_widths(cx: &mut
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn overview_theme_swatches_paint_single_fill_and_border_quad(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        init_gallery(cx);
+        cx.set_reduce_motion(true);
+    });
+    let handle = open_gallery_sync(cx, false, Story::Introduction, false);
+    cx.simulate_window_resize(handle, size(px(1400.), px(1600.)));
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        let quads = crate::painted_quads(window);
+        let expected_size = px(32.);
+        let expected_radius = 16. * scale;
+        let expected_border = 2. * scale;
+
+        for label in [
+            "Baseline",
+            "Vibrant",
+            "Expressive",
+            "Ocean",
+            "Forest",
+            "Sunset",
+            "Spring",
+            "Monochrome",
+        ] {
+            let swatch = find(
+                window,
+                &[],
+                &(ElementId::from("overview-swatch"), label).into(),
+            )
+            .unwrap_or_else(|| panic!("missing overview swatch {label}"));
+            let swatch_bounds = swatch.bounds();
+            let disc_quads: Vec<_> = quads
+                .iter()
+                .filter(|quad| {
+                    let bounds = quad.bounds.map(|side| px(side.0 / scale));
+                    swatch_bounds.contains(&bounds.center())
+                        && (bounds.size.width - expected_size).abs() <= px(0.5)
+                        && (bounds.size.height - expected_size).abs() <= px(0.5)
+                })
+                .collect();
+
+            assert_eq!(
+                disc_quads.len(),
+                1,
+                "{label} swatch disc must paint fill and border in a single quad (got {})",
+                disc_quads.len()
+            );
+
+            let disc = disc_quads[0];
+            let fill = disc
+                .background
+                .as_solid()
+                .expect("swatch disc must have solid background");
+            assert!(
+                fill.a > 0.99,
+                "{label} swatch disc fill must be opaque (a={})",
+                fill.a
+            );
+            assert!(
+                disc.border_color.a > 0.99,
+                "{label} swatch disc border must be opaque (a={})",
+                disc.border_color.a
+            );
+            assert!(
+                (disc.border_widths.top.0 - expected_border).abs() <= 0.5
+                    && (disc.border_widths.right.0 - expected_border).abs() <= 0.5
+                    && (disc.border_widths.bottom.0 - expected_border).abs() <= 0.5
+                    && (disc.border_widths.left.0 - expected_border).abs() <= 0.5,
+                "{label} swatch disc border must be 2px on all sides: {:?}",
+                disc.border_widths
+            );
+            assert!(
+                (disc.corner_radii.top_left.0 - expected_radius).abs() <= 0.5
+                    && (disc.corner_radii.top_right.0 - expected_radius).abs() <= 0.5
+                    && (disc.corner_radii.bottom_right.0 - expected_radius).abs() <= 0.5
+                    && (disc.corner_radii.bottom_left.0 - expected_radius).abs() <= 0.5,
+                "{label} swatch disc must be fully circular: {:?}",
+                disc.corner_radii
+            );
+        }
+    })
+    .unwrap();
+}

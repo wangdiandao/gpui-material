@@ -1,9 +1,9 @@
 use std::{cell::Cell, rc::Rc, sync::OnceLock};
 
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, ElementId, Entity, Hsla,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Render, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, BorderStyle, ClipboardItem, Context, Corners, Edges, ElementId,
+    Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Render, Styled, Window,
+    canvas, div, prelude::FluentBuilder, px, quad,
 };
 use gpui_base::TestSupportExt;
 use gpui_material::{
@@ -51,7 +51,53 @@ const SWATCH_PRESETS: [ThemePreset; 8] = [
     ThemePreset::Monochrome,
 ];
 
+const SWATCH_DISC_SIZE: f32 = 32.;
+const SWATCH_BORDER_WIDTH: f32 = 2.;
+
 const LIVE_CHIPS: [&str; 3] = ["Desktop", "Expressive", "Adaptive"];
+
+fn render_swatch_disc(
+    fill: Hsla,
+    border: Hsla,
+    selected: bool,
+    on_primary: Hsla,
+) -> impl IntoElement {
+    // Paint fill and border in one quad so the fragment shader composites the
+    // border over the fill before applying a single outer SDF antialias mask.
+    // Separate `.bg(...)` + `.border_2()` calls on a `div` emit two quads with
+    // identical outer edges, leaking dark `fill` pixels through light borders.
+    let disc = canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let radius = bounds.size.width.min(bounds.size.height) / 2.;
+            window.paint_quad(quad(
+                bounds,
+                Corners::all(radius),
+                fill,
+                Edges::all(px(SWATCH_BORDER_WIDTH)),
+                border,
+                BorderStyle::Solid,
+            ));
+        },
+    )
+    .absolute()
+    .inset_0();
+
+    div()
+        .relative()
+        .size(px(SWATCH_DISC_SIZE))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(disc)
+        .when(selected, |swatch| {
+            swatch.child(
+                Icon::new(IconName::Check)
+                    .size(px(16.))
+                    .color_override(on_primary),
+            )
+        })
+}
 
 fn cached_swatch_pair(slot: usize, appearance: Appearance) -> (Hsla, Hsla) {
     static CACHE: OnceLock<[[(Hsla, Hsla); 2]; SWATCH_PRESETS.len()]> = OnceLock::new();
@@ -319,6 +365,7 @@ impl OverviewView {
             .map(|(slot, preset)| {
                 let selected = preset == active_preset;
                 let (primary, container) = cached_swatch_pair(slot, appearance);
+                let ring = if selected { outline } else { container };
                 let on_select = on_select.clone();
                 Surface::clickable(
                     (ElementId::from("overview-swatch"), preset_label(preset)),
@@ -333,24 +380,7 @@ impl OverviewView {
                 .on_activate(move |window, cx| {
                     on_select(preset, window, cx);
                 })
-                .child(
-                    div()
-                        .size(px(32.))
-                        .rounded_full()
-                        .bg(primary)
-                        .border_2()
-                        .border_color(if selected { outline } else { container })
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .when(selected, |swatch| {
-                            swatch.child(
-                                Icon::new(IconName::Check)
-                                    .size(px(16.))
-                                    .color_override(on_primary),
-                            )
-                        }),
-                )
+                .child(render_swatch_disc(primary, ring, selected, on_primary))
             });
 
         let to_light = on_appearance.clone();

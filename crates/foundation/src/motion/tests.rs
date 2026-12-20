@@ -6,7 +6,7 @@ use web_time::Instant;
 
 use super::{
     ChannelState, LoopClock, MotionStatus, OverlayMotion, RetargetTransition, ScaledOverlay,
-    sanitize_overlay_scale, spring_config,
+    clamp_sliding_span, sanitize_overlay_scale, spring_config,
 };
 
 #[test]
@@ -313,4 +313,45 @@ fn overlay_presence_clamps_to_zero_duration_under_reduced_motion(cx: &mut gpui::
     assert_eq!(closed.phase, PresencePhase::Absent);
     assert_eq!(closed.progress, 0.0);
     assert!(!closed.should_render());
+}
+
+#[test]
+fn clamp_sliding_span_keeps_overshoot_within_track_and_handles_edge_cases() {
+    // Interior span passes through unchanged.
+    assert_eq!(
+        clamp_sliding_span(px(40.), px(60.), px(15.), px(200.)),
+        (px(40.), px(60.))
+    );
+    // Left overshoot clamps flush to min_x while preserving capsule width.
+    assert_eq!(
+        clamp_sliding_span(px(11.), px(59.), px(15.), px(200.)),
+        (px(15.), px(59.))
+    );
+    // Right overshoot clamps flush to max_x while preserving capsule width.
+    assert_eq!(
+        clamp_sliding_span(px(152.), px(60.), px(15.), px(200.)),
+        (px(140.), px(60.))
+    );
+    // Width wider than the entire track clamps to the track span.
+    assert_eq!(
+        clamp_sliding_span(px(-10.), px(300.), px(15.), px(200.)),
+        (px(15.), px(185.))
+    );
+    // Negative, inverted, or non-finite inputs stay bounded and non-negative.
+    assert_eq!(
+        clamp_sliding_span(px(20.), px(-5.), px(15.), px(200.)),
+        (px(20.), px(0.))
+    );
+    assert_eq!(
+        clamp_sliding_span(px(20.), px(50.), px(100.), px(50.)),
+        (px(100.), px(0.))
+    );
+    assert_eq!(
+        clamp_sliding_span(px(f32::NAN), px(f32::INFINITY), px(15.), px(200.)),
+        (px(15.), px(0.))
+    );
+    assert_eq!(
+        clamp_sliding_span(px(20.), px(50.), px(f32::NAN), px(200.)),
+        (px(0.), px(0.))
+    );
 }

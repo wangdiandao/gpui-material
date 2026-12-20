@@ -46,6 +46,8 @@ pub use feedback::{
     InteractionState, Ripple,
 };
 pub use gpui_material_theme::{AppearanceMode, MaterialShape, MaterialStrings};
+#[doc(hidden)]
+pub use motion::clamp_sliding_span;
 pub use motion::{
     LoopClock, MotionSample, MotionStatus, OverlayMotion, PresencePhase, RetargetTransition,
     SampledPresence, ScaledOverlay, animate, animate_with_status, is_bounds_visible,

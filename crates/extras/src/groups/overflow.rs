@@ -257,7 +257,7 @@ pub(super) fn build_overflow_trigger(
             .flex_none()
             .child(
                 gpui::canvas(
-                    move |bounds, _, _| bounds_sink.record_segment(bounds, false),
+                    move |bounds, _, _| bounds_sink.record_segment(bounds, false, false),
                     |_, _, _, _| {},
                 )
                 .absolute()

@@ -650,3 +650,401 @@ fn transparent_container_overrides_on_dialog_tooltip_snackbar_and_toolbar_render
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn expressive_sliding_indicators_clamp_spring_overshoot_to_track_bounds(cx: &mut TestAppContext) {
+    use std::time::Duration;
+
+    use gpui::{ScrollHandle, SharedString};
+    use gpui_material::{
+        NavigationItem, NavigationItems, TabVariant, Tabs, TabsWidth,
+        foundation::set_window_material_theme,
+        theme::{Direction, MotionScheme},
+    };
+
+    struct OvershootHost {
+        tab: SharedString,
+        scroll_tab: SharedString,
+        scroll: ScrollHandle,
+        #[cfg(feature = "expressive-groups")]
+        group: SharedString,
+        #[cfg(feature = "expressive-groups")]
+        overflow_group: SharedString,
+        #[cfg(feature = "disclosure")]
+        page: usize,
+    }
+
+    impl Render for OvershootHost {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let tab_view = cx.weak_entity();
+            let scroll_tab_view = cx.weak_entity();
+            let root = div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap_4()
+                .p_6()
+                .child(
+                    Tabs::new(
+                        NavigationItems::new(
+                            "exp-tabs",
+                            "Expressive tabs",
+                            [
+                                NavigationItem::new("t0", "One"),
+                                NavigationItem::new("t1", "Middle"),
+                                NavigationItem::new("t2", "Longer End Tab"),
+                            ],
+                        )
+                        .selected(self.tab.clone())
+                        .on_select(move |id, _, cx| {
+                            let id = id.clone();
+                            let _ = tab_view.update(cx, |this, cx| {
+                                this.tab = id;
+                                cx.notify();
+                            });
+                        }),
+                    )
+                    .variant(TabVariant::Secondary)
+                    .width(TabsWidth::FitContent),
+                )
+                .child(
+                    div().w(px(220.)).child(
+                        Tabs::new(
+                            NavigationItems::new(
+                                "exp-scroll-tabs",
+                                "Scrollable expressive tabs",
+                                [
+                                    NavigationItem::new("s0", "First"),
+                                    NavigationItem::new("s1", "Second"),
+                                    NavigationItem::new("s2", "Third"),
+                                    NavigationItem::new("s3", "Fourth"),
+                                ],
+                            )
+                            .selected(self.scroll_tab.clone())
+                            .on_select(move |id, _, cx| {
+                                let id = id.clone();
+                                let _ = scroll_tab_view.update(cx, |this, cx| {
+                                    this.scroll_tab = id;
+                                    cx.notify();
+                                });
+                            }),
+                        )
+                        .variant(TabVariant::Secondary)
+                        .scrollable(true)
+                        .scroll_handle(&self.scroll)
+                        .edge_padding(px(0.)),
+                    ),
+                );
+
+            #[cfg(feature = "expressive-groups")]
+            let root = {
+                use gpui_material::{
+                    ButtonGroup, ButtonGroupItem, ButtonGroupWidth, ButtonVariant,
+                };
+                let group_view = cx.weak_entity();
+                let overflow_view = cx.weak_entity();
+                root.child(
+                    ButtonGroup::connected(
+                        "exp-group",
+                        "Expressive group",
+                        [
+                            ButtonGroupItem::new("g0", "Short").content(px(60.), div),
+                            ButtonGroupItem::new("g1", "Longer Label").content(px(120.), div),
+                            ButtonGroupItem::new("g2", "Trailing").content(px(90.), div),
+                        ],
+                    )
+                    .width(ButtonGroupWidth::FitContent)
+                    .appearance(ButtonVariant::Filled)
+                    .sliding_indicator(true)
+                    .single_select(self.group.clone(), move |next, _, cx| {
+                        let _ = group_view.update(cx, |this, cx| {
+                            this.group = next;
+                            cx.notify();
+                        });
+                    }),
+                )
+                .child(
+                    div().w(px(200.)).flex().child(
+                        ButtonGroup::connected(
+                            "exp-overflow-group",
+                            "Overflowing expressive group",
+                            [
+                                ButtonGroupItem::new("og0", "A").content(px(60.), div),
+                                ButtonGroupItem::new("og1", "B").content(px(70.), div),
+                                ButtonGroupItem::new("og2", "C").content(px(80.), div),
+                            ],
+                        )
+                        .appearance(ButtonVariant::Filled)
+                        .sliding_indicator(true)
+                        .single_select(
+                            self.overflow_group.clone(),
+                            move |next, _, cx| {
+                                let _ = overflow_view.update(cx, |this, cx| {
+                                    this.overflow_group = next;
+                                    cx.notify();
+                                });
+                            },
+                        ),
+                    ),
+                )
+            };
+
+            #[cfg(feature = "disclosure")]
+            let root = {
+                use gpui_material::Pagination;
+                let pag_view = cx.weak_entity();
+                root.child(
+                    Pagination::new("exp-pag", self.page, 5)
+                        .show_first_last(true)
+                        .on_change(move |next, _, cx| {
+                            let _ = pag_view.update(cx, |this, cx| {
+                                this.page = next;
+                                cx.notify();
+                            });
+                        }),
+                )
+            };
+
+            root
+        }
+    }
+
+    let theme = MaterialTheme {
+        motion: MotionScheme::Expressive,
+        ..MaterialTheme::default()
+    };
+    let primary = color(theme.colors.color(ColorRole::Primary));
+    #[cfg(feature = "disclosure")]
+    let primary_container = color(theme.colors.color(ColorRole::PrimaryContainer));
+
+    cx.update(|cx| {
+        gpui_material::init(theme.clone(), cx);
+        cx.set_reduce_motion(false);
+    });
+    let (handle, host) = cx.open_material_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(0.), px(0.)),
+                size(px(680.), px(460.)),
+            ))),
+            ..Default::default()
+        },
+        |_, cx| {
+            cx.new(|_| OvershootHost {
+                tab: "t2".into(),
+                scroll_tab: "s1".into(),
+                scroll: ScrollHandle::new(),
+                #[cfg(feature = "expressive-groups")]
+                group: "g2".into(),
+                #[cfg(feature = "expressive-groups")]
+                overflow_group: "og0".into(),
+                #[cfg(feature = "disclosure")]
+                page: 5,
+            })
+        },
+    );
+
+    let child_id = |parent: &'static str, child: &'static str| {
+        ElementId::from((ElementId::from(parent), SharedString::from(child)))
+    };
+
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let mut dir_theme = theme.clone();
+        dir_theme.layout.direction = direction;
+        cx.update_window(handle, |_, window, cx| {
+            window.activate_window();
+            set_window_material_theme(Some(dir_theme), window, cx);
+            host.update(cx, |this, cx| {
+                this.tab = "t2".into();
+                this.scroll_tab = "s1".into();
+                #[cfg(feature = "expressive-groups")]
+                {
+                    this.group = "g2".into();
+                    this.overflow_group = "og0".into();
+                }
+                #[cfg(feature = "disclosure")]
+                {
+                    this.page = 5;
+                }
+                cx.notify();
+            });
+            render_settled(window, cx);
+        })
+        .unwrap();
+
+        // Trigger end-to-end transitions that produce strong Expressive spring overshoot
+        // at both leading and trailing edges.
+        cx.update_window(handle, |_, window, cx| {
+            host.update(cx, |this, cx| {
+                this.tab = "t0".into();
+                this.scroll_tab = "s0".into();
+                #[cfg(feature = "expressive-groups")]
+                {
+                    this.group = "g0".into();
+                    this.overflow_group = "og1".into();
+                }
+                #[cfg(feature = "disclosure")]
+                {
+                    this.page = 1;
+                }
+                cx.notify();
+            });
+            window.render_frame(cx);
+        })
+        .unwrap();
+
+        let eps = px(0.75);
+        let mut saw_tabs = false;
+        #[cfg(feature = "expressive-groups")]
+        let mut saw_group = false;
+        #[cfg(feature = "expressive-groups")]
+        let mut saw_overflow_group = false;
+        #[cfg(feature = "disclosure")]
+        let mut saw_pag = false;
+        for _ in 0..24 {
+            cx.executor().advance_clock(Duration::from_millis(12));
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                let scale = window.scale_factor();
+                let quads = painted_quads(window);
+
+                // Fixed Tabs: indicator stays inside [first, last] tab strip on every frame.
+                let tabs_row = window.find("exp-tabs").bounds();
+                let t0 = window.find(child_id("exp-tabs", "t0")).bounds();
+                let t2 = window.find(child_id("exp-tabs", "t2")).bounds();
+                let tab_span = t0.union(&t2);
+                for q in quads.iter().filter(|q| q.background == primary.into()) {
+                    let b = unscale_bounds(q.bounds, scale);
+                    if b.size.height <= px(4.)
+                        && b.center().y >= tabs_row.top()
+                        && b.center().y <= tabs_row.bottom()
+                    {
+                        saw_tabs = true;
+                        assert!(
+                            b.left() >= tab_span.left() - eps
+                                && b.right() <= tab_span.right() + eps,
+                            "Tabs ({direction:?}) indicator overshot strip bounds: quad={b:?}, span={tab_span:?}"
+                        );
+                    }
+                }
+
+                // ButtonGroup: capsule stays inside [g0, g2] and never overshoots into overflow trigger.
+                #[cfg(feature = "expressive-groups")]
+                {
+                    let g0 = window.find(child_id("exp-group", "g0")).bounds();
+                    let g2 = window.find(child_id("exp-group", "g2")).bounds();
+                    let g_span = g0.union(&g2);
+                    for q in quads.iter().filter(|q| q.background == primary.into()) {
+                        let b = unscale_bounds(q.bounds, scale);
+                        if b.size.height >= px(24.)
+                            && b.center().y >= g_span.top()
+                            && b.center().y <= g_span.bottom()
+                        {
+                            saw_group = true;
+                            assert!(
+                                b.left() >= g_span.left() - eps
+                                    && b.right() <= g_span.right() + eps,
+                                "ButtonGroup ({direction:?}) capsule overshot track bounds: quad={b:?}, span={g_span:?}"
+                            );
+                        }
+                    }
+
+                    let og0 = window.find(child_id("exp-overflow-group", "og0")).bounds();
+                    let og1 = window.find(child_id("exp-overflow-group", "og1")).bounds();
+                    let og_span = og0.union(&og1);
+                    for q in quads.iter().filter(|q| q.background == primary.into()) {
+                        let b = unscale_bounds(q.bounds, scale);
+                        if b.size.height >= px(24.)
+                            && b.center().y >= og_span.top()
+                            && b.center().y <= og_span.bottom()
+                        {
+                            saw_overflow_group = true;
+                            assert!(
+                                b.left() >= og_span.left() - eps
+                                    && b.right() <= og_span.right() + eps,
+                                "Overflowing ButtonGroup ({direction:?}) capsule overshot selectable segments onto overflow trigger: quad={b:?}, span={og_span:?}"
+                            );
+                        }
+                    }
+                }
+
+                // Pagination: capsule stays inside [page-1, page-5] and never collides with nav arrows.
+                #[cfg(feature = "disclosure")]
+                {
+                    let p1 = window.find(child_id("exp-pag", "page-1")).bounds();
+                    let p5 = window.find(child_id("exp-pag", "page-5")).bounds();
+                    let p_span = p1.union(&p5);
+                    for q in quads
+                        .iter()
+                        .filter(|q| q.background == primary_container.into())
+                    {
+                        let b = unscale_bounds(q.bounds, scale);
+                        if b.center().y >= p_span.top() && b.center().y <= p_span.bottom() {
+                            saw_pag = true;
+                            assert!(
+                                b.left() >= p_span.left() - eps
+                                    && b.right() <= p_span.right() + eps,
+                                "Pagination ({direction:?}) capsule overshot page pills onto nav arrows: quad={b:?}, span={p_span:?}"
+                            );
+                        }
+                    }
+                }
+            })
+            .unwrap();
+        }
+        assert!(
+            saw_tabs,
+            "Tabs ({direction:?}) should paint sliding indicator quads"
+        );
+        #[cfg(feature = "expressive-groups")]
+        {
+            assert!(
+                saw_group,
+                "ButtonGroup ({direction:?}) should paint sliding capsule quads"
+            );
+            assert!(
+                saw_overflow_group,
+                "Overflowing ButtonGroup ({direction:?}) should paint sliding capsule quads"
+            );
+        }
+        #[cfg(feature = "disclosure")]
+        assert!(
+            saw_pag,
+            "Pagination ({direction:?}) should paint sliding capsule quads"
+        );
+    }
+
+    // Scrollable Tabs: manual scrolling still translates the indicator off-screen with its tab.
+    cx.update_window(handle, |_, window, cx| {
+        set_window_material_theme(Some(theme), window, cx);
+        host.update(cx, |this, cx| {
+            this.scroll_tab = "s0".into();
+            cx.notify();
+        });
+        render_settled(window, cx);
+        let scroll = host.read(cx).scroll.clone();
+        let row = window.find("exp-scroll-tabs").bounds();
+        let scale = window.scale_factor();
+        let initial_left = painted_quads(window)
+            .into_iter()
+            .filter(|q| q.background == primary.into())
+            .map(|q| unscale_bounds(q.bounds, scale))
+            .find(|b| b.size.height <= px(4.) && b.center().y >= row.top() && b.center().y <= row.bottom())
+            .expect("scrollable Tabs should paint indicator for s0")
+            .left();
+        scroll.set_offset(point(px(-40.), px(0.)));
+        window.render_frame(cx);
+        let shifted = painted_quads(window)
+            .into_iter()
+            .filter(|q| q.background == primary.into())
+            .map(|q| unscale_bounds(q.bounds, scale))
+            .find(|b| b.size.height <= px(4.) && b.center().y >= row.top() && b.center().y <= row.bottom())
+            .expect("scrollable Tabs indicator should remain partially visible at -40px scroll");
+        assert!(
+            shifted.left() < initial_left - px(10.),
+            "scrollable Tabs indicator must translate with scroll offset (initial={initial_left:?}, shifted={:?})",
+            shifted.left()
+        );
+    })
+    .unwrap();
+}

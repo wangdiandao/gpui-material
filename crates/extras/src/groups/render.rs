@@ -16,8 +16,8 @@ use gpui_material_components::{
     button_composition::{ButtonPart, Segment, split_trailing_size},
 };
 use gpui_material_foundation::{
-    InteractionSource, animate, animate_with_status, color, current_material_theme,
-    elevation_shadow_pair, font_cache_revision, move_roving_focus,
+    InteractionSource, animate, animate_with_status, clamp_sliding_span, color,
+    current_material_theme, elevation_shadow_pair, font_cache_revision, move_roving_focus,
 };
 use gpui_material_theme::{
     ColorRole, CornerRole, Direction, Elevation, MotionKind, MotionSpec, MotionSpeed,
@@ -709,7 +709,14 @@ impl RenderOnce for ButtonGroup {
                         let (raw_left, raw_width) = if animating {
                             let width = px(anim_width);
                             let left = row_bounds.left() + px(anim_center) - width / 2.;
-                            (left, width)
+                            let clamp_bounds = paint_bounds
+                                .indicator_span
+                                .get()
+                                .or_else(|| paint_bounds.track.get())
+                                .unwrap_or(row_bounds);
+                            let min_x = clamp_bounds.left().max(row_bounds.left());
+                            let max_x = clamp_bounds.right().min(row_bounds.right());
+                            clamp_sliding_span(left, width, min_x, max_x)
                         } else {
                             (active_visual.origin.x, active_visual.size.width)
                         };
@@ -829,7 +836,9 @@ impl RenderOnce for ButtonGroup {
                     let is_active = active_selected_index == Some(index);
                     part.relative().child(
                         gpui::canvas(
-                            move |bounds, _, _| bounds_sink.record_segment(bounds, is_active),
+                            move |bounds, _, _| {
+                                bounds_sink.record_segment(bounds, is_grouped, is_active)
+                            },
                             |_, _, _, _| {},
                         )
                         .absolute()

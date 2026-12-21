@@ -387,7 +387,7 @@ Disable default features (`full`) to compile only what your app uses:
 
 ```toml
 [dependencies]
-gpui-material = { version = "0.7.0", default-features = false, features = [
+gpui-material = { version = "0.7.1", default-features = false, features = [
     "actions",
     "inputs",
     "feedback",
@@ -420,6 +420,7 @@ gpui-material = { version = "0.7.0", default-features = false, features = [
 | `rich-text` | Optional | `SelectableText`, `RichText` |
 | `dynamic-color` | Theme | `from_seed`, `from_seed_with`, `ThemePreset`, `harmonize_color`, `custom_color` |
 | `serde` | Theme | `Serialize` / `Deserialize` for theme types |
+| `gpui-fast` | Runtime | Switch `gpui` / `gpui-base` runtime to `gpui-fast =0.1.24` |
 | `test-support` | Testing | `gpui_material::test` headless UI helpers |
 
 [Quick start](integration.md) · [Components](component.md) · [Theme system](theme/theme.md) · [Architecture](architecture.md)

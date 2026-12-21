@@ -37,7 +37,7 @@ Pin GPUI and Base per [Design sources](design-sources.md#gpui-and-base). New dep
 
 | Dependency | Purpose & license | Boundary |
 | --- | --- | --- |
-| `gpui-base =1.0.0`, `gpui =0.3.0`, `gpui_platform =0.3.0`, `gpui_platform_web =0.3.0` | Runtime & behavior (Apache-2.0). | Single GPUI identity; wrapped in `foundation`. |
+| `gpui-base =1.1.0`, `gpui =0.3.0`, `gpui_platform =0.3.0`, `gpui_platform_web =0.3.0` (optional `gpui-fast`: `gpui-fast =0.1.24`, `gpui-fast-platform =0.1.24`, `gpui-fast-web =0.1.24`) | Runtime & behavior (Apache-2.0). | Single active GPUI identity; wrapped in `foundation`. |
 | [`material-color-utils 0.1.3`][mcu-rust] | HCT & dynamic color (`default-features = false`, Apache-2.0). | Private in `theme`. |
 | [`polymorpher 0.1.4`][polymorpher] | Polygons & morphing (`default-features = false`, Apache-2.0). | Private in `foundation`. |
 | [Material Symbols][symbols] | Pinned SVGs & variable fonts (Apache-2.0). | Per-crate manifests & notices. |

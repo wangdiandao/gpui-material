@@ -3,6 +3,9 @@
 #![warn(missing_docs)]
 #![deny(rustdoc::broken_intra_doc_links)]
 
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+
 #[cfg(any(feature = "expressive-groups", feature = "toolbars"))]
 mod arrangement;
 #[cfg(any(feature = "expressive-groups", feature = "toolbars"))]

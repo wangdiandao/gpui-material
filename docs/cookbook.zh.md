@@ -387,7 +387,7 @@ impl RenderOnce for FilterTile {
 
 ```toml
 [dependencies]
-gpui-material = { version = "0.7.0", default-features = false, features = [
+gpui-material = { version = "0.7.1", default-features = false, features = [
     "actions",
     "inputs",
     "feedback",
@@ -420,6 +420,7 @@ gpui-material = { version = "0.7.0", default-features = false, features = [
 | `rich-text` | 可选 | `SelectableText`、`RichText` |
 | `dynamic-color` | 主题 | `from_seed`、`from_seed_with`、`ThemePreset`、`harmonize_color`、`custom_color` |
 | `serde` | 主题 | 主题类型的 `Serialize` / `Deserialize` |
+| `gpui-fast` | 运行时 | 将 `gpui` / `gpui-base` 运行时切换至 `gpui-fast =0.1.24` |
 | `test-support` | 测试 | `gpui_material::test` 无头 UI 测试辅助 |
 
 [快速开始](integration.zh.md) · [组件概览](component.zh.md) · [主题系统](theme/theme.zh.md) · [架构与依赖](architecture.zh.md)

@@ -94,7 +94,7 @@ pub(super) fn part(picker: &'static str, part: &'static str) -> ElementId {
 
 pub(super) fn assert_colors(handle: AnyWindowHandle, colors: &[u32], cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, _| {
-        let quads = window.painted_quads();
+        let quads = crate::painted_quads(window);
         for &color in colors {
             let fill: gpui::Hsla = rgb(color).into();
             assert!(quads.iter().any(|quad| quad.background == fill.into()));

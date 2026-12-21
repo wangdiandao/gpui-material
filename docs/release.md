@@ -6,7 +6,7 @@ English | [中文](release.zh.md)
 
 ## Version policy
 
-Current release: **0.7.0**. All crates and Gallery share `[workspace.package].version`. Compatibility covers the [public facade](../crates/material/src/lib.rs) and [dependency policy](architecture.md#dependency-policy).
+Current release: **0.7.1**. All crates and Gallery share `[workspace.package].version`. Compatibility covers the [public facade](../crates/material/src/lib.rs) and [dependency policy](architecture.md#dependency-policy).
 
 - **Pre-1.0** — Patch bump for fixes; minor bump for new features or breaking changes.
 - **1.0+** — Standard [SemVer](https://semver.org/).

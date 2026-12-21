@@ -4,6 +4,15 @@ See [versioning and releases](docs/release.md) for the release process.
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-21
+
+Changes since [v0.7.0](https://github.com/wangdiandao/gpui-material/releases/tag/v0.7.0).
+
+### Dependencies and runtime
+
+- Upgrade `gpui-base` from `=1.0.0` to `=1.1.0` (tracking [GPUI Kit v1.1.0](https://github.com/longbridge/gpui-kit/releases/tag/v1.1.0)) while keeping the official `gpui = "=0.3.0"`, `gpui_platform = "=0.3.0"`, and `gpui_platform_web = "=0.3.0"` crates as the default runtime. Downstream apps that import `gpui-base` directly must match `=1.1.0`.
+- Add an optional `gpui-fast` Cargo feature across `gpui-material-foundation`, `gpui-material-components`, `gpui-material-extras`, `gpui-material`, and the Gallery crates targeting `gpui-fast = "=0.1.24"`, `gpui-fast-platform = "=0.1.24"`, and `gpui-fast-web = "=0.1.24"`.
+
 ### Components and extras
 
 - Clamp sliding active indicator spans to their track/strip boundaries in `ButtonGroup`, `Pagination`, and `Tabs` so underdamped spring overshoot (such as `MotionScheme::Expressive`) no longer hard-clips rounded indicator caps against rectangular container masks, bleeds past unified track corners, or overlaps adjacent navigation arrows and overflow triggers (while preserving scrollable `Tabs` scroll-offset translation).
@@ -11,6 +20,12 @@ See [versioning and releases](docs/release.md) for the release process.
 ### Gallery
 
 - Paint Overview theme-preset swatch discs with a single GPUI fill-and-border `quad` instead of separate background and border quads so light outer rings no longer exhibit dark anti-aliasing fringe artifacts.
+
+### Contributors
+
+- [@wangdiandao](https://github.com/wangdiandao)
+
+**Full Changelog** [`v0.7.0...v0.7.1`](https://github.com/wangdiandao/gpui-material/compare/v0.7.0...v0.7.1)
 
 ## 0.7.0 - 2026-12-15
 

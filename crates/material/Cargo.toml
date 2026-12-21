@@ -43,8 +43,15 @@ date-time = ["display", "actions", "inputs", "feedback", "dep:gpui-material-extr
 specialized-inputs = ["display", "actions", "inputs", "selection", "dep:gpui-material-extras", "gpui-material-extras/specialized-inputs"]
 rich-text = ["dep:gpui-material-extras", "gpui-material-extras/rich-text"]
 window-chrome = ["display", "actions", "feedback", "dep:gpui-material-extras", "gpui-material-extras/window-chrome"]
+gpui-fast = [
+    "dep:gpui-fast",
+    "gpui-material-foundation/gpui-fast",
+    "gpui-material-components?/gpui-fast",
+    "gpui-material-extras?/gpui-fast",
+]
 test-support = [
     "gpui/test-support",
+    "gpui-fast?/test-support",
     "gpui-material-foundation/test-support",
     "gpui-material-components?/test-support",
     "gpui-material-extras?/test-support",
@@ -52,13 +59,30 @@ test-support = [
 
 [dependencies]
 gpui.workspace = true
+gpui-fast = { workspace = true, optional = true }
 gpui-material-components = { workspace = true, default-features = false, optional = true }
 gpui-material-extras = { workspace = true, optional = true }
 gpui-material-foundation.workspace = true
 gpui-material-theme.workspace = true
 
 [package.metadata.docs.rs]
-all-features = true
+features = [
+    "full",
+    "carousel",
+    "command-palette",
+    "data-views",
+    "date-time",
+    "disclosure",
+    "dynamic-color",
+    "expressive-groups",
+    "rich-text",
+    "search",
+    "serde",
+    "specialized-inputs",
+    "test-support",
+    "toolbars",
+    "window-chrome",
+]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [[test]]

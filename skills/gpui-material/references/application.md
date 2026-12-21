@@ -13,7 +13,7 @@ edition = "2024"
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.7.0"
+gpui-material = "0.7.1"
 
 # Recommended for smooth dev-build rendering (see practices.md for the full list).
 [profile.dev.package]

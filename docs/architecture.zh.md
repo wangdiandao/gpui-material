@@ -37,7 +37,7 @@ GPUI Material 负责 Material Token、主题、视觉状态与组合；GPUI Base
 
 | 依赖 | 用途与许可 | 边界 |
 | --- | --- | --- |
-| `gpui-base =1.0.0`、`gpui =0.3.0`、`gpui_platform =0.3.0`、`gpui_platform_web =0.3.0` | 运行时与交互原语（Apache-2.0）。 | 单一 GPUI 包身份，在 `foundation` 内适配。 |
+| `gpui-base =1.1.0`、`gpui =0.3.0`、`gpui_platform =0.3.0`、`gpui_platform_web =0.3.0`（可选 `gpui-fast`：`gpui-fast =0.1.24`、`gpui-fast-platform =0.1.24`、`gpui-fast-web =0.1.24`） | 运行时与交互原语（Apache-2.0）。 | 单一活动 GPUI 包身份，在 `foundation` 内适配。 |
 | [`material-color-utils 0.1.3`][mcu-rust] | HCT 与动态配色（`default-features = false`，Apache-2.0）。 | 私有于 `theme`。 |
 | [`polymorpher 0.1.4`][polymorpher] | 多边形与形变（`default-features = false`，Apache-2.0）。 | 私有于 `foundation`。 |
 | [Material Symbols][symbols] | 锁定图标 SVG 与可变字体（Apache-2.0）。 | 按 crate 维护清单与许可。 |

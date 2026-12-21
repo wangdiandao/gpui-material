@@ -1,3 +1,8 @@
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast_platform as gpui_platform;
+
 use gpui::QuitMode;
 use gpui_material::foundation::set_material_theme;
 use gpui_material::theme::{Appearance, MaterialTheme};

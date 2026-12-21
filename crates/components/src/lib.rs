@@ -3,6 +3,9 @@
 #![warn(missing_docs)]
 #![deny(rustdoc::broken_intra_doc_links)]
 
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+
 #[cfg(any(feature = "actions", feature = "selection", feature = "surfaces"))]
 #[cfg_attr(
     not(all(feature = "actions", feature = "selection", feature = "surfaces")),

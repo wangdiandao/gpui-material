@@ -235,8 +235,7 @@ fn frame(cx: &mut VisualTestContext) -> Bounds<Pixels> {
 
 fn painted(cx: &mut VisualTestContext, pigment: u32) -> gpui::Quad {
     cx.update(|window, _| {
-        window
-            .painted_quads()
+        crate::painted_quads(window)
             .into_iter()
             .find(|quad| quad.background == Hsla::from(rgb(pigment)).into())
             .unwrap_or_else(|| panic!("missing paint {pigment:x}"))

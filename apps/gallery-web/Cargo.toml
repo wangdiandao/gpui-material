@@ -9,11 +9,22 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+gpui-fast = [
+    "dep:gpui-fast",
+    "dep:gpui_fast_web",
+    "gpui-base/gpui-fast",
+    "gpui-material/gpui-fast",
+    "gpui-material-gallery/gpui-fast",
+]
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gpui.workspace = true
 gpui-base.workspace = true
+gpui-fast = { workspace = true, optional = true }
 gpui-material = { path = "../../crates/material", features = ["dynamic-color"] }
 gpui-material-gallery = { path = "../gallery", default-features = false }
+gpui_fast_web = { package = "gpui-fast-web", version = "=0.1.24", default-features = false, optional = true }
 gpui_web = { package = "gpui_platform_web", version = "=0.3.0", default-features = false }
 js-sys.workspace = true
 wasm-bindgen.workspace = true

@@ -371,11 +371,14 @@ def cmd_verify_packages(args: argparse.Namespace) -> None:
 
     material_manifest = load_toml(root / "crates/material/Cargo.toml")
     facade_features = sorted(
-        k for k in material_manifest.get("features", {}).keys() if k != "default"
+        k
+        for k in material_manifest.get("features", {}).keys()
+        if k not in ("default", "gpui-fast")
     )
     ws_deps = root_manifest["workspace"]["dependencies"]
     gpui_spec = format_dep_table(ws_deps["gpui"])
     gpui_base_spec = format_dep_table(ws_deps["gpui-base"])
+    gpui_fast_spec = format_dep_table(ws_deps["gpui-fast"])
     theme_manifest = load_toml(root / "crates/theme/Cargo.toml")
     serde_json_raw = theme_manifest["dev-dependencies"]["serde_json"]
     serde_json_ver = resolve_dep_version(serde_json_raw, ws_deps, "serde_json")
@@ -464,7 +467,38 @@ pub fn smoke_all_features() {
             newline="\n",
         )
 
-        # 2. Downstream symbols consumer (without and with embed-assets)
+        # 2. Downstream gpui-fast facade consumer
+        fast_dir = tmp / "fast-consumer"
+        (fast_dir / "src").mkdir(parents=True)
+        (fast_dir / "Cargo.toml").write_text(
+            f"""[package]
+name = "fast-consumer"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = {gpui_fast_spec}
+gpui-base = {{ version = {json.dumps(resolve_dep_version(ws_deps["gpui-base"], ws_deps, "gpui-base"))}, features = ["gpui-fast"] }}
+gpui-material = {{ version = "={version}", features = ["gpui-fast"] }}
+
+{facade_patch_block}
+""",
+            encoding="utf-8",
+            newline="\n",
+        )
+        (fast_dir / "src/lib.rs").write_text(
+            """pub fn smoke_fast(window: &gpui::Window, cx: &gpui::App) -> gpui_base::Theme {
+    let _ = gpui_material::MaterialTheme::baseline(gpui_material::theme::Appearance::Light);
+    let _ = gpui_material::Button::new("ok", "OK");
+    gpui_material::foundation::current_base_theme(window, cx)
+}
+""",
+            encoding="utf-8",
+            newline="\n",
+        )
+
+        # 3. Downstream symbols consumer (without and with embed-assets)
         symbols_dir = tmp / "symbols-consumer"
         (symbols_dir / "src").mkdir(parents=True)
         (symbols_dir / "Cargo.toml").write_text(
@@ -519,6 +553,7 @@ pub fn smoke_embedded() {
             cwd=facade_dir,
             env=verify_env,
         )
+        run([*cargo_prefix, "check", *offline_flags], cwd=fast_dir, env=verify_env)
         run([*cargo_prefix, "check", *offline_flags], cwd=symbols_dir, env=verify_env)
         run(
             [*cargo_prefix, "check", *offline_flags, "--features", "embed-assets"],
@@ -531,8 +566,8 @@ pub fn smoke_embedded() {
         (
             f"- **Packaged & verified crates (MSRV `{toolchain}`)**: "
             f"all 6 `.crate` archives verified via downstream `facade-consumer` "
-            f"(default + {len(facade_features)} optional features) and `symbols-consumer` "
-            f"(default + `embed-assets`).\n"
+            f"(default + {len(facade_features)} optional features), `fast-consumer` "
+            f"(`gpui-fast`), and `symbols-consumer` (default + `embed-assets`).\n"
         ),
     )
 

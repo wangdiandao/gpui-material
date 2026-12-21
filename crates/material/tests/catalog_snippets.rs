@@ -3,6 +3,9 @@
 
 #![allow(dead_code, unused_imports, unused_variables)]
 
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+
 #[cfg(feature = "full")]
 mod catalog {
     use gpui::AppContext as _;

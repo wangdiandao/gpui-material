@@ -70,7 +70,7 @@
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.7.0"
+gpui-material = "0.7.1"
 ```
 
 先调用 `gpui_material::init` 安装 Material 主题和组件快捷键，再通过 `MaterialRoot::open_window` 打开窗口：

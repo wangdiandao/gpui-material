@@ -70,7 +70,7 @@ Requires **Rust 1.100.0+** (Edition 2024). Pin exact `gpui` versions so your app
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.7.0"
+gpui-material = "0.7.1"
 ```
 
 Call `gpui_material::init` once to install the Material theme and component keybindings, then open your window through `MaterialRoot::open_window`:

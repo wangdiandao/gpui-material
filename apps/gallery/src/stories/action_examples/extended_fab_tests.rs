@@ -21,7 +21,7 @@ const ICON: Hsla = gpui::hsla(0.10, 0.92, 0.37, 1.);
 const DISABLED: Hsla = gpui::hsla(0.52, 0.26, 0.52, 1.);
 
 fn painted(tint: Hsla, window: &Window) -> Option<(Bounds<Pixels>, f32)> {
-    window.painted_quads().iter().find_map(|quad| {
+    crate::painted_quads(window).iter().find_map(|quad| {
         let paint = quad.background.as_solid()?;
         ((paint.h, paint.s, paint.l) == (tint.h, tint.s, tint.l)).then(|| {
             (
@@ -181,15 +181,13 @@ fn extended_fab_content_modes_fit_and_keep_one_accessible_action(cx: &mut TestAp
         assert_eq!(bounds.size.width, px(170.));
         assert_eq!(bounds.size.height, px(80.));
         let icon = painted(ICON, window).unwrap().0;
-        let swatch = window
-            .painted_quads()
+        let swatch = crate::painted_quads(window)
             .into_iter()
             .find(|quad| quad.background.as_solid() == Some(CONTENT))
             .unwrap();
         assert!(icon.right() <= px(swatch.content_mask.bounds.left().0 / window.scale_factor()));
         assert!(swatch.content_mask.bounds.size.width.0 / window.scale_factor() < 100.);
-        let corners = window
-            .painted_quads()
+        let corners = crate::painted_quads(window)
             .into_iter()
             .find(|quad| quad.background.as_solid() == Some(CONTAINER))
             .unwrap()
@@ -203,8 +201,7 @@ fn extended_fab_content_modes_fit_and_keep_one_accessible_action(cx: &mut TestAp
         });
         draw(window, cx);
         let rtl_icon = painted(ICON, window).unwrap().0;
-        let rtl_swatch = window
-            .painted_quads()
+        let rtl_swatch = crate::painted_quads(window)
             .into_iter()
             .find(|quad| quad.background.as_solid() == Some(CONTENT))
             .unwrap();

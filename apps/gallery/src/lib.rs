@@ -4,6 +4,9 @@
 //! catalog or [`Story::new_view`] for a single example. Mount either under a
 //! [`gpui_base::Root`] for overlays and keyboard traversal.
 
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+
 #[cfg(not(target_arch = "wasm32"))]
 mod playground;
 #[cfg(not(target_arch = "wasm32"))]

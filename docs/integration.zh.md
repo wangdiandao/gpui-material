@@ -14,10 +14,11 @@
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.7.0"
+gpui-material = "0.7.1"
 ```
 
-- 直接使用 `gpui-base` 时，同步锁定 `gpui-base = "=1.0.0"`。
+- 直接使用 `gpui-base` 时，同步锁定 `gpui-base = "=1.1.0"`。
+- 使用 GPUI Fast 时，在 `gpui-material` 上启用 `features = ["gpui-fast"]`，并将依赖锁定为 `gpui = { package = "gpui-fast", version = "=0.1.24" }` 与 `gpui_platform = { package = "gpui-fast-platform", version = "=0.1.24", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }`。
 - 升级后运行 `cargo tree -d` 确认无重复 GPUI 包。
 - 精简编译可关闭默认 feature 并按需勾选分组（见[按需裁剪](cookbook.zh.md#feature-开关与精简构建)）。
 
@@ -54,7 +55,7 @@ fn main() {
 
 ## Material Symbols
 
-内置 `Icon::new(IconName::Favorite)`（25 个内嵌图标）开箱即用。需要全部 4,304 个图标时，添加 `gpui-material-design-symbols = "0.7.0"`。
+内置 `Icon::new(IconName::Favorite)`（25 个内嵌图标）开箱即用。需要全部 4,304 个图标时，添加 `gpui-material-design-symbols = "0.7.1"`。
 
 **桌面端** — 启用 `embed-assets`（或按需启用 `embed-outlined` / `embed-rounded` / `embed-sharp`）：
 
@@ -99,7 +100,7 @@ let svg = font.svg_data(Symbol::Favorite, SymbolAxes::default())?;
 ```toml
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
-gpui-material = { version = "0.7.0", features = ["test-support"] }
+gpui-material = { version = "0.7.1", features = ["test-support"] }
 ```
 
 ```rust

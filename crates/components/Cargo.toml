@@ -18,17 +18,24 @@ settings-tiles = ["surfaces", "selection", "feedback"]
 feedback = ["actions"]
 navigation = ["actions", "feedback"]
 full = ["actions", "selection", "inputs", "surfaces", "settings-tiles", "feedback", "navigation"]
-test-support = ["gpui/test-support", "gpui-base/test-support", "gpui-material-foundation/test-support"]
+gpui-fast = ["dep:gpui-fast", "gpui-base/gpui-fast", "gpui-material-foundation/gpui-fast"]
+test-support = [
+    "gpui/test-support",
+    "gpui-fast?/test-support",
+    "gpui-base/test-support",
+    "gpui-material-foundation/test-support",
+]
 
 [dependencies]
 gpui.workspace = true
 gpui-base.workspace = true
+gpui-fast = { workspace = true, optional = true }
 gpui-material-foundation.workspace = true
 gpui-material-theme.workspace = true
 web-time.workspace = true
 
 [package.metadata.docs.rs]
-all-features = true
+features = ["full", "test-support"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [[test]]

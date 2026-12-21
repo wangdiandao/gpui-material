@@ -1,6 +1,11 @@
 //! Browser entry point for the GPUI Material Gallery and its embedded stories.
 #![cfg(target_arch = "wasm32")]
 
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast_web as gpui_web;
+
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 use gpui::{

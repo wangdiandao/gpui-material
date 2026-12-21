@@ -1,5 +1,8 @@
 #![cfg(all(feature = "full", feature = "test-support"))]
 
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+
 use std::time::Duration;
 
 use gpui::{

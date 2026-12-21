@@ -33,8 +33,27 @@ pub use query::TestQueryExt;
 /// Returns painted quads from the last frame with split border/background slices
 /// sharing identical bounds and paint properties merged back together.
 pub fn painted_quads(window: &Window) -> Vec<Quad> {
+    #[cfg(feature = "gpui-fast")]
+    let raw_quads = {
+        fn collect(scene: &gpui::Scene, quads: &mut Vec<Quad>) {
+            quads.extend_from_slice(&scene.quads);
+            // Clip groups have no tiles; tiled frames are scroll layers,
+            // painted in their own content space.
+            for frame in scene.layers.frames.iter().filter(|f| f.tile_size == 0) {
+                if let Some(scene) = frame.content.scene() {
+                    collect(scene, quads);
+                }
+            }
+        }
+        let mut quads = Vec::new();
+        collect(window.painted_scene(), &mut quads);
+        quads
+    };
+    #[cfg(not(feature = "gpui-fast"))]
+    let raw_quads = window.painted_quads();
+
     let mut merged: Vec<Quad> = Vec::new();
-    for quad in window.painted_quads() {
+    for quad in raw_quads {
         if let Some(last) = merged.last_mut()
             && last.bounds == quad.bounds
             && last.background == quad.background

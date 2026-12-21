@@ -18,17 +18,28 @@ test = false
 [features]
 default = ["desktop"]
 desktop = ["dep:gpui_platform", "gpui-material/window-chrome"]
-frame-profile = ["desktop", "gpui/profiler"]
+gpui-fast = [
+    "dep:gpui-fast",
+    "dep:gpui-fast-platform",
+    "gpui-fast-platform/windows-manifest-provided-by-host",
+    "gpui-base/gpui-fast",
+    "gpui-material/gpui-fast",
+]
+frame-profile = ["desktop", "gpui/profiler", "gpui-fast?/profiler"]
 test-support = [
     "gpui/test-support",
+    "gpui-fast?/test-support",
     "gpui-base/test-support",
     "gpui_platform?/test-support",
+    "gpui-fast-platform?/test-support",
     "gpui-material/test-support",
 ]
 
 [dependencies]
 gpui.workspace = true
 gpui-base.workspace = true
+gpui-fast = { workspace = true, optional = true }
+gpui-fast-platform = { workspace = true, optional = true }
 gpui_platform = { workspace = true, optional = true }
 gpui-material = { path = "../../crates/material", features = ["carousel", "command-palette", "data-views", "date-time", "disclosure", "dynamic-color", "expressive-groups", "rich-text", "search", "specialized-inputs", "toolbars"] }
 

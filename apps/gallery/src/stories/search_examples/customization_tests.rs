@@ -265,21 +265,20 @@ fn docked_search_composes_grouped_results_with_an_external_viewport_and_ime(
             .unwrap()
             .visible()
     }));
-    cx.simulate_click(background, Modifiers::default());
-    draw(cx);
     cx.update(|window, cx| {
-        let current = view.read(cx);
-        assert_eq!(current.background_count, 0);
-        assert!(current.state.read(cx).is_open());
-        let editor = current.editor.clone();
+        let editor = view.read(cx).editor.clone();
         editor.update(cx, |editor, cx| {
             editor.replace_text_in_range(None, "committed", window, cx);
             editor.unmark_text(window, cx);
         });
     });
     draw(cx);
+    cx.simulate_click(background, Modifiers::default());
+    draw(cx);
     cx.update(|_, cx| {
         let current = view.read(cx);
+        assert_eq!(current.background_count, 0);
+        assert!(current.state.read(cx).is_open());
         assert_eq!(current.requests.len(), 2);
         assert_ne!(current.requests[1].query(), "manual");
         assert!(current.submits.is_empty());

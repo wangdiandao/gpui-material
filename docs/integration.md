@@ -14,10 +14,11 @@ Pin exact `gpui` versions so your app and `gpui-material` share `App`, `Window`,
 [dependencies]
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-material = "0.7.0"
+gpui-material = "0.7.1"
 ```
 
-- Using `gpui-base` directly? Pin `gpui-base = "=1.0.0"`.
+- Using `gpui-base` directly? Pin `gpui-base = "=1.1.0"`.
+- Using GPUI Fast? Enable `features = ["gpui-fast"]` on `gpui-material` and pin `gpui = { package = "gpui-fast", version = "=0.1.24" }` and `gpui_platform = { package = "gpui-fast-platform", version = "=0.1.24", default-features = false, features = ["font-kit", "x11", "wayland", "runtime_shaders"] }`.
 - Run `cargo tree -d` after upgrades to confirm no duplicate GPUI packages.
 - For slim builds, disable default features and pick groups ([Feature flags](cookbook.md#feature-flags-and-slim-builds)).
 
@@ -54,7 +55,7 @@ fn main() {
 
 ## Material Symbols
 
-Built-in `Icon::new(IconName::Favorite)` (25 bundled glyphs) needs no setup. For all 4,304 symbols, add `gpui-material-design-symbols = "0.7.0"`.
+Built-in `Icon::new(IconName::Favorite)` (25 bundled glyphs) needs no setup. For all 4,304 symbols, add `gpui-material-design-symbols = "0.7.1"`.
 
 **Desktop** — enable `embed-assets` (or single-style `embed-outlined` / `embed-rounded` / `embed-sharp`):
 
@@ -99,7 +100,7 @@ Add `test-support` in `[dev-dependencies]` for zero-overhead headless UI tests:
 ```toml
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
-gpui-material = { version = "0.7.0", features = ["test-support"] }
+gpui-material = { version = "0.7.1", features = ["test-support"] }
 ```
 
 ```rust

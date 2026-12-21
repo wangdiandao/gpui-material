@@ -283,7 +283,7 @@ impl RenderOnce for Tooltip {
                             || !bounds.intersect(&window.content_mask().bounds).is_empty())
                         .then_some(bounds);
                         if measured.replace(anchor) != anchor && open {
-                            window.refresh();
+                            window.request_animation_frame();
                         }
                     },
                     |_, _, _, _| {},

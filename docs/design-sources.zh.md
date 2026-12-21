@@ -54,14 +54,17 @@
 
 ## GPUI 与 Base
 
-锁定至 [GPUI Kit v1.0.0][kit-release]（[`9c586e3a`][kit]）与 [`zed-industries/gpui` v0.3.0][gpui-repo]（[`531fd5df`][gpui-rev]）：
+锁定至 [GPUI Kit v1.1.0][kit-release]（[`69b14e8f`][kit]）、[`zed-industries/gpui` v0.3.0][gpui-repo]（[`531fd5df`][gpui-rev]）与可选 [GPUI Fast v0.1.24][fast-release]（[`b1e7ad51`][fast-rev]）：
 
 | Cargo 包 | 版本 | crates.io SHA-256 |
 | --- | --- | --- |
-| `gpui-base` | `=1.0.0` | `4c7a05a747520b5773fdb405b8b22aec17148831864905274dae850125d58783` |
+| `gpui-base` | `=1.1.0` | `3de2f30a2c48143ede7656e7aab45684e39734f2f9eb087f4df2c71ac520c594` |
 | `gpui` | `=0.3.0` | `92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c` |
 | `gpui_platform` | `=0.3.0` | `7efcdfacb024cdf0e542353fb81900d74208ccf616cae844d9e7442a106d42d1` |
 | `gpui_platform_web` | `=0.3.0` | `2d7d976cfb355527f06b3b5733649b0f0403dbf4187b8fb4c28bd2ce835cf5fa` |
+| `gpui-fast`（`gpui-fast` 特性） | `=0.1.24` | `f7124dfc2d1ac20f672de5723b8bbe9d13e25e7c099854c80f9e8f9a86324c69` |
+| `gpui-fast-platform`（`gpui-fast` 特性） | `=0.1.24` | `6a53b139b48bb16be453ca55c592533226a985eaa88fcfed084dc37da3be7e63` |
+| `gpui-fast-web`（`gpui-fast` 特性） | `=0.1.24` | `a553913edb933c7d371ff63894e5785b844b90d2280e5d27737241962bf482d2` |
 
 [compose]: https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3/1.5.0-rc01/material3-1.5.0-rc01-sources.jar
 [android]: https://dl.google.com/dl/android/maven2/androidx/compose/material3/material3-android/1.5.0-rc01/material3-android-1.5.0-rc01-sources.jar
@@ -73,7 +76,9 @@
 [mcu]: https://github.com/material-foundation/material-color-utilities/tree/194144d75ed7d34f06264a625e086db81a7ab9aa
 [mdc]: https://github.com/material-components/material-components-android/tree/66b0eeb53afeb6025ffbbd37734b08e5bce197ed/docs/components
 [symbols]: https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols
-[kit-release]: https://github.com/longbridge/gpui-kit/releases/tag/v1.0.0
-[kit]: https://github.com/longbridge/gpui-kit/tree/9c586e3a6ee147841a75aed97a33dcc8f47a870f
+[kit-release]: https://github.com/longbridge/gpui-kit/releases/tag/v1.1.0
+[kit]: https://github.com/longbridge/gpui-kit/tree/69b14e8f8481e4e675b179c38dfff33e29b304f5
 [gpui-repo]: https://github.com/zed-industries/gpui/tree/v0.3.0
 [gpui-rev]: https://github.com/zed-industries/gpui/commit/531fd5df2f7fb9c6f8406f885c5254dfa5755ba9
+[fast-release]: https://github.com/longbridge/gpui-fast/releases/tag/v0.1.24
+[fast-rev]: https://github.com/longbridge/gpui-fast/commit/b1e7ad51e41173c6a7919c71bf0c7179395629e1

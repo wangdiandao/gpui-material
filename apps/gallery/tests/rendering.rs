@@ -5,6 +5,11 @@
 //! lavapipe) on Linux. Runs with `harness = false` so platform event loops and
 //! AppKit initialize on the process main thread.
 
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast as gpui;
+#[cfg(feature = "gpui-fast")]
+extern crate gpui_fast_platform as gpui_platform;
+
 fn main() {
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     rendering::run();
